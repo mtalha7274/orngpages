@@ -7,7 +7,8 @@ billing. The files are in [`self-hosting/`](../self-hosting).
 ## What you need
 
 - A Linux server with Docker (Compose v2), at least 4 GB of memory and 20 GB of disk, with ports 80 and 443 open.
-- A domain for the dashboard, for example `app.example.com`.
+- A domain for the dashboard, for example `app.example.com`. An IP address won't do: certificates are issued for
+  names. No domain yet? [Try it on your computer](#trying-it-on-your-computer) first.
 - Somewhere for the sites to live: under the dashboard's domain (`<site>.app.example.com`, the default) or a second
   domain (`<site>.example-sites.com`). A second domain is safer: sites then aren't "same-site" with the dashboard,
   so code running on a site can never ride your dashboard session.
@@ -117,7 +118,8 @@ The wildcard certificate (`*.<sites domain>`) needs Caddy to create a DNS record
 
 ## Trying it on your computer
 
-With Docker Desktop, and nothing else on ports 80 and 443:
+With Docker Desktop, and nothing else on ports 80 and 443. On Windows, run these in WSL (an Ubuntu window), with
+the code in your Linux home folder. The [README](../README.md#on-your-computer) has the steps for each system.
 
 ```sh
 cd self-hosting

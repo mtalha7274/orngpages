@@ -46,7 +46,11 @@ Open source, self-hosted, made for small businesses.
 
 ## Quick start
 
-On a Linux server with Docker:
+You need [Git](https://git-scm.com/downloads) and Docker. Pick where you're running it.
+
+### On a server (Linux)
+
+With Docker Engine and its Compose plugin, and your domains pointed at the server:
 
 ```sh
 git clone https://github.com/mtalha7274/orngpages.git
@@ -57,6 +61,84 @@ docker compose up -d --build
 
 Then open your dashboard and add your AI key on the Keys page. The full guide, DNS included:
 [docs/self-hosting.md](docs/self-hosting.md).
+
+### On your computer
+
+To try it without a server or domains. It runs at `https://orngpages.localhost` and needs ports 80 and 443 free.
+
+<details>
+<summary><b>macOS</b></summary>
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it.
+2. In Terminal:
+
+   ```sh
+   git clone https://github.com/mtalha7274/orngpages.git
+   cd orngpages/self-hosting
+   APP_DOMAIN=orngpages.localhost SITES_DOMAIN=orngpages.localhost ./setup.sh --yes
+   docker compose up -d --build
+   ```
+
+3. Trust the local certificate, so the browser stops warning:
+
+   ```sh
+   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
+   sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain root.crt
+   ```
+
+</details>
+
+<details>
+<summary><b>Windows</b></summary>
+
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) and start it. It sets up WSL 2.
+2. In PowerShell, install Ubuntu once with `wsl --install -d Ubuntu`, then open **Ubuntu** from the Start menu.
+3. In the Ubuntu window (keep the code in your Linux home folder, not under `/mnt/c`):
+
+   ```sh
+   git clone https://github.com/mtalha7274/orngpages.git
+   cd orngpages/self-hosting
+   APP_DOMAIN=orngpages.localhost SITES_DOMAIN=orngpages.localhost ./setup.sh --yes
+   docker compose up -d --build
+   ```
+
+4. Trust the local certificate, so the browser stops warning:
+
+   ```sh
+   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
+   explorer.exe .
+   ```
+
+   Double-click `root.crt`, then **Install Certificate** → **Local Machine** → **Place all certificates in the
+   following store** → **Trusted Root Certification Authorities**.
+
+</details>
+
+<details>
+<summary><b>Linux</b></summary>
+
+1. Install [Docker Engine](https://docs.docker.com/engine/install/) and its Compose plugin (or Docker Desktop).
+2. In a terminal:
+
+   ```sh
+   git clone https://github.com/mtalha7274/orngpages.git
+   cd orngpages/self-hosting
+   APP_DOMAIN=orngpages.localhost SITES_DOMAIN=orngpages.localhost ./setup.sh --yes
+   docker compose up -d --build
+   ```
+
+3. Trust the local certificate, so the browser stops warning (Debian and Ubuntu; Firefox and Chrome may also need it
+   imported in their own certificate settings):
+
+   ```sh
+   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
+   sudo cp root.crt /usr/local/share/ca-certificates/orngpages.crt && sudo update-ca-certificates
+   ```
+
+</details>
+
+Then open `https://orngpages.localhost` and add your AI key on the Keys page. Two things need a real server: custom
+domains, and the AI's own screenshots of the page it built.
 
 ## Contributing
 
