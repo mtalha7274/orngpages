@@ -13,7 +13,21 @@ Open source, self-hosted, made for small businesses.
 
 <img src=".github/assets/site-desktop.jpg" alt="The builder: the chat on the left, the site it built on the right" />
 
+<img src=".github/assets/code-desktop.jpg" alt="The code view: the project's files and code" />
+
+<img src=".github/assets/db-desktop.jpg" alt="The database view: an app's records" />
+
 </div>
+
+## On your phone too
+
+<p align="center">
+  <img src=".github/assets/site-mobile.jpg" width="30%" alt="The preview on a phone" />
+  &nbsp;
+  <img src=".github/assets/code-mobile.jpg" width="30%" alt="The files on a phone" />
+  &nbsp;
+  <img src=".github/assets/db-mobile.jpg" width="30%" alt="The database on a phone" />
+</p>
 
 ## Features
 
@@ -24,23 +38,6 @@ Open source, self-hosted, made for small businesses.
 - **Your code.** See it, download it, or sync it to GitHub.
 - **Leads, analytics and SEO** for every site.
 - **Custom domains**, with certificates handled for you.
-
-<table>
-  <tr>
-    <td width="50%"><img src=".github/assets/code-desktop.jpg" alt="The code view" /><p align="center">The code, always yours</p></td>
-    <td width="50%"><img src=".github/assets/db-desktop.jpg" alt="The database view" /><p align="center">A database for every app</p></td>
-  </tr>
-</table>
-
-### On your phone too
-
-<p align="center">
-  <img src=".github/assets/site-mobile.jpg" width="30%" alt="The preview on a phone" />
-  &nbsp;
-  <img src=".github/assets/code-mobile.jpg" width="30%" alt="The files on a phone" />
-  &nbsp;
-  <img src=".github/assets/db-mobile.jpg" width="30%" alt="The database on a phone" />
-</p>
 
 ## Quick start
 
