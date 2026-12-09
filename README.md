@@ -12,22 +12,27 @@ Open source, self-hosted, made for small businesses.
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 <img src=".github/assets/site-desktop.jpg" alt="The builder: the chat on the left, the site it built on the right" />
+<p><sub><b>Build by chatting.</b> The chat on the left, your site on the right.</sub></p>
+<br />
 
 <img src=".github/assets/code-desktop.jpg" alt="The code view: the project's files and code" />
+<p><sub><b>The code is yours.</b> Real React files you can read, download or sync to GitHub.</sub></p>
+<br />
 
 <img src=".github/assets/db-desktop.jpg" alt="The database view: an app's records" />
+<p><sub><b>Apps, not just pages.</b> A database, visitor accounts and file uploads built in.</sub></p>
 
 </div>
 
 ## On your phone too
 
-<p align="center">
-  <img src=".github/assets/site-mobile.jpg" width="30%" alt="The preview on a phone" />
-  &nbsp;
-  <img src=".github/assets/code-mobile.jpg" width="30%" alt="The files on a phone" />
-  &nbsp;
-  <img src=".github/assets/db-mobile.jpg" width="30%" alt="The database on a phone" />
-</p>
+<table>
+  <tr>
+    <td align="center" width="33%"><img src=".github/assets/site-mobile.jpg" alt="The preview on a phone" /><br /><sub>Preview</sub></td>
+    <td align="center" width="33%"><img src=".github/assets/code-mobile.jpg" alt="The files on a phone" /><br /><sub>Code</sub></td>
+    <td align="center" width="33%"><img src=".github/assets/db-mobile.jpg" alt="The database on a phone" /><br /><sub>Database</sub></td>
+  </tr>
+</table>
 
 ## Features
 
