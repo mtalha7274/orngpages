@@ -15,19 +15,6 @@ Open source, self-hosted, made for small businesses.
 
 </div>
 
-## How it works
-
-```mermaid
-flowchart LR
-  A["Describe your business"] --> B["AI writes the site<br/>as React code"]
-  B --> C{"Builds and<br/>renders?"}
-  C -- yes --> D["Saved: preview it"]
-  C -- no --> B
-  D --> E["Publish on<br/>your domain"]
-```
-
-Every change is checked before it's saved, so the site never breaks. Every change can be undone.
-
 ## Features
 
 - **Build by chatting.** Describe the business; the AI builds it, then changes it when you ask.
