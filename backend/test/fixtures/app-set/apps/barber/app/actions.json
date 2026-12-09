@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "actions": {
+    "book": {
+      "input": { "barberId": "id", "serviceId": "id", "day": "string", "time": "string" },
+      "roles": ["customer", "staff"],
+      "steps": {
+        "hold": {
+          "op": "create",
+          "collection": "taken",
+          "value": {
+            "barberId": { "$ref": "input.barberId" },
+            "day": { "$ref": "input.day" },
+            "time": { "$ref": "input.time" }
+          }
+        },
+        "save": {
+          "op": "create",
+          "collection": "bookings",
+          "value": {
+            "customerId": { "$ref": "auth.id" },
+            "barberId": { "$ref": "input.barberId" },
+            "serviceId": { "$ref": "input.serviceId" },
+            "day": { "$ref": "input.day" },
+            "time": { "$ref": "input.time" },
+            "status": "booked"
+          },
+          "as": "booking"
+        }
+      },
+      "run": ["hold", "save"],
+      "result": { "$ref": "booking" }
+    }
+  }
+}

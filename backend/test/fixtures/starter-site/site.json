@@ -1,0 +1,14 @@
+{
+  "name": "Blue Lagoon Pools",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Blue Lagoon Pools | Pool cleaning in Austin",
+      "description": "Weekly pool cleaning, repairs and pool openings from a friendly local team. Get a free quote.",
+      "inNav": true,
+      "navLabel": "Home"
+    }
+  ]
+}

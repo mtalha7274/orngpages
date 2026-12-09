@@ -1,0 +1,59 @@
+{
+  "id": "edit-headline",
+  "description": "\"make the headline bigger\" -> edit_files on the hero, one clean change, and no plan checklist for a single edit (A4.5)",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "make the headline bigger",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "className=\"section s-hero hero",
+                    "newText": "className=\"section s-hero hero is-big"
+                  }
+                ],
+                "summary": "Made the headline bigger",
+                "reason": "owner asked for a bigger headline"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Made it bigger, take a look!"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["edit_files"],
+        "toolsNotCalled": ["present_options", "update_plan"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/Hero.tsx",
+            "text": "is-big"
+          }
+        ],
+        "realToolsAnyOf": ["edit_files", "update_theme", "write_files"]
+      }
+    }
+  ]
+}

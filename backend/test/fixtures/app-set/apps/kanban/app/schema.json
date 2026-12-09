@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "collections": {
+    "columns": {
+      "label": "Columns",
+      "kind": "user-data",
+      "titleField": "name",
+      "fields": {
+        "name": { "type": "text", "required": true, "max": 40 },
+        "order": { "type": "integer", "required": true }
+      },
+      "rules": {
+        "list": "signedIn",
+        "view": "signedIn",
+        "create": "role('staff')",
+        "update": "role('staff')",
+        "delete": "role('staff')"
+      }
+    },
+    "cards": {
+      "label": "Cards",
+      "kind": "user-data",
+      "titleField": "title",
+      "fields": {
+        "title": { "type": "text", "required": true, "max": 120 },
+        "notes": { "type": "longText", "max": 4000 },
+        "columnId": { "type": "relation", "to": "columns", "required": true },
+        "rank": { "type": "number", "required": true },
+        "assigneeId": { "type": "text" },
+        "authorId": { "type": "text", "required": true },
+        "due": { "type": "date" },
+        "priority": { "type": "select", "options": ["Low", "Normal", "High"], "default": "Normal" }
+      },
+      "rules": {
+        "list": "signedIn",
+        "view": "signedIn",
+        "create": "signedIn && data.authorId == auth.id",
+        "update": "signedIn",
+        "delete": "authorId == auth.id || role('staff')"
+      }
+    }
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "profiles": [
+    {
+      "$key": "ana",
+      "ownerId": "$ana",
+      "name": "Ana",
+      "age": 27,
+      "city": "Lisbon",
+      "bio": "Sunday markets, sea swims and terrible puns.",
+      "photos": ["pexels:portrait woman smiling outdoors"],
+      "interests": ["Swimming", "Markets", "Jazz"]
+    },
+    {
+      "$key": "ben",
+      "ownerId": "$ben",
+      "name": "Ben",
+      "age": 31,
+      "city": "Leeds",
+      "bio": "Climbs on weekends, cooks dal on weeknights.",
+      "photos": ["pexels:portrait man climbing gym"],
+      "interests": ["Climbing", "Cooking"]
+    },
+    {
+      "$key": "chloe",
+      "ownerId": "$chloe",
+      "name": "Chloe",
+      "age": 29,
+      "city": "Bristol",
+      "bio": "Ceramics, long walks and an old dog called Biscuit.",
+      "photos": ["pexels:portrait woman with dog park"],
+      "interests": ["Ceramics", "Dogs", "Hiking"]
+    },
+    {
+      "$key": "dev",
+      "ownerId": "$dev",
+      "name": "Dev",
+      "age": 33,
+      "city": "London",
+      "bio": "Board games and the best samosas in Tooting.",
+      "photos": ["pexels:portrait man cafe laughing"],
+      "interests": ["Board games", "Food"]
+    },
+    {
+      "$key": "elif",
+      "ownerId": "$elif",
+      "name": "Elif",
+      "age": 26,
+      "city": "Manchester",
+      "bio": "Runs at dawn, reads at dusk.",
+      "photos": ["pexels:portrait woman running city"],
+      "interests": ["Running", "Books"]
+    },
+    {
+      "$key": "me",
+      "ownerId": "$me",
+      "name": "Sam",
+      "age": 30,
+      "city": "Leeds",
+      "bio": "Testing the app.",
+      "photos": ["pexels:portrait person neutral background"],
+      "interests": ["Coffee"]
+    }
+  ],
+  "likes": [
+    { "fromId": "$ana", "toId": "$me", "liked": true },
+    { "fromId": "$chloe", "toId": "$me", "liked": true },
+    { "fromId": "$me", "toId": "$chloe", "liked": true }
+  ],
+  "matches": [{ "$key": "chloeMatch", "aId": "$chloe", "bId": "$me" }],
+  "messages": [
+    {
+      "matchId": "$chloeMatch",
+      "senderId": "$chloe",
+      "text": "Hi! Biscuit says hello. Coffee this week?",
+      "sentAt": "2026-11-08T18:20:00Z"
+    },
+    {
+      "matchId": "$chloeMatch",
+      "senderId": "$me",
+      "text": "Only if Biscuit comes too.",
+      "sentAt": "2026-11-08T18:24:00Z"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+{
+  "items": [
+    {
+      "$key": "box",
+      "sku": "PK-001",
+      "name": "Shipping box, medium",
+      "location": "A1",
+      "quantity": 140,
+      "reorderAt": 50,
+      "unitCost": 45,
+      "category": "Packaging"
+    },
+    {
+      "$key": "tape",
+      "sku": "PK-014",
+      "name": "Packing tape",
+      "location": "A2",
+      "quantity": 3,
+      "reorderAt": 10,
+      "unitCost": 199,
+      "category": "Packaging"
+    },
+    {
+      "$key": "drill",
+      "sku": "TL-203",
+      "name": "Cordless drill",
+      "location": "C4",
+      "quantity": 6,
+      "reorderAt": 2,
+      "unitCost": 8900,
+      "category": "Tools"
+    },
+    {
+      "$key": "bolt",
+      "sku": "PT-550",
+      "name": "M8 bolts (100)",
+      "location": "B3",
+      "quantity": 1,
+      "reorderAt": 4,
+      "unitCost": 650,
+      "category": "Parts"
+    },
+    {
+      "$key": "spray",
+      "sku": "CL-021",
+      "name": "Surface cleaner",
+      "location": "D1",
+      "quantity": 24,
+      "reorderAt": 6,
+      "unitCost": 350,
+      "category": "Cleaning"
+    }
+  ],
+  "movements": [
+    {
+      "itemId": "$tape",
+      "change": -7,
+      "note": "Big order out",
+      "byId": "$me",
+      "at": "2026-11-08T09:12:00Z"
+    },
+    {
+      "itemId": "$box",
+      "change": 100,
+      "note": "Delivery",
+      "byId": "$ana",
+      "at": "2026-11-07T15:30:00Z"
+    },
+    { "itemId": "$bolt", "change": -2, "byId": "$ben", "at": "2026-11-07T11:05:00Z" }
+  ]
+}

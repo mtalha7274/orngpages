@@ -1,0 +1,988 @@
+/* DYNAMIC-SITES-PLAN DY3.3: the store islands (platform code). Themed through the site's variables; sites restyle them
+   with their own classes on top. */
+[data-orngpages-island] {
+  display: contents;
+}
+
+.store-options {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.store-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.store-option-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.store-chip {
+  /* PROTOTYPE-QUALITY-PLAN PQ4.2: every store control is at least 44px to tap. */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--c-fg) 16%, var(--c-bg));
+  border-radius: var(--btn-radius, 999px);
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font: inherit;
+  font-weight: 500;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.store-chip:hover {
+  border-color: color-mix(in srgb, var(--c-fg) 45%, var(--c-bg));
+}
+
+.store-chip[aria-pressed='true'],
+.store-chip[aria-current='true'] {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+}
+
+.store-chip-sm {
+  padding: 0.375rem 0.875rem;
+  font-size: var(--text-sm, 0.875rem);
+}
+
+/* BUILDER-ENHANCEMENTS EN3: one calm focus ring on every store control, drawn from the theme. */
+.store-chip:focus-visible,
+.store-card-add-button:focus-visible,
+.store-card-picker-close:focus-visible,
+.store-stepper button:focus-visible,
+.store-link-button:focus-visible,
+.cart-drawer-close:focus-visible,
+.shop-search-clear:focus-visible,
+.store-choice:has(input:focus-visible) {
+  outline: 2px solid var(--c-primary);
+  outline-offset: 2px;
+}
+
+.store-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: stretch;
+}
+
+.store-qty .input {
+  width: 5rem;
+  min-height: 3.25rem;
+  text-align: center;
+}
+
+.store-add {
+  flex: 1 1 12rem;
+}
+
+.store-add:disabled,
+.checkout .btn:disabled,
+.cart .btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.store-note {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.store-note p {
+  margin: 0.25rem 0 0;
+}
+
+.store-problem {
+  margin: 0;
+  color: #b42318;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.store-added {
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* BUILDER-ENHANCEMENTS EN1: Add to cart on a product card (<AddToCart>), and its small options picker. */
+.store-card-add {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.store-card-add-button {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--c-fg) 16%, var(--c-bg));
+  border-radius: var(--btn-radius, 999px);
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font: inherit;
+  font-size: var(--text-sm, 0.875rem);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.store-card-add-button:hover:not(:disabled),
+.store-card-add-button.is-primary {
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+}
+
+.store-card-add-button.is-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-primary) 88%, var(--c-fg));
+}
+
+.store-card-add-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+.store-card-add-button.is-added {
+  border-color: var(--c-primary);
+  color: var(--c-primary);
+}
+
+.store-card-add-button:disabled {
+  border-color: var(--c-border);
+  background: transparent;
+  color: var(--c-muted);
+  cursor: not-allowed;
+}
+
+.store-card-add-icon {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+}
+
+.store-card-add-price {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  opacity: 0.85;
+}
+
+.store-card-picker {
+  display: grid;
+  gap: 0.875rem;
+  padding: 0.875rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius, 0.75rem);
+  background: var(--c-surface);
+  text-align: left;
+  animation: store-rise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.store-card-option {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.store-card-option-name {
+  padding: 0;
+  color: var(--c-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.store-card-option .store-option-values {
+  gap: 0.375rem;
+}
+
+.store-card-picker-actions {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+}
+
+.store-card-picker-actions .store-card-add-button {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.store-card-picker-close {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--c-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.store-card-picker-close:hover {
+  background: color-mix(in srgb, var(--c-fg) 8%, transparent);
+  color: var(--c-fg);
+}
+
+.store-card-view-cart {
+  color: inherit;
+  font-size: var(--text-sm, 0.875rem);
+  text-align: center;
+  text-underline-offset: 3px;
+}
+
+/* BUILDER-ENHANCEMENTS EN2: search and category links over the shop's grid (<ShopSearch>). */
+.shop-search {
+  display: grid;
+  gap: 1.75rem;
+}
+
+.shop-search-bar {
+  display: grid;
+  gap: 1rem;
+}
+
+.shop-search-field {
+  position: relative;
+  max-width: 28rem;
+}
+
+.shop-search-icon {
+  position: absolute;
+  top: 50%;
+  left: 1rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--c-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.shop-search-input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 3rem 0.625rem 2.75rem;
+  border: 1px solid color-mix(in srgb, var(--c-fg) 14%, var(--c-bg));
+  border-radius: var(--btn-radius, 999px);
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font: inherit;
+  /* 16px or more, so iPhones don't zoom in when it's tapped. */
+  font-size: max(1rem, 16px);
+  appearance: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.shop-search-input::placeholder {
+  color: var(--c-muted);
+}
+
+.shop-search-input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.shop-search-input:hover {
+  border-color: color-mix(in srgb, var(--c-fg) 28%, var(--c-bg));
+}
+
+.shop-search-input:focus-visible {
+  border-color: var(--c-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-primary) 22%, transparent);
+}
+
+.shop-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 0.25rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--c-muted);
+  font-size: 1.25rem;
+  line-height: 1;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.shop-search-clear:hover {
+  background: color-mix(in srgb, var(--c-fg) 8%, transparent);
+  color: var(--c-fg);
+}
+
+.shop-search-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.shop-search-count {
+  margin: 0;
+  color: var(--c-muted);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.shop-search-count:empty {
+  display: none;
+}
+
+.shop-search-empty {
+  display: grid;
+  gap: 0.375rem;
+  justify-items: center;
+  padding: 3rem 1.5rem;
+  border: 1px dashed var(--c-border);
+  border-radius: var(--radius-card, 1rem);
+  text-align: center;
+  animation: store-rise 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.shop-search-empty-title {
+  margin: 0;
+  font-size: var(--text-lg, 1.125rem);
+  font-weight: 600;
+}
+
+.shop-search-empty-note {
+  margin: 0 0 0.75rem;
+  color: var(--c-muted);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.shop-search-empty .store-card-add-button {
+  width: auto;
+  padding-inline: 1.25rem;
+}
+
+.shop-results {
+  display: grid;
+  gap: 3rem;
+}
+
+.shop-results > * {
+  min-width: 0;
+}
+
+/* Cards and groups the search hides, whatever display their own classes give them. */
+.shop-results [hidden] {
+  display: none !important;
+}
+
+@keyframes store-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.25rem);
+  }
+}
+
+.cart-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.cart-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.35rem;
+  height: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* BUILDER-QUALITY-PLAN BQ4.10: on phones the cart is its icon with the count on its corner, a full tap target beside
+   the menu button (the link's aria-label still says "Cart, 2 items"). */
+@media (max-width: 47.99rem) {
+  .cart-button {
+    justify-content: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .cart-button-label {
+    display: none;
+  }
+  .cart-count {
+    position: absolute;
+    top: 0.125rem;
+    right: -0.125rem;
+    min-width: 1.15rem;
+    height: 1.15rem;
+    padding: 0 0.25rem;
+    font-size: 0.6875rem;
+  }
+}
+
+.cart,
+.checkout,
+.order-status {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.cart-empty {
+  justify-items: start;
+}
+
+.cart-lines {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cart-line {
+  display: grid;
+  grid-template-columns: 4.5rem 1fr auto;
+  gap: 0.75rem 1rem;
+  align-items: start;
+  padding: 1.125rem 0;
+  border-bottom: 1px solid var(--c-border);
+}
+
+.cart-line:first-child {
+  padding-top: 0.5rem;
+}
+
+.cart-line-image {
+  display: block;
+  width: 4.5rem;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--c-fg) 6%, transparent);
+  border-radius: var(--radius, 0.5rem);
+  background: var(--c-surface);
+  object-fit: cover;
+}
+
+.cart-line-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.cart-line-body a,
+.cart-line-body > span:first-child {
+  color: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.cart-line-body a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.cart-line-body .muted {
+  color: var(--c-muted);
+}
+
+.cart-line-actions {
+  display: flex;
+  grid-column: 2;
+  gap: 1rem;
+  align-items: center;
+}
+
+.cart-line-total {
+  grid-row: 1;
+  grid-column: 3;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.store-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid color-mix(in srgb, var(--c-fg) 14%, var(--c-bg));
+  border-radius: 999px;
+  background: var(--c-bg);
+}
+
+.store-stepper button {
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 1.1rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.store-stepper button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-fg) 7%, transparent);
+}
+
+.store-stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.store-stepper span {
+  min-width: 1.75rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}
+
+.store-link-button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.store-link-button:hover {
+  color: var(--c-fg);
+}
+
+.cart-summary,
+.checkout-summary {
+  display: grid;
+  gap: 0.875rem;
+  align-content: start;
+  padding: 1.5rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card, 1rem);
+  background: var(--c-surface);
+}
+
+.store-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.store-totals {
+  display: grid;
+  gap: 0.625rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--c-border);
+  font-size: var(--text-sm, 0.875rem);
+}
+
+.store-total {
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--c-border);
+  font-size: var(--text-lg);
+}
+
+.checkout-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.625rem 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.checkout-line + .checkout-line {
+  border-top: 1px solid color-mix(in srgb, var(--c-border) 70%, transparent);
+}
+
+.checkout-heading {
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.checkout fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.store-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.store-choice {
+  display: inline-flex;
+  flex: 1 1 12rem;
+  gap: 0.625rem;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--c-fg) 14%, var(--c-bg));
+  border-radius: var(--radius, 0.75rem);
+  background: var(--c-bg);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.store-choice input {
+  accent-color: var(--c-primary);
+}
+
+.store-choice:hover {
+  border-color: color-mix(in srgb, var(--c-fg) 32%, var(--c-bg));
+}
+
+.store-choice:has(input:checked) {
+  border-color: var(--c-primary);
+  background: color-mix(in srgb, var(--c-primary) 6%, var(--c-bg));
+  box-shadow: inset 0 0 0 1px var(--c-primary);
+}
+
+.store-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 1rem;
+}
+
+/* The checkout's spam trap: off screen for people, still filled in by bots. */
+.store-hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+@media (min-width: 56rem) {
+  .checkout {
+    grid-template-columns: minmax(0, 1.4fr) minmax(18rem, 1fr);
+    align-items: start;
+  }
+
+  /* PQ4.2: on bigger screens the order summary stays in view while the buyer fills the form (below a sticky header). */
+  .checkout-summary,
+  .cart-summary {
+    position: sticky;
+    top: 6rem;
+  }
+
+  .cart-drawer .checkout-summary,
+  .cart-drawer .cart-summary {
+    position: static;
+  }
+
+  .cart {
+    grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 1fr);
+    align-items: start;
+  }
+
+  .cart-empty {
+    grid-template-columns: none;
+  }
+}
+
+/* PLAN-MODE-PLAN PM8: the cart and checkout as a side panel over the page (`<CartButton />` opens it). */
+.cart-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+}
+
+.cart-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  background: rgb(0 0 0 / 0.4);
+  backdrop-filter: blur(2px);
+  cursor: pointer;
+  animation: cart-drawer-fade 0.2s ease both;
+}
+
+.cart-drawer {
+  position: absolute;
+  inset: 0 0 0 auto;
+  height: auto;
+  max-height: none;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  width: min(28rem, 100vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--c-bg);
+  color: var(--c-fg);
+  box-shadow:
+    -1px 0 0 var(--c-border),
+    -1.5rem 0 3rem rgb(0 0 0 / 0.16);
+  outline: none;
+  animation: cart-drawer-in 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.cart-drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 4rem;
+  padding: 0.75rem 1rem 0.75rem 1.5rem;
+  border-bottom: 1px solid var(--c-border);
+  background: color-mix(in srgb, var(--c-bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.cart-drawer-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.cart-drawer-close {
+  justify-self: end;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.cart-drawer-close:hover {
+  background: color-mix(in srgb, var(--c-fg) 8%, transparent);
+}
+
+.cart-drawer-body {
+  padding: 0.75rem 1.5rem 1.75rem;
+}
+
+/* One column in the panel, at every screen width. */
+.cart-drawer .cart,
+.cart-drawer .checkout {
+  grid-template-columns: none;
+}
+
+.cart-drawer .cart-summary,
+.cart-drawer .checkout-summary {
+  padding: 1rem;
+}
+
+@keyframes cart-drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes cart-drawer-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cart-drawer,
+  .cart-drawer-backdrop,
+  .store-card-picker,
+  .shop-search-empty {
+    animation: none;
+  }
+
+  .store-card-add-button,
+  .store-chip {
+    transition: none;
+  }
+}
+
+/* GA2: the kit's sign-in (SignIn, and the gate on access-protected app pages), drawn from the theme so it fits any
+   site. These styles reach every app page with the store's (render-code-site adds them to app pages too). The card
+   sits in the middle of the screen with a gutter on phones; a header or footer around it still fits one screen. */
+.kit-signin-page {
+  display: grid;
+  place-items: center;
+  min-height: calc(100svh - 4rem);
+  padding: 2rem 1rem;
+}
+.kit-signin {
+  width: 100%;
+  max-width: 24rem;
+  padding: 2rem 1.75rem 1.75rem;
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card, 1rem);
+  background: var(--c-bg);
+  color: var(--c-fg);
+  text-align: center;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.04),
+    0 16px 40px -12px rgb(0 0 0 / 0.14);
+}
+.kit-signin-icon {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  margin: 0 auto 1.25rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c-primary) 12%, var(--c-bg));
+  color: var(--c-primary);
+}
+.kit-signin-icon svg {
+  width: 1.375rem;
+  height: 1.375rem;
+}
+.kit-signin-title {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-heading, inherit);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+.kit-signin-note {
+  margin: 0 0 1.5rem;
+  color: color-mix(in srgb, var(--c-fg) 68%, var(--c-bg));
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.kit-signin-form {
+  display: grid;
+  gap: 1rem;
+  text-align: left;
+}
+.kit-signin-label {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.kit-signin-input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 0.875rem;
+  border: 1px solid color-mix(in srgb, var(--c-fg) 16%, var(--c-bg));
+  border-radius: var(--radius, 0.75rem);
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font: inherit;
+  font-weight: 400;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.kit-signin-input::placeholder {
+  color: color-mix(in srgb, var(--c-fg) 45%, var(--c-bg));
+}
+.kit-signin-input:focus {
+  outline: none;
+  border-color: var(--c-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-primary) 22%, transparent);
+}
+.kit-signin-button {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 1.25rem;
+  border: 0;
+  border-radius: var(--btn-radius, 999px);
+  background: var(--c-primary);
+  color: var(--c-primary-fg, #fff);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+.kit-signin-button:hover {
+  opacity: 0.92;
+}
+.kit-signin-button:active {
+  transform: translateY(1px);
+}
+.kit-signin-button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+.kit-signin-hint {
+  margin: 1.5rem 0 0;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--c-border);
+  color: color-mix(in srgb, var(--c-fg) 55%, var(--c-bg));
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.kit-signin-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.kit-signin-loading {
+  display: block;
+  min-height: calc(100svh - 4rem);
+}

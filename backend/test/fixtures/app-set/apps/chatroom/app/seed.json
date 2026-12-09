@@ -1,0 +1,41 @@
+{
+  "handles": [
+    { "ownerId": "$ana", "handle": "Ana (plot 4)", "plot": "4" },
+    { "ownerId": "$ben", "handle": "Ben the bean man", "plot": "12" },
+    { "ownerId": "$chloe", "handle": "Chloe", "plot": "7" },
+    { "ownerId": "$me", "handle": "Sam", "plot": "9" },
+    { "ownerId": "$dev", "handle": "Dev", "plot": "2" }
+  ],
+  "posts": [
+    {
+      "authorId": "$ana",
+      "authorName": "Ana (plot 4)",
+      "body": "Anyone want spare rhubarb crowns?",
+      "postedAt": "2026-11-08T08:02:00Z"
+    },
+    {
+      "authorId": "$ben",
+      "authorName": "Ben the bean man",
+      "body": "Yes please! I'll swap you some garlic.",
+      "postedAt": "2026-11-08T08:15:00Z"
+    },
+    {
+      "authorId": "$chloe",
+      "authorName": "Chloe",
+      "body": "Water's off at the main tap from Monday.",
+      "postedAt": "2026-11-08T09:40:00Z"
+    },
+    {
+      "authorId": "$dev",
+      "authorName": "Dev",
+      "body": "Thanks Chloe. Butts are full at least.",
+      "postedAt": "2026-11-08T10:01:00Z"
+    },
+    {
+      "authorId": "$me",
+      "authorName": "Sam",
+      "body": "Who left the lovely squash by the shed?",
+      "postedAt": "2026-11-08T12:30:00Z"
+    }
+  ]
+}

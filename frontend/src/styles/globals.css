@@ -1,0 +1,998 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/bricolage-grotesque';
+
+/* Dark theme: `.dark` on <html> (public/theme-init.js before first paint, then src/lib/theme.ts). The public pages
+ * (`.marketing`: landing, pricing, sign-in, templates, legal) keep their own look whatever the app theme is. */
+@custom-variant dark (&:where(.dark, .dark *):not(:where(.marketing, .marketing *)));
+
+@theme inline {
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-soft-foreground: var(--brand-soft-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-soft-foreground: var(--success-soft-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-soft-foreground: var(--warning-soft-foreground);
+  --color-paper: var(--paper);
+  --color-mist: var(--mist);
+  --color-pebble: var(--pebble);
+  --color-slate: var(--slate);
+  --color-ink: var(--ink);
+  --color-scrim: var(--scrim);
+  --color-raised: var(--raised);
+  --shadow-elevated: var(--elevation-high);
+  --shadow-soft: var(--elevation-low);
+  --shadow-press: var(--elevation-press);
+  --shadow-glass: var(--elevation-glass);
+  --color-glass: var(--glass);
+  --color-glass-button: var(--glass-button);
+  --color-glass-button-hover: var(--glass-button-hover);
+  --shadow-glass-button: var(--elevation-glass-button);
+  --color-neutral-button: var(--neutral-button);
+  --color-neutral-button-hover: var(--neutral-button-hover);
+  --shadow-neutral-button: var(--elevation-neutral-button);
+  --color-neutral-button-edge: var(--neutral-button-edge);
+  --color-neutral-button-edge-hover: var(--neutral-button-edge-hover);
+  --shadow-signature-hover: var(--elevation-signature-hover);
+  --color-signature-edge: var(--signature-edge);
+  --color-signature-soft: var(--signature-soft);
+  --color-signature-soft-hover: var(--signature-soft-hover);
+  --color-signature-soft-foreground: var(--signature-soft-foreground);
+  --color-signature-soft-ring: var(--signature-soft-ring);
+  --shadow-signature-soft: var(--elevation-signature-soft);
+  --color-signature: var(--signature);
+  --color-signature-hover: var(--signature-hover);
+  --color-signature-foreground: var(--signature-foreground);
+  --color-signature-light: var(--signature-light);
+  --color-signature-light-foreground: var(--signature-light-foreground);
+  --shadow-signature: var(--elevation-signature);
+  --color-lifted: var(--lifted);
+  --color-rail: var(--rail);
+  --font-heading: 'Bricolage Grotesque Variable', 'Figtree Variable', sans-serif;
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-separator: var(--separator);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Type: the interface runs mostly on text-sm and text-xs, a notch bigger than Tailwind's defaults (15px and
+ * 12.5px), so labels and secondary text read without effort. */
+@theme {
+  --text-xs: 0.78125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+}
+
+/* The builder's side panels share one width: the Project view's menu (SitePanel) and the Code view's files. */
+@theme {
+  --spacing-side-panel: 13rem;
+}
+
+/* The app's sidebar, the Project view's menu and the Code view's files drag up to a quarter wider (`side-width-store.ts`). */
+@utility w-side-panel-scaled {
+  width: calc(var(--spacing-side-panel) * var(--side-scale, 1));
+}
+
+/* The public pages' type (src/features/landing/MarketingShell.tsx loads the files). */
+@theme {
+  --font-display: 'Geist Variable', 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+  /* MCP-FIRST-PLAN MF9.3 (you, 2026-12-06): the public pages' headings, the app's heading face. */
+  --font-marketing-heading:
+    'Bricolage Grotesque Variable', 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Motion system. Springs are CSS linear() curves, so everything stays lightweight with no animation runtime. */
+@theme {
+  --ease-spring: linear(
+    0,
+    0.0104,
+    0.0402,
+    0.0866,
+    0.147,
+    0.2186 7.9%,
+    0.3868 11.9%,
+    0.5587 16.3%,
+    0.7071 20.9%,
+    0.8255 25.7%,
+    0.9127 30.8%,
+    0.9705 36.3%,
+    1.0045 42.4%,
+    1.0186 48.8%,
+    1.0197 55.4%,
+    1.0133 63.4%,
+    1.0046 73.4%,
+    1
+  );
+  --ease-bounce: linear(
+    0,
+    0.0272,
+    0.1037 4.4%,
+    0.4032 9.9%,
+    0.7317 15.6%,
+    0.8659 18.6%,
+    0.9702 21.5%,
+    1.0636 25.3%,
+    1.1117 28.7%,
+    1.1255 31.6%,
+    1.1196 34.8%,
+    1.0823 40.2%,
+    1.0114 49.7%,
+    0.9881 55.1%,
+    0.9831 59.7%,
+    0.9923 70.5%,
+    1.0022 81.4%,
+    1
+  );
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-rise: rise 0.7s var(--ease-spring) both;
+  --animate-page: rise 0.8s var(--ease-spring) both;
+  --animate-pop: pop 0.55s var(--ease-bounce) both;
+  --animate-pop-left: pop-left 0.55s var(--ease-spring) both;
+  --animate-pop-right: pop-right 0.55s var(--ease-spring) both;
+  --animate-float: float 5s ease-in-out infinite;
+  --animate-breathe: breathe 3.6s ease-in-out infinite;
+  --animate-blob: blob 9s ease-in-out infinite;
+  --animate-blob-fast: blob 2.4s ease-in-out infinite;
+  --animate-blink: blink 4.8s ease-in-out infinite;
+  --animate-look: look 2.2s ease-in-out infinite;
+  --animate-wave-dot: wave-dot 1.1s ease-in-out infinite;
+  --animate-wiggle: wiggle 0.6s var(--ease-spring);
+  --animate-shimmer: shimmer 1.8s linear infinite;
+  --animate-shimmer-slow: shimmer 4s linear infinite;
+  --animate-sweep: sweep 2.2s ease-in-out infinite;
+  --animate-boing: boing 0.5s var(--ease-spring);
+  --animate-grow-up: grow-up 0.6s var(--ease-spring) both;
+  /* The public pages: the hero's slow sunrise and the strip of trades sliding past. */
+  --animate-drift: drift 18s ease-in-out infinite;
+  --animate-marquee: marquee 50s linear infinite;
+  --animate-progress: progress linear both;
+
+  @keyframes drift {
+    0%,
+    100% {
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    50% {
+      transform: translate3d(3%, -4%, 0) scale(1.06);
+    }
+  }
+  @keyframes marquee {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+  @keyframes progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes pop-left {
+    from {
+      opacity: 0;
+      transform: translate(-10px, 8px) scale(0.92);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes pop-right {
+    from {
+      opacity: 0;
+      transform: translate(10px, 8px) scale(0.92);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0) rotate(0deg);
+    }
+    50% {
+      transform: translateY(-6px) rotate(-3deg);
+    }
+  }
+  @keyframes breathe {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    50% {
+      transform: scale(1.045);
+    }
+  }
+  @keyframes blob {
+    0%,
+    100% {
+      border-radius: 58% 42% 48% 52% / 52% 48% 52% 48%;
+    }
+    33% {
+      border-radius: 44% 56% 62% 38% / 46% 60% 40% 54%;
+    }
+    66% {
+      border-radius: 52% 48% 38% 62% / 60% 42% 58% 40%;
+    }
+  }
+  @keyframes blink {
+    0%,
+    91%,
+    100% {
+      transform: scaleY(1);
+    }
+    94% {
+      transform: scaleY(0.1);
+    }
+  }
+  @keyframes look {
+    0%,
+    100% {
+      transform: translate(0, 0);
+    }
+    30% {
+      transform: translate(-14%, -10%);
+    }
+    65% {
+      transform: translate(14%, -14%);
+    }
+  }
+  @keyframes wave-dot {
+    0%,
+    60%,
+    100% {
+      transform: translateY(0) scale(1);
+      opacity: 0.45;
+    }
+    30% {
+      transform: translateY(-5px) scale(1.2);
+      opacity: 1;
+    }
+  }
+  @keyframes wiggle {
+    0%,
+    100% {
+      rotate: 0deg;
+    }
+    25% {
+      rotate: -10deg;
+    }
+    60% {
+      rotate: 8deg;
+    }
+  }
+  @keyframes shimmer {
+    from {
+      background-position: 200% 0;
+    }
+    to {
+      background-position: -200% 0;
+    }
+  }
+  @keyframes grow-up {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: none;
+    }
+  }
+  @keyframes boing {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    35% {
+      transform: scale(1.07);
+    }
+  }
+  @keyframes sweep {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(100%);
+    }
+  }
+}
+
+/* Children rise in one after another: one orchestrated entrance per list. */
+/* A glass tile (tokens `--glass-tile*` above): a choice laid out as a card, like the connect card's apps. */
+@utility glass-tile {
+  border: 1px solid var(--glass-tile-edge);
+  background: var(--glass-tile);
+  box-shadow: var(--elevation-glass-tile);
+  backdrop-filter: blur(16px) saturate(1.6);
+  transition-property: background, border-color, box-shadow, translate;
+  transition-duration: 200ms;
+  &:hover {
+    border-color: var(--glass-tile-edge-hover);
+    background: var(--glass-tile-hover);
+    box-shadow: var(--elevation-glass-tile-hover);
+  }
+}
+
+@utility stagger {
+  & > * {
+    animation: rise 0.7s var(--ease-spring) both;
+  }
+  & > :nth-child(2) {
+    animation-delay: 45ms;
+  }
+  & > :nth-child(3) {
+    animation-delay: 90ms;
+  }
+  & > :nth-child(4) {
+    animation-delay: 135ms;
+  }
+  & > :nth-child(5) {
+    animation-delay: 180ms;
+  }
+  & > :nth-child(6) {
+    animation-delay: 225ms;
+  }
+  & > :nth-child(7) {
+    animation-delay: 270ms;
+  }
+  & > :nth-child(8) {
+    animation-delay: 315ms;
+  }
+  & > :nth-child(n + 9) {
+    animation-delay: 360ms;
+  }
+}
+
+/* Squishy press + springy release for anything clickable that isn't a Button. Uses the standalone `scale`
+ * property (not `transform`) so it still works on elements whose entrance animation holds `transform`. */
+@utility pressable {
+  transition:
+    scale 0.5s var(--ease-spring),
+    translate 0.5s var(--ease-spring),
+    box-shadow 0.3s var(--ease-smooth),
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+  &:active:not(:disabled) {
+    scale: 0.97;
+    transition-duration: 0.12s;
+  }
+}
+
+/* Gentle rise on hover for clickable surfaces (cards you pick or open). Standalone `translate`/`scale` for the
+ * same reason as `pressable`. */
+@utility lift {
+  transition:
+    translate 0.55s var(--ease-spring),
+    scale 0.55s var(--ease-spring),
+    box-shadow 0.35s var(--ease-smooth),
+    border-color 0.2s ease,
+    background-color 0.2s ease;
+  @media (hover: hover) {
+    &:hover {
+      translate: 0 -3px;
+      box-shadow: var(--shadow-soft);
+    }
+  }
+  &:active {
+    translate: 0 -1px;
+    scale: 0.985;
+    transition-duration: 0.12s;
+  }
+}
+
+/* The most popular plan's border: the sunrise colors slowly fading in and out (steady under reduced motion).
+ * Masked down to the edge where it's used. */
+@keyframes border-fade {
+  from {
+    opacity: 0.2;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@utility sunrise-border {
+  background: linear-gradient(135deg, var(--sun-violet), var(--sun-coral), var(--sun-orange));
+  animation: border-fade 1.8s ease-in-out infinite alternate;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+/* The message field while the AI works: a soft light travelling all the way round its border. */
+@property --border-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes border-travel {
+  to {
+    --border-angle: 360deg;
+  }
+}
+.working-border {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--border-angle),
+    transparent 0%,
+    transparent 58%,
+    color-mix(in oklab, var(--slate) 80%, transparent) 78%,
+    transparent 96%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: border-travel 2.8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .working-border {
+    animation: none;
+    background: color-mix(in oklab, var(--slate) 35%, transparent);
+  }
+}
+
+/* Loading placeholder: a soft light sweeping across instead of a flat pulse. */
+@utility shimmer {
+  background-image: linear-gradient(
+    100deg,
+    var(--mist) 20%,
+    var(--shimmer-light) 40%,
+    var(--mist) 60%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.8s linear infinite;
+}
+
+:root {
+  /* Palette: Paper, Mist, Pebble, Slate (+ a deeper slate "ink" for body text contrast). */
+  --paper: #f4f4f2;
+  --mist: #e8e8e8;
+  --pebble: #bbbfca;
+  --slate: #495464;
+  --ink: #2e3540;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #fbfbfa;
+  --card-foreground: var(--ink);
+  /* Panels a step above the page, so neighbouring areas read apart without borders doing all the work:
+   * lifted (the site panel's pages) and rail (the site panel's tabs, a step above its pages). */
+  --lifted: #f8f8f6;
+  --rail: #fcfcfb;
+  --popover: #fbfbfa;
+  --popover-foreground: var(--ink);
+  --primary: var(--slate);
+  --primary-foreground: var(--paper);
+  --secondary: var(--mist);
+  --secondary-foreground: var(--ink);
+  --muted: var(--mist);
+  --muted-foreground: #5f6876;
+  --accent: var(--mist);
+  --accent-foreground: var(--ink);
+  --destructive: #b5473a;
+  --border: #dcdde1;
+  --separator: #e9eaeb;
+  --input: var(--pebble);
+  --ring: var(--slate);
+  --chart-1: var(--slate);
+  --chart-2: #6f7a8a;
+  --chart-3: #939aa8;
+  --chart-4: var(--pebble);
+  --chart-5: #d4d6dc;
+  --radius: 0.625rem;
+  --brand-soft: #e3e5ea;
+  --brand-soft-foreground: var(--slate);
+  --success: #4e8067;
+  --success-soft: #e2ece6;
+  --success-soft-foreground: #35604b;
+  --warning: #c0913a;
+  --warning-soft: #f3ecdc;
+  --warning-soft-foreground: #74561c;
+  --sidebar: #efefec;
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--slate);
+  --sidebar-primary-foreground: var(--paper);
+  --sidebar-accent: var(--mist);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: #d4d6dc;
+  --sidebar-ring: var(--slate);
+  --elevation-high: 0 1px 2px rgb(73 84 100 / 0.06), 0 16px 40px -12px rgb(73 84 100 / 0.22);
+  --elevation-low: 0 1px 1px rgb(73 84 100 / 0.04), 0 8px 24px -10px rgb(73 84 100 / 0.28);
+  --elevation-press: inset 0 1px 2px rgb(46 53 64 / 0.12);
+  /* Frosted surfaces (src/lib/glass.ts): a dimmed, see-through tint, then a hairline of light along the top edge over
+   * a soft, wide shadow. */
+  --glass: rgb(238 238 236 / 0.62);
+  --elevation-glass:
+    inset 0 1px 0 rgb(255 255 255 / 0.75), 0 1px 2px rgb(73 84 100 / 0.06),
+    0 18px 44px -14px rgb(73 84 100 / 0.3);
+  /* Buttons made of the same glass (the `glass` button): a lighter tint so they read on the bar, a hairline of light
+   * along the top and a small, close shadow instead of the popups' wide one. */
+  --glass-button: rgb(255 255 255 / 0.55);
+  --glass-button-hover: rgb(255 255 255 / 0.85);
+  --elevation-glass-button:
+    inset 0 1px 0 rgb(255 255 255 / 0.85), 0 1px 2px rgb(73 84 100 / 0.08),
+    0 4px 12px -6px rgb(73 84 100 / 0.22);
+  /* Glass tiles (`glass-tile`, the connect card's apps): glass lying on the page, not floating over it. A see-through
+   * fill that catches more light at the top, a thin edge, a hairline of light along the top and a soft, close shadow. */
+  --glass-tile: linear-gradient(180deg, rgb(255 255 255 / 0.82), rgb(255 255 255 / 0.5));
+  --glass-tile-hover: linear-gradient(180deg, rgb(255 255 255 / 0.96), rgb(255 255 255 / 0.7));
+  --glass-tile-edge: rgb(46 53 64 / 0.1);
+  --glass-tile-edge-hover: rgb(46 53 64 / 0.16);
+  --elevation-glass-tile:
+    inset 0 1px 0 rgb(255 255 255 / 0.95), 0 1px 2px rgb(73 84 100 / 0.06),
+    0 6px 18px -10px rgb(73 84 100 / 0.22);
+  --elevation-glass-tile-hover:
+    inset 0 1px 0 rgb(255 255 255 / 1), 0 1px 2px rgb(73 84 100 / 0.08),
+    0 10px 24px -12px rgb(73 84 100 / 0.3);
+  /* Every button that isn't the primary one: glass, a see-through fill with a thin light edge and the page blurred a
+   * little behind it, no shadow. */
+  --neutral-button: rgb(255 255 255 / 0.6);
+  --neutral-button-hover: rgb(255 255 255 / 0.92);
+  --neutral-button-edge: rgb(46 53 64 / 0.12);
+  --neutral-button-edge-hover: var(--neutral-button-edge);
+  --elevation-neutral-button: 0 0 #0000;
+  /* The signature blue. `signature` (every primary button, Publish set the look): a filled indigo-blue pill, white
+   * words, a lighter blue edge (its border, so nothing shows between edge and fill) and a soft glow (dark theme only;
+   * on the light page it read as a smudge under the button). `signature-light`: the unread count, light blue with dark
+   * words. `signature-soft` (a selected state, like the open view): tinted glass, a see-through wash of blue, a bright
+   * blue edge, light caught inside it and a glow, with the words in the same blue. */
+  --signature: #3f5ae0;
+  --signature-hover: #3550d6;
+  --signature-foreground: #ffffff;
+  --signature-edge: #6f86f2;
+  --elevation-signature: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(30 40 120 / 0.18);
+  --elevation-signature-hover: var(--elevation-signature);
+  --signature-light: #9db0ff;
+  --signature-light-foreground: #111a44;
+  --signature-soft: rgb(80 110 255 / 0.12);
+  --signature-soft-hover: rgb(80 110 255 / 0.2);
+  --signature-soft-foreground: #2f47c4;
+  --signature-soft-ring: rgb(80 110 255 / 0.55);
+  --elevation-signature-soft:
+    inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 0 12px rgb(80 110 255 / 0.14),
+    0 0 16px -4px rgb(80 110 255 / 0.4);
+  --shimmer-light: color-mix(in oklab, var(--paper) 70%, white);
+  /* Behind dialogs and sheets. */
+  --scrim: rgb(46 53 64 / 0.2);
+  /* The selected pill in a toggle: lighter than its track in both themes. */
+  --raised: var(--background);
+  color-scheme: light;
+}
+
+.dark {
+  /* Soft charcoal with only a barely-there warm hint (near-neutral, like Lovable's), and a soft white for text: calm,
+   * never cold, harsh or brown. Elements stay apart through steps between layers (page, card, popover, chip, selected) and visible
+   * borders. WCAG: body text 13.8:1, secondary text 7.7:1. */
+  --paper: #1b1b1a;
+  --mist: #3a3a39;
+  --pebble: #6c6c6a;
+  --slate: #e4e4e1;
+  --ink: #eaeae8;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #2b2b2a;
+  --card-foreground: var(--ink);
+  --lifted: #212120;
+  --rail: #242423;
+  --popover: #343433;
+  --popover-foreground: var(--ink);
+  --primary: var(--slate);
+  --primary-foreground: #1e1e1d;
+  --secondary: var(--mist);
+  --secondary-foreground: var(--ink);
+  --muted: var(--mist);
+  --muted-foreground: #b0b0ac;
+  --accent: var(--mist);
+  --accent-foreground: var(--ink);
+  --destructive: #e58a7a;
+  --border: #3a3a39;
+  --separator: #2a2a29;
+  --input: #535352;
+  --ring: #a6a6a2;
+  --chart-1: var(--slate);
+  --chart-2: #adadaa;
+  --chart-3: #8c8c89;
+  --chart-4: #6e6e6b;
+  --chart-5: #555553;
+  --brand-soft: #383837;
+  --brand-soft-foreground: #e0e0dd;
+  --success: #8fbf9c;
+  --success-soft: #2b3a2e;
+  --success-soft-foreground: #b2d6bb;
+  --warning: #dcb56d;
+  --warning-soft: #3d3524;
+  --warning-soft-foreground: #e8cf9f;
+  --sidebar: #161615;
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--slate);
+  --sidebar-primary-foreground: #1e1e1d;
+  --sidebar-accent: var(--mist);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: #484847;
+  --sidebar-ring: #a6a6a2;
+  --elevation-high: 0 1px 2px rgb(0 0 0 / 0.28), 0 16px 40px -12px rgb(0 0 0 / 0.5);
+  --elevation-low: 0 1px 1px rgb(0 0 0 / 0.22), 0 8px 24px -10px rgb(0 0 0 / 0.45);
+  --elevation-press: inset 0 1px 2px rgb(0 0 0 / 0.3);
+  --glass: rgb(31 31 30 / 0.62);
+  --elevation-glass:
+    inset 0 1px 0 rgb(255 255 255 / 0.09), 0 1px 2px rgb(0 0 0 / 0.3),
+    0 18px 44px -14px rgb(0 0 0 / 0.65);
+  --glass-button: rgb(255 255 255 / 0.06);
+  --glass-button-hover: rgb(255 255 255 / 0.11);
+  --elevation-glass-button:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3),
+    0 4px 12px -6px rgb(0 0 0 / 0.5);
+  --glass-tile: linear-gradient(180deg, rgb(255 255 255 / 0.075), rgb(255 255 255 / 0.025));
+  --glass-tile-hover: linear-gradient(180deg, rgb(255 255 255 / 0.11), rgb(255 255 255 / 0.045));
+  --glass-tile-edge: rgb(255 255 255 / 0.09);
+  --glass-tile-edge-hover: rgb(255 255 255 / 0.15);
+  --elevation-glass-tile:
+    inset 0 1px 0 rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3),
+    0 8px 20px -12px rgb(0 0 0 / 0.6);
+  --elevation-glass-tile-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 1px 2px rgb(0 0 0 / 0.3),
+    0 12px 26px -12px rgb(0 0 0 / 0.7);
+  --neutral-button: rgb(255 255 255 / 0.05);
+  --neutral-button-hover: rgb(255 255 255 / 0.09);
+  --neutral-button-edge: rgb(255 255 255 / 0.13);
+  --neutral-button-edge-hover: var(--neutral-button-edge);
+  --elevation-neutral-button: 0 0 #0000;
+  --signature: #3b57dc;
+  --signature-hover: #4764e8;
+  --signature-foreground: #ffffff;
+  --signature-edge: #6a82f5;
+  --elevation-signature:
+    inset 0 1px 0 rgb(255 255 255 / 0.14), 0 4px 16px -6px rgb(70 100 255 / 0.5);
+  --elevation-signature-hover: var(--elevation-signature);
+  --signature-light: #9db0ff;
+  --signature-light-foreground: #111a44;
+  --signature-soft: rgb(90 120 255 / 0.2);
+  --signature-soft-hover: rgb(90 120 255 / 0.3);
+  --signature-soft-foreground: #aebdff;
+  --signature-soft-ring: rgb(110 140 255 / 0.7);
+  --elevation-signature-soft:
+    inset 0 1px 0 rgb(200 212 255 / 0.16), inset 0 0 12px rgb(90 120 255 / 0.3),
+    0 0 18px -4px rgb(90 120 255 / 0.5);
+  --shimmer-light: color-mix(in oklab, var(--mist) 70%, var(--pebble));
+  --scrim: rgb(12 12 12 / 0.5);
+  --raised: #4c4c4a;
+  color-scheme: dark;
+}
+
+/* Big brand panels (the login side, the landing's call-outs) are slate with light words in the light theme. In
+ * the dark one they keep that relationship as a deep, muted slate instead of turning into a bright slab. */
+.dark .brand-panel {
+  --primary: #343433;
+  --primary-foreground: #eaeae8;
+  --paper: #eaeae8;
+  --ink: #292928;
+  --slate: #4a4a48;
+  --pebble: #6c6c6a;
+  --border: #484847;
+}
+
+/* MARKETING-SEO-PLAN MS2.6: the app has just taken over a prerendered public page, whose hero already made its
+ * entrance on the first paint: the same hero doesn't play it again (until the first navigation, PrerenderHandoff). */
+.handoff .marketing main [class*='animate-[rise'],
+.handoff .marketing main .animate-page {
+  animation: none;
+}
+
+/* The public pages (landing, pricing, sign-in, templates, legal) have one fixed look, independent of the app's
+ * light/dark setting, like a product's marketing site: warm white, near-black type, and one warm sunrise accent.
+ * Only the tokens change, so the shared components (buttons, inputs, dialogs inside) follow without edits. */
+.marketing {
+  --paper: #fbfaf8;
+  --mist: #f2f0ec;
+  --pebble: #dcd8d0;
+  --slate: #1b1a18;
+  --ink: #151412;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #ffffff;
+  --card-foreground: var(--ink);
+  --lifted: #f7f6f3;
+  --rail: #ffffff;
+  --popover: #ffffff;
+  --popover-foreground: var(--ink);
+  --primary: var(--slate);
+  --primary-foreground: #fbfaf8;
+  --secondary: var(--mist);
+  --secondary-foreground: var(--ink);
+  --muted: var(--mist);
+  --muted-foreground: #696660;
+  --accent: var(--mist);
+  --accent-foreground: var(--ink);
+  --destructive: #b5473a;
+  --border: #e9e6e0;
+  --input: #dad6ce;
+  --ring: #1b1a18;
+  --brand-soft: #f2f0ec;
+  --brand-soft-foreground: var(--ink);
+  --success: #3f7a5c;
+  --success-soft: #e3efe7;
+  --success-soft-foreground: #2f5e46;
+  --warning: #c0913a;
+  --warning-soft: #f6eedd;
+  --warning-soft-foreground: #74561c;
+  --raised: #ffffff;
+  --glass: rgb(255 255 255 / 0.72);
+  --scrim: rgb(21 20 18 / 0.28);
+  --shimmer-light: #ffffff;
+  --elevation-high: 0 1px 2px rgb(21 20 18 / 0.05), 0 24px 60px -24px rgb(21 20 18 / 0.24);
+  --elevation-low: 0 1px 2px rgb(21 20 18 / 0.04), 0 10px 28px -14px rgb(21 20 18 / 0.2);
+  --elevation-press: inset 0 1px 2px rgb(21 20 18 / 0.12);
+  --elevation-glass:
+    inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(21 20 18 / 0.05),
+    0 20px 48px -20px rgb(21 20 18 / 0.25);
+
+  /* The buttons keep the public pages' original look, not the app's: the dark pill with light words, the white
+   * outline with a gray edge, and plain buttons that turn mist on hover. */
+  --signature: var(--primary);
+  --signature-hover: color-mix(in oklab, var(--primary), black 14%);
+  --signature-foreground: var(--primary-foreground);
+  --signature-edge: transparent;
+  --elevation-signature: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(46 53 64 / 0.18);
+  --elevation-signature-hover: var(--elevation-low);
+  --neutral-button: var(--card);
+  --neutral-button-hover: var(--mist);
+  --neutral-button-edge: var(--border);
+  --neutral-button-edge-hover: var(--pebble);
+  --glass-button-hover: var(--mist);
+
+  /* The sunrise: the one colour the public pages use, for glows only (never for text). */
+  --sun-orange: #ff8a3d;
+  --sun-coral: #ff6464;
+  --sun-pink: #ffb8d2;
+  --sun-peach: #ffd8a8;
+  --sun-violet: #c6b6ff;
+
+  --font-heading: var(--font-marketing-heading);
+  font-family: var(--font-display);
+  font-weight: 400;
+  background: var(--background);
+  color: var(--foreground);
+  color-scheme: light;
+  font-feature-settings: 'ss01', 'cv11';
+
+  /* Roomier fields on the sign-in pages (unlayered, so it wins over the input's own height). */
+  & [data-slot='input'] {
+    height: 2.875rem;
+    border-radius: 0.875rem;
+    background: var(--card);
+    font-size: 1rem;
+  }
+  & [data-slot='textarea'] {
+    border-radius: 0.875rem;
+    background: var(--card);
+    font-size: 1rem;
+  }
+}
+body:has(.marketing) {
+  background: #fbfaf8;
+}
+/* Dialogs, menus and tooltips opened from a public page carry `.marketing` for its tokens (they render in a portal,
+ * outside the page), but keep their own surface: the page background and text color above don't apply to them. */
+.marketing:is([data-slot$='-content'], [data-slot$='-overlay']) {
+  background: revert-layer;
+  color: revert-layer;
+}
+
+/* Settings cards (SettingsGroup) read a step larger than the app's dense 13px: their rows and values at 14px, the
+ * hints under them at 13px. One rule here instead of a size in every settings page; unlayered, so it wins over the
+ * utilities. */
+[data-settings-card] .text-\[13px\] {
+  font-size: 0.875rem;
+}
+[data-settings-card] .text-xs {
+  font-size: 0.8125rem;
+}
+
+/* Switching themes cross-fades colors for a moment instead of snapping (src/lib/theme.ts adds the class). */
+html.theme-changing,
+html.theme-changing *,
+html.theme-changing *::before,
+html.theme-changing *::after {
+  transition:
+    background-color 300ms var(--ease-smooth),
+    border-color 300ms var(--ease-smooth),
+    color 300ms var(--ease-smooth),
+    fill 300ms var(--ease-smooth) !important;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    /* A touch heavier than regular (Figtree is variable), so body text holds its shape, light on dark too. */
+    font-weight: 450;
+  }
+  html {
+    @apply font-sans;
+  }
+  /* The signed-in shell fills one screen and its panels scroll on their own, so the page itself never scrolls (a
+   * menu, a focus jump or a restored scroll position would otherwise shift the whole app up). */
+  /* `overflow` on the page alone still lets code scroll it, so the body is exactly one screen tall and clips anything
+   * past it: the page is never taller than the window, so there is nothing to scroll. */
+  html:has([data-layout='shell']) {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  html:has([data-layout='shell']) body {
+    height: 100dvh;
+    overflow: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--pebble);
+    color: var(--ink);
+  }
+  .marketing :is(h1, h2, h3) {
+    letter-spacing: -0.04em;
+    font-weight: 650;
+  }
+  .marketing ::selection {
+    background: var(--sun-peach);
+    color: var(--ink);
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--pebble) transparent;
+  }
+
+  /* F13.1.4: a blanket kill-switch so every animation/transition in the dashboard (dialogs, drawers, toasts,
+   * the device toggle's sliding pill, coach marks) respects the OS setting without auditing each one
+   * individually. Site previews run in their own sandboxed iframe, which this file never reaches. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Unlayered on purpose: beats the primitives' `duration-*` utilities, so every Radix overlay (dialog, sheet,
+ * popover, menu, tooltip) opens on a spring and closes quickly, without editing each component. */
+[data-slot$='-content']:is(
+  [data-state='open'],
+  [data-state='delayed-open'],
+  [data-state='instant-open']
+) {
+  --tw-duration: 420ms;
+  --tw-ease: var(--ease-spring);
+}
+[data-slot$='-overlay'][data-state='open'] {
+  --tw-duration: 300ms;
+  --tw-ease: var(--ease-smooth);
+}
+[data-slot$='-content'][data-state='closed'],
+[data-slot$='-overlay'][data-state='closed'] {
+  --tw-duration: 160ms;
+  --tw-ease: var(--ease-smooth);
+}
+
+/* Spreadsheet surfaces share subtle cell rules and a pinned header when rows scroll. */
+@layer components {
+  /* Rows of any table in the panel (Database, Products, Orders, Users, Secrets): a rounded card inset from the page,
+   * soft lines between cells. */
+  .database-grid {
+    @apply mx-4 max-h-[max(16rem,calc(100dvh-16rem))] overflow-auto rounded-xl border border-foreground/[0.08] bg-card;
+  }
+  .database-grid :is(th, td) {
+    @apply border-r border-b border-foreground/[0.06] px-3 py-2.5 whitespace-nowrap;
+  }
+  .database-grid tr > :last-child {
+    border-right: 0;
+  }
+  .database-grid tbody tr:last-child > * {
+    border-bottom: 0;
+  }
+  .database-grid thead th {
+    @apply sticky top-0 z-10 bg-card text-xs font-medium text-muted-foreground;
+  }
+}
+
+/*
+ * Every select in the owner app: one chevron, inset from the right edge (the native arrow sat against the border).
+ * Unlayered, so it wins over the px-* utilities on each select; only the image is set, so bg-* colours still apply.
+ */
+select:not([multiple]):not([size]) {
+  appearance: none;
+  padding-right: 1.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238f8f89' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 0.8rem;
+}

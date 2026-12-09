@@ -1,0 +1,29 @@
+{
+  "habits": [
+    {
+      "$key": "water",
+      "ownerId": "$me",
+      "name": "Drink 2 litres of water",
+      "emoji": "💧",
+      "timesPerWeek": 7
+    },
+    {
+      "$key": "walk",
+      "ownerId": "$me",
+      "name": "Walk 20 minutes",
+      "emoji": "🚶",
+      "timesPerWeek": 5
+    },
+    { "$key": "read", "ownerId": "$me", "name": "Read 10 pages", "emoji": "📖", "timesPerWeek": 7 },
+    { "$key": "stretch", "ownerId": "$me", "name": "Stretch", "emoji": "🧘", "timesPerWeek": 3 },
+    { "$key": "journal", "ownerId": "$me", "name": "Journal", "emoji": "✍️", "timesPerWeek": 4 }
+  ],
+  "checkins": [
+    { "ownerId": "$me", "habitId": "$water", "day": "2026-11-06" },
+    { "ownerId": "$me", "habitId": "$water", "day": "2026-11-07" },
+    { "ownerId": "$me", "habitId": "$water", "day": "2026-11-08" },
+    { "ownerId": "$me", "habitId": "$walk", "day": "2026-11-08" },
+    { "ownerId": "$me", "habitId": "$read", "day": "2026-11-07" },
+    { "ownerId": "$me", "habitId": "$read", "day": "2026-11-08" }
+  ]
+}

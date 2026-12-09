@@ -1,0 +1,109 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`published site output (golden, ORNGBOT-PLAN OB10.4) > is unchanged for a site without the assistant (preview) 1`] = `
+{
+  "cspHashes": {
+    "scripts": [
+      "'sha256-b8RtMal0YpUYTRmE34XI0WgXJ9U0khXjAR2qS54IKzQ='",
+    ],
+    "styles": [
+      "'sha256-Qu4InDwBXTIbDIgZen3wYpoXVZmF3nF7O5h4MW6CkC0='",
+    ],
+  },
+  "files": {
+    "404.html": "0dc46effc1b3229f",
+    "index.html": "333349a4ce7d5e2c",
+    "robots.txt": "2d5ba0e26d5f6161",
+    "sitemap.xml": "fd4067d8b5209cc5",
+    "thank-you.html": "7c41c63133594217",
+  },
+  "forms": [
+    {
+      "fields": [
+        {
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "type": "text",
+        },
+        {
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "type": "email",
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "type": "tel",
+        },
+        {
+          "label": "How can we help?",
+          "name": "message",
+          "required": true,
+          "type": "textarea",
+        },
+      ],
+      "formKey": "quote",
+      "message": "required",
+      "phone": "optional",
+      "successMessage": "Thanks! We'll be in touch soon.",
+    },
+  ],
+}
+`;
+
+exports[`published site output (golden, ORNGBOT-PLAN OB10.4) > is unchanged for a site without the assistant (static) 1`] = `
+{
+  "cspHashes": {
+    "scripts": [
+      "'sha256-b8RtMal0YpUYTRmE34XI0WgXJ9U0khXjAR2qS54IKzQ='",
+    ],
+    "styles": [
+      "'sha256-Qu4InDwBXTIbDIgZen3wYpoXVZmF3nF7O5h4MW6CkC0='",
+    ],
+  },
+  "files": {
+    "404.html": "0dc46effc1b3229f",
+    "index.html": "640fdcfcdf01fc95",
+    "robots.txt": "2d5ba0e26d5f6161",
+    "sitemap.xml": "fd4067d8b5209cc5",
+    "thank-you.html": "7c41c63133594217",
+  },
+  "forms": [
+    {
+      "fields": [
+        {
+          "label": "Name",
+          "name": "name",
+          "required": true,
+          "type": "text",
+        },
+        {
+          "label": "Email",
+          "name": "email",
+          "required": true,
+          "type": "email",
+        },
+        {
+          "label": "Phone",
+          "name": "phone",
+          "required": false,
+          "type": "tel",
+        },
+        {
+          "label": "How can we help?",
+          "name": "message",
+          "required": true,
+          "type": "textarea",
+        },
+      ],
+      "formKey": "quote",
+      "message": "required",
+      "phone": "optional",
+      "successMessage": "Thanks! We'll be in touch soon.",
+    },
+  ],
+}
+`;

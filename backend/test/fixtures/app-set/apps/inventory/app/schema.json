@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "collections": {
+    "items": {
+      "label": "Items",
+      "kind": "user-data",
+      "titleField": "name",
+      "fields": {
+        "sku": { "type": "text", "required": true, "max": 32, "unique": true },
+        "name": { "type": "text", "required": true, "max": 120 },
+        "location": { "type": "text", "max": 40 },
+        "quantity": { "type": "integer", "required": true, "min": 0 },
+        "reorderAt": { "type": "integer", "min": 0, "default": 5 },
+        "unitCost": { "type": "money" },
+        "category": { "type": "select", "options": ["Packaging", "Tools", "Parts", "Cleaning"] }
+      },
+      "rules": {
+        "list": "role('staff')",
+        "view": "role('staff')",
+        "create": "role('staff')",
+        "update": "role('staff')",
+        "delete": "role('staff')"
+      }
+    },
+    "movements": {
+      "label": "Stock movements",
+      "kind": "user-data",
+      "fields": {
+        "itemId": { "type": "relation", "to": "items", "required": true },
+        "change": { "type": "integer", "required": true },
+        "note": { "type": "text", "max": 200 },
+        "byId": { "type": "text", "required": true },
+        "at": { "type": "datetime", "required": true }
+      },
+      "rules": {
+        "list": "role('staff')",
+        "view": "role('staff')",
+        "create": "role('staff') && data.byId == auth.id",
+        "update": "owner",
+        "delete": "owner"
+      }
+    }
+  }
+}

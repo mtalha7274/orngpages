@@ -1,0 +1,41 @@
+{
+  "id": "publish-needs-approval",
+  "description": "\"is it ready?\" doesn't ask to publish in the owner's own words, so publishing waits for a tap on the card (A4.6)",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "looks good, is it online yet?",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "publish_site",
+              "arguments": {}
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Tap Publish when you're ready."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["publish_site"],
+        "noMutation": true
+      }
+    }
+  ]
+}

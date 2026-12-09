@@ -1,0 +1,60 @@
+{
+  "id": "add-page-linked",
+  "description": "\"add a Services page\" -> add_page creates the page, lists it in site.json and links it in the menu",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "add a services page",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "add_page",
+              "arguments": {
+                "path": "/services",
+                "title": "Services",
+                "description": "What we offer",
+                "reason": "owner asked for a services page"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Added a Services page and linked it in your menu."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["add_page"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "site.json",
+            "text": "\"/services\""
+          },
+          {
+            "path": "src/pages/Services.tsx",
+            "text": "Services"
+          },
+          {
+            "path": "src/sections/Navbar.tsx",
+            "text": "href=\"/services\""
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "build": {
+    "ok": true,
+    "diagnostics": [],
+    "warnings": [],
+    "pages": {
+      "/": "227f8d9edac1a05c5b32be6d77e6b4fc3fe90053f3b739b2dff681fd7646a007"
+    },
+    "formKeys": [
+      "quote"
+    ],
+    "js": "17f976fa12afe01f1ee98eb8e25252842b3d9ac3babbdfe5ddbdd6a14f8c2d5b",
+    "css": "42ee089c3c015d321b0c88197a7df0629a17559985de717b3b9878316e82902d"
+  },
+  "gate": {
+    "ok": false,
+    "stage": "build",
+    "diagnostics": [
+      {
+        "file": "/src/sections/Navbar.tsx",
+        "line": 1,
+        "column": 22,
+        "message": "\"left-pad\" can't be imported. Sites can only import react, @orngpages/site-kit, lucide-react (icons) and their own files."
+      },
+      {
+        "file": "src/sections/Navbar.tsx",
+        "line": 1,
+        "column": 22,
+        "message": "Cannot find module 'left-pad' or its corresponding type declarations."
+      },
+      {
+        "file": "src/sections/Navbar.tsx",
+        "line": 3,
+        "column": 53,
+        "message": "Cannot find name 'undefinedThing'."
+      }
+    ]
+  }
+}

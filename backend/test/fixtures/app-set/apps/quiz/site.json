@@ -1,0 +1,24 @@
+{
+  "name": "Year 7 Science Quiz",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Quiz",
+      "description": "Answer the questions.",
+      "inNav": true,
+      "navLabel": "Quiz",
+      "render": "app"
+    },
+    {
+      "path": "/scores",
+      "file": "src/pages/Scores.tsx",
+      "title": "Scores",
+      "description": "Your scores.",
+      "inNav": true,
+      "navLabel": "Scores",
+      "render": "app"
+    }
+  ]
+}

@@ -1,0 +1,392 @@
+import { REVERT_MANY_MAX } from '@repo/shared';
+import {
+  cardLines,
+  cardPicture,
+  cardSentence,
+  cardSpan,
+  cardVersions,
+  FILE_TOOLS,
+  hostForClient,
+  type LogEntryDto,
+  stepFiles,
+  stepLineText,
+  stepsOf,
+} from '@repo/shared/mcp';
+import { ChevronRight, Eye } from 'lucide-react';
+import { type TransitionEvent, useRef, useState } from 'react';
+import { ConfirmDialog } from '@/components/common/ConfirmDialog';
+import { ShimmerText } from '@/components/common/ShimmerText';
+import { Button } from '@/components/ui/button';
+import { MarkdownText } from '@/features/agent/components/MarkdownText';
+import { useLiveStore } from '@/features/agent/live-store';
+import { AppLogo } from '@/features/mcp/AppLogo';
+import { cn } from '@/lib/utils';
+
+/** The card's saved changes not undone yet, newest first, as many as one Undo takes. */
+export function undoableVersions(
+  entries: readonly LogEntryDto[],
+  undone: ReadonlySet<string>,
+): string[] {
+  return cardVersions(entries)
+    .filter((id) => !undone.has(id))
+    .toReversed()
+    .slice(0, REVERT_MANY_MAX);
+}
+
+/** Where "Show on page" goes: the picture's page, else the page that changed last; and the sections it changed. */
+export function showTarget(
+  entries: readonly LogEntryDto[],
+): { path: string; sections: string[] } | null {
+  const steps = entries.flatMap(stepsOf).filter((step) => FILE_TOOLS.has(step.tool));
+  const sections = [...new Set(steps.flatMap((step) => step.changes?.sections ?? []))];
+  const picture = cardPicture(entries);
+  if (picture) return { path: picture.path, sections };
+  for (const step of steps.toReversed()) {
+    const pages = [...(step.changes?.added ?? []), ...(step.changes?.pages ?? [])];
+    const path = pages.map((page) => page.path).findLast((candidate) => !candidate.includes(':'));
+    if (path) return { path, sections };
+  }
+  return sections.length > 0 ? { path: '/', sections } : null;
+}
+
+/** "10:42", or "6 Dec, 10:42" on another day. */
+function timeText(iso: string, now = new Date()): string {
+  const at = new Date(iso);
+  const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return at.toDateString() === now.toDateString()
+    ? time
+    : `${at.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}, ${time}`;
+}
+
+/**
+ * A reply cut to three lines that opens to its full length and closes again, both animated (you, 2026-12-07). A cut
+ * with "…" can't be animated, so the height is: from the cut's height to the whole text's, and back; the "…" returns
+ * once it has closed. At once with reduced motion.
+ */
+/** Two frames on: the browser has laid out the height it animates from. */
+function nextFrame(work: () => void): void {
+  requestAnimationFrame(() => requestAnimationFrame(work));
+}
+
+function useReplyMore() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const [clamped, setClamped] = useState(true);
+  const [maxHeight, setMaxHeight] = useState<string>();
+  const cut = useRef(0);
+  const toggle = () => {
+    const element = ref.current;
+    if (!element) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setMore(!more);
+      setClamped(more);
+      return;
+    }
+    if (!more) {
+      cut.current = element.offsetHeight;
+      setMaxHeight(`${cut.current}px`);
+      setClamped(false);
+      setMore(true);
+      nextFrame(() => setMaxHeight(`${element.scrollHeight}px`));
+    } else {
+      setMaxHeight(`${element.offsetHeight}px`);
+      setMore(false);
+      nextFrame(() => setMaxHeight(`${cut.current}px`));
+    }
+  };
+  const onTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
+    setMaxHeight(undefined);
+    if (!more) setClamped(true);
+  };
+  return { ref, more, clamped, toggle, maxHeight, onTransitionEnd };
+}
+
+/**
+ * MCP-FIRST-PLAN MF11.9: one app's stretch of work as a card: who and when, Undo for all of it, a picture of the
+ * changed page, what changed in plain words, its reply when it posted one, and the details a click away.
+ */
+export function ChangeCard({
+  projectId,
+  entries,
+  reply,
+  latest,
+  working = false,
+  undone,
+  onUndoCard,
+  onRedoCard,
+  onUndoOne,
+  onRedoOne,
+  undoing,
+}: {
+  projectId: string;
+  entries: LogEntryDto[];
+  /** The app's message right after this work: its report on it. */
+  reply?: LogEntryDto;
+  /** Nothing after it yet: its latest note on where it is stays in view. */
+  latest: boolean;
+  /** The app is at work on it now. */
+  working?: boolean;
+  undone: ReadonlySet<string>;
+  onUndoCard: (versionIds: string[]) => Promise<void>;
+  /** Puts the card's undone saves back, oldest first. */
+  onRedoCard: (versionIds: string[]) => Promise<void>;
+  onUndoOne: (versionId: string) => Promise<void>;
+  onRedoOne: (versionId: string) => Promise<void>;
+  undoing: boolean;
+}) {
+  // The details unfold when opened and fold away before they go (the connect card's pattern, you, 2026-12-07).
+  const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const expanded = open && !closing;
+  const toggleDetails = () => {
+    if (!open) setOpen(true);
+    else if (closing) setClosing(false);
+    // No transition to wait for when motion is reduced.
+    else if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setOpen(false);
+    else setClosing(true);
+  };
+  // You, 2026-12-06: Undo asks first (the whole card, or one save from the details).
+  const [confirming, setConfirming] = useState<{ card: true } | { versionId: string } | null>(null);
+  const { ref: replyRef, ...replyMore } = useReplyMore();
+  const app = entries[0]!.clientName ?? 'Your AI';
+  const lines = cardLines(entries);
+  // A picture whose file is gone (replaced by a newer one moments ago) is left out, never shown broken; the newer
+  // one arrives with the log's next refresh.
+  const [brokenUrl, setBrokenUrl] = useState<string | null>(null);
+  const stored = cardPicture(entries);
+  const picture = stored && stored.url !== brokenUrl ? stored : null;
+  const target = showTarget(entries);
+  const changed = entries
+    .flatMap(stepsOf)
+    .some((step) => FILE_TOOLS.has(step.tool) && step.versionId);
+  const toUndo = undoableVersions(entries, undone);
+  const toRedo = cardVersions(entries).filter((id) => undone.has(id));
+  const span = cardSpan(entries);
+  const progress = entries.filter((entry) => entry.kind === 'PROGRESS');
+  const lastNote = latest && !reply ? progress.at(-1) : undefined;
+  const show = () => {
+    if (target) useLiveStore.getState().showSections(projectId, target.sections, target.path);
+  };
+  // 2026-12-08 (you: "more human readable"): sentences, not a list of parts; the time is in the header.
+  const summary = cardSentence(entries);
+
+  return (
+    <article
+      aria-label={`${app}'s changes`}
+      aria-busy={working || undefined}
+      className="rounded-xl border border-separator bg-card/40 p-3 text-sm"
+    >
+      <header className="flex items-center gap-2">
+        <AppLogo host={hostForClient(app) ?? { id: 'generic', name: app }} className="size-4" />
+        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{app}</span> ·{' '}
+          {timeText(entries[0]!.createdAt)}
+          {span && ` · ${span}`}
+        </p>
+        {changed && toUndo.length === 0 && (
+          <span className="text-xs text-muted-foreground">Undone</span>
+        )}
+        {changed && toRedo.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            disabled={undoing || working}
+            onClick={() => void onRedoCard(toRedo)}
+          >
+            Redo
+          </Button>
+        )}
+        {changed && toUndo.length > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            disabled={undoing || working}
+            onClick={() => setConfirming({ card: true })}
+          >
+            Undo
+          </Button>
+        )}
+      </header>
+      {picture && (
+        <button
+          type="button"
+          aria-label="Show on page"
+          className="mt-2 block w-full overflow-hidden rounded-lg border border-separator"
+          onClick={show}
+        >
+          <img
+            src={picture.url}
+            alt={`The page after ${app}'s changes`}
+            loading="lazy"
+            onError={() => setBrokenUrl(picture.url)}
+            className="aspect-[16/10] w-full object-cover object-top"
+          />
+        </button>
+      )}
+      {summary ? (
+        <p className="mt-2 text-sm">
+          {working ? <ShimmerText slow>{summary}</ShimmerText> : summary}
+        </p>
+      ) : (
+        working && (
+          <p className="mt-2 text-sm">
+            <ShimmerText slow>Working</ShimmerText>
+          </p>
+        )
+      )}
+      {lastNote && !expanded && (
+        <div className="mt-1.5 text-sm text-muted-foreground [&_p]:my-0">
+          {working ? (
+            <ShimmerText slow>
+              <MarkdownText text={lastNote.text} />
+            </ShimmerText>
+          ) : (
+            <MarkdownText text={lastNote.text} />
+          )}
+        </div>
+      )}
+      {reply && (
+        <div
+          ref={replyRef}
+          style={{ maxHeight: replyMore.maxHeight }}
+          onTransitionEnd={replyMore.onTransitionEnd}
+          className={cn(
+            'mt-2 overflow-hidden border-l-2 border-separator pl-2.5 text-sm transition-[max-height] duration-300 ease-out motion-reduce:transition-none [&_p]:my-1',
+            replyMore.clamped && 'line-clamp-3',
+          )}
+        >
+          <MarkdownText text={reply.text} />
+        </div>
+      )}
+      <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
+        <button
+          type="button"
+          className="flex items-center gap-1 hover:text-foreground"
+          aria-expanded={expanded}
+          onClick={toggleDetails}
+        >
+          <ChevronRight
+            aria-hidden
+            className={cn('size-3.5 transition-transform duration-200', expanded && 'rotate-90')}
+          />
+          Details
+        </button>
+        {target && !picture && (
+          <button
+            type="button"
+            className="flex items-center gap-1 hover:text-foreground"
+            onClick={show}
+          >
+            <Eye aria-hidden className="size-3.5" />
+            Show on page
+          </button>
+        )}
+        {reply && reply.text.length > 240 && (
+          <button
+            type="button"
+            className="hover:text-foreground"
+            aria-expanded={replyMore.more}
+            onClick={replyMore.toggle}
+          >
+            {replyMore.more ? 'Less' : 'More'}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div
+          inert={closing || undefined}
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
+            'starting:grid-rows-[0fr] starting:opacity-0',
+            closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
+          )}
+          onTransitionEnd={(event) => {
+            if (closing && event.target === event.currentTarget) {
+              setOpen(false);
+              setClosing(false);
+            }
+          }}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="mt-1.5 ml-[7px] border-l border-separator pl-3 text-xs text-muted-foreground">
+              <ul className="flex flex-col gap-1.5">
+                {lines.map((line, index) => {
+                  // You, 2026-12-08: the newest line shines too while the app works on it.
+                  const current = working && index === lines.length - 1;
+                  if (line.type === 'progress') {
+                    const note = <MarkdownText text={line.entry.text} />;
+                    return (
+                      <li key={line.key} className="[&_p]:my-0">
+                        {current ? <ShimmerText slow>{note}</ShimmerText> : note}
+                      </li>
+                    );
+                  }
+                  const { step } = line;
+                  return (
+                    <li key={line.key} className="flex items-start justify-between gap-3">
+                      <span className="min-w-0" title={stepFiles(step) || undefined}>
+                        {current ? (
+                          <ShimmerText slow>{stepLineText(line)}</ShimmerText>
+                        ) : (
+                          stepLineText(line)
+                        )}
+                      </span>
+                      {step.versionId &&
+                        (undone.has(step.versionId) ? (
+                          <button
+                            type="button"
+                            className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                            disabled={undoing}
+                            onClick={() => void onRedoOne(step.versionId!)}
+                          >
+                            Redo
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                            disabled={undoing}
+                            onClick={() => setConfirming({ versionId: step.versionId! })}
+                          >
+                            Undo
+                          </button>
+                        ))}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirming !== null}
+        onOpenChange={(next) => {
+          if (!next) setConfirming(null);
+        }}
+        title={
+          confirming !== null && 'card' in confirming
+            ? `Undo ${app}'s changes?`
+            : 'Undo this change?'
+        }
+        description={
+          confirming !== null && 'card' in confirming
+            ? `The site goes back to how it was before ${toUndo.length === 1 ? 'this change' : `these ${toUndo.length} changes`}. Records and settings stay as they are. You can redo it afterwards.`
+            : 'The site goes back to how it was before this change. Records and settings stay as they are. You can redo it afterwards.'
+        }
+        confirmLabel="Undo"
+        destructive
+        onConfirm={() =>
+          !confirming
+            ? undefined
+            : 'card' in confirming
+              ? onUndoCard(toUndo)
+              : onUndoOne(confirming.versionId)
+        }
+      />
+    </article>
+  );
+}

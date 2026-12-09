@@ -1,0 +1,214 @@
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 1.25rem;
+  border: 2px solid var(--btn-border);
+  border-radius: var(--btn-radius);
+  background: var(--btn-bg);
+  color: var(--btn-fg);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.15s ease;
+}
+
+.btn:hover {
+  background: var(--btn-bg-hover);
+  color: var(--btn-fg-hover);
+  box-shadow: var(--shadow-soft);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+.btn-lg {
+  min-height: 3.25rem;
+  padding: 0.875rem 1.75rem;
+  font-size: var(--text-lg);
+}
+
+.btn-secondary {
+  --btn-bg: transparent;
+  --btn-fg: var(--c-fg);
+  --btn-border: color-mix(in srgb, var(--c-fg) 30%, var(--c-bg));
+  --btn-bg-hover: var(--c-surface);
+  --btn-fg-hover: var(--c-fg);
+}
+
+/* Buttons on photos or brand-colored bands. */
+.btn-inverse {
+  --btn-bg: #fff;
+  --btn-fg: #111;
+  --btn-border: #fff;
+  --btn-bg-hover: #fff;
+  --btn-fg-hover: #111;
+}
+
+.btn-inverse-outline {
+  --btn-bg: transparent;
+  --btn-fg: #fff;
+  --btn-border: rgb(255 255 255 / 0.85);
+  --btn-bg-hover: rgb(255 255 255 / 0.14);
+  --btn-fg-hover: #fff;
+}
+
+.card {
+  padding: calc(var(--space-gap) * 1.1);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  background: var(--c-surface);
+}
+
+.section-surface .card {
+  background: var(--c-bg);
+}
+
+.icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: none;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.label {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+/* PROTOTYPE-QUALITY-PLAN PQ4.1: every kit field (forms, checkout, sign-in) is 48px tall with 16px text, so it's easy to
+   tap and iPhones never zoom in while someone types. */
+.input {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.75rem 1rem;
+  /* Mixed from the text color so the field boundary meets the 3:1 non-text contrast rule. */
+  border: 1px solid color-mix(in srgb, var(--c-fg) 50%, var(--c-bg));
+  border-radius: min(var(--radius), 0.75rem);
+  background: var(--c-bg);
+  color: var(--c-fg);
+  font: inherit;
+  font-size: max(1rem, 16px);
+  line-height: 1.4;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.input::placeholder {
+  color: var(--c-muted);
+  opacity: 0.8;
+}
+
+textarea.input {
+  min-height: 8rem;
+  resize: vertical;
+}
+
+select.input {
+  padding-right: 2.75rem;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 1rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+
+.input:focus-visible {
+  border-color: var(--c-primary);
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-primary) 25%, transparent);
+}
+
+.input:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Buttons on brand-colored bands: swaps primary and its foreground, which the theme guarantees contrast for. */
+.btn-on-primary {
+  --btn-bg: var(--c-primary-fg);
+  --btn-fg: var(--c-primary);
+  --btn-border: var(--c-primary-fg);
+  --btn-bg-hover: var(--c-primary-fg);
+  --btn-fg-hover: var(--c-primary);
+}
+
+.plain-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.icon-badge {
+  display: inline-flex;
+  width: 3rem;
+  height: 3rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--c-primary) 12%, var(--c-bg));
+  color: var(--c-primary);
+}
+
+/* EXPERIENCE-PLAN U8.3: Call and WhatsApp buttons (`<ContactButtons>`). */
+.kit-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.kit-contact .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.kit-contact .icon {
+  width: 1.125em;
+  height: 1.125em;
+}
+.kit-contact-whatsapp {
+  background: #25d366;
+  border-color: #25d366;
+  color: #ffffff;
+}
+.kit-contact-whatsapp:hover {
+  background: #1ebe5b;
+  border-color: #1ebe5b;
+  color: #ffffff;
+}
+.kit-contact--floating {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  left: 1rem;
+  z-index: 50;
+  justify-content: center;
+}
+.kit-contact--floating .btn {
+  flex: 1 1 0;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+}
+@media (min-width: 768px) {
+  .kit-contact--floating {
+    left: auto;
+    right: 1.5rem;
+    bottom: 1.5rem;
+  }
+  .kit-contact--floating .btn {
+    flex: 0 0 auto;
+  }
+}

@@ -1,0 +1,101 @@
+import { PUBLISH_SAFETY_CODES, PUBLISH_SAFETY_MESSAGES } from '@repo/shared/publish';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import { edition } from '@/edition/registry';
+import { getMockDb } from '@/test/msw/db';
+import { server } from '@/test/msw/server';
+import { buildProject, testSession } from '@/test/fixtures';
+import { renderWithProviders } from '@/test/render';
+import { PublishPanel } from './PublishPanel';
+
+/** SECURITY-FIXES-PLAN SF1.4: a publish the scam check stops shows a calm state, and never which rule. */
+describe('PublishPanel, when the scam check stops a publish', () => {
+  const live = buildProject({
+    status: 'PUBLISHED',
+    contentVersion: 4,
+    liveContentVersion: 3,
+    liveUrl: 'https://crystal-clear-pools.orng.site',
+    publishedAt: '2026-10-01T10:00:00.000Z',
+  });
+
+  function refuse(code: string, message: string) {
+    server.use(
+      http.post('*/api/v1/projects/:projectId/deployments', () =>
+        HttpResponse.json({ error: { code, message } }, { status: 422 }),
+      ),
+    );
+    renderWithProviders(<PublishPanel project={live} onClose={() => {}} autoStart />, {
+      session: testSession,
+    });
+  }
+
+  it('says the site is being reviewed and the live one stays up', async () => {
+    refuse(PUBLISH_SAFETY_CODES.held, PUBLISH_SAFETY_MESSAGES.held);
+    expect(await screen.findByText(/We're reviewing your site/)).toBeInTheDocument();
+    expect(screen.getByText(/your current site stays up meanwhile/)).toBeInTheDocument();
+  });
+
+  it('says plainly when a site is blocked', async () => {
+    refuse(PUBLISH_SAFETY_CODES.blocked, PUBLISH_SAFETY_MESSAGES.blocked);
+    expect(await screen.findByText(PUBLISH_SAFETY_MESSAGES.blocked)).toBeInTheDocument();
+  });
+});
+
+/** 2026-12-08: a live site's address can change, and the popover ends with the project's own domain. */
+describe('PublishPanel, address and domain', () => {
+  const live = buildProject({
+    slug: 'brew-lane',
+    status: 'PUBLISHED',
+    contentVersion: 3,
+    liveContentVersion: 3,
+    liveUrl: 'https://brew-lane.orng.site',
+    publishedAt: '2026-10-01T10:00:00.000Z',
+  });
+
+  it('changes a live site address in a popup that checks it is free', async () => {
+    getMockDb().projects.push(live);
+    let saved: string | null = null;
+    server.use(
+      http.patch('*/api/v1/projects/:projectId/slug', async ({ request }) => {
+        saved = ((await request.json()) as { slug: string }).slug;
+        return HttpResponse.json({ ...live, slug: saved });
+      }),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<PublishPanel project={live} onClose={() => {}} />, {
+      session: testSession,
+    });
+    await user.click(screen.getByRole('button', { name: 'Change address' }));
+    const field = await screen.findByRole('textbox', { name: 'New address' });
+    expect(screen.getByRole('button', { name: 'Save address' })).toBeDisabled();
+    await user.clear(field);
+    await user.type(field, 'brew-lane-lahore');
+    expect(await screen.findByText(/brew-lane-lahore\..* is available/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Save address' }));
+    await waitFor(() => expect(saved).toBe('brew-lane-lahore'));
+  });
+
+  // OPEN-SOURCE-PLAN OS1.3.7: plans are the hosted product's; a self-hosted owner can always use a domain.
+  it.skipIf(!edition().billing)('offers Upgrade for a domain on Free', async () => {
+    renderWithProviders(<PublishPanel project={live} onClose={() => {}} />, {
+      session: testSession,
+    });
+    expect(await screen.findByRole('link', { name: 'Upgrade' })).toHaveAttribute(
+      'href',
+      '/billing#plans',
+    );
+  });
+
+  it('links to the domain settings with a plan', async () => {
+    getMockDb().subscription = { ...getMockDb().subscription, entitled: true };
+    renderWithProviders(<PublishPanel project={live} onClose={() => {}} />, {
+      session: testSession,
+    });
+    expect(await screen.findByRole('link', { name: /Use your own domain/ })).toHaveAttribute(
+      'href',
+      `/projects/${live.id}/settings#domains`,
+    );
+  });
+});

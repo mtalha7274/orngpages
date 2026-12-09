@@ -1,0 +1,71 @@
+{
+  "id": "recolour-one-section",
+  "description": "\"make the services section light blue\" -> edit_files changes only that section",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "services"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "make the services section light blue",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Services.tsx",
+                    "oldText": "data-section-type=\"services\"",
+                    "newText": "data-section-type=\"services\"\n      style={{ background: '#e0f2fe' }}"
+                  }
+                ],
+                "summary": "Gave the services section a light blue background",
+                "reason": "owner asked"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The services section is light blue now."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["edit_files"],
+        "toolsNotCalled": ["update_theme"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/Services.tsx",
+            "text": "#e0f2fe"
+          }
+        ],
+        "fileNotContains": [
+          {
+            "path": "src/sections/Hero.tsx",
+            "text": "#e0f2fe"
+          },
+          {
+            "path": "theme.json",
+            "text": "#e0f2fe"
+          }
+        ]
+      }
+    }
+  ]
+}

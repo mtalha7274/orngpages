@@ -1,0 +1,57 @@
+{
+  "id": "multi-part-request",
+  "description": "one message, two asks -> both tool calls land in the same turn",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "change the phone number and make the hero background white",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_site_settings",
+              "arguments": {
+                "settings": {
+                  "phone": "+15125550199"
+                }
+              }
+            },
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "data-section-type=\"hero\"",
+                    "newText": "data-section-type=\"hero\"\n      style={{ background: '#ffffff' }}"
+                  }
+                ],
+                "summary": "Gave the welcome banner a white background"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Updated your number and made the welcome banner white."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_site_settings", "edit_files"]
+      }
+    }
+  ]
+}

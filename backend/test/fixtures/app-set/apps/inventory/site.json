@@ -1,0 +1,35 @@
+{
+  "name": "Northside Stockroom",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Stock.tsx",
+      "title": "Stock",
+      "description": "Everything on the shelves.",
+      "inNav": true,
+      "navLabel": "Stock",
+      "render": "app",
+      "access": ["staff"]
+    },
+    {
+      "path": "/items/:id",
+      "file": "src/pages/Item.tsx",
+      "title": "Item",
+      "description": "One item.",
+      "inNav": false,
+      "render": "app",
+      "access": ["staff"]
+    },
+    {
+      "path": "/add",
+      "file": "src/pages/AddItem.tsx",
+      "title": "Add item",
+      "description": "Add stock.",
+      "inNav": true,
+      "navLabel": "Add",
+      "render": "app",
+      "access": ["staff"]
+    }
+  ]
+}

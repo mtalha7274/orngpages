@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "collections": {
+    "recipes": {
+      "label": "Recipes",
+      "kind": "content",
+      "titleField": "title",
+      "fields": {
+        "title": { "type": "text", "required": true, "max": 100 },
+        "slug": { "type": "slug", "from": "title" },
+        "summary": { "type": "text", "max": 200 },
+        "photo": { "type": "image" },
+        "minutes": { "type": "integer", "min": 1 },
+        "serves": { "type": "integer", "min": 1 },
+        "tags": {
+          "type": "multiSelect",
+          "options": ["Quick", "Vegetarian", "Baking", "Soup", "Sunday"]
+        },
+        "ingredients": { "type": "json" },
+        "method": { "type": "markdown" }
+      },
+      "pages": { "path": "/recipes/:slug", "file": "src/pages/Recipe.tsx" },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "owner",
+        "update": "owner",
+        "delete": "owner"
+      }
+    },
+    "saves": {
+      "label": "Saved recipes",
+      "kind": "user-data",
+      "fields": {
+        "ownerId": { "type": "text", "required": true },
+        "recipeId": { "type": "relation", "to": "recipes", "required": true }
+      },
+      "unique": [["ownerId", "recipeId"]],
+      "rules": {
+        "list": "ownerId == auth.id",
+        "view": "ownerId == auth.id",
+        "create": "signedIn && data.ownerId == auth.id",
+        "update": "owner",
+        "delete": "ownerId == auth.id"
+      }
+    }
+  }
+}

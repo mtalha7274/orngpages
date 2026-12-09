@@ -1,0 +1,26 @@
+pnpm exec lint-staged
+
+# B14.1.4: scans staged changes for secrets before they're committed. Skips gracefully when gitleaks isn't
+# installed locally.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks protect --staged --redact -v
+else
+  echo "gitleaks not installed locally — skipping pre-commit secret scan."
+fi
+
+# AUTO-DEPLOY-PLAN G1: a merge into master deploys the env files in the vault, so re-pack it whenever an env file
+# changed and commit it with this change. The password comes from the macOS Keychain (or ENV_VAULT_PASSWORD).
+# The vault is the hosted product's; the public repo has no script, so this step is skipped there (OS3.7.4).
+if [ -x scripts/cloud/env-vault.sh ] && ! scripts/cloud/env-vault.sh status >/dev/null 2>&1; then
+  if [ -z "${ENV_VAULT_PASSWORD:-}" ]; then
+    ENV_VAULT_PASSWORD="$(security find-generic-password -a "$USER" -s orngpages-env-vault -w 2>/dev/null || true)"
+  fi
+  if [ -z "$ENV_VAULT_PASSWORD" ]; then
+    echo "Your env files changed, but the env vault password isn't in the Keychain, so the vault can't be updated."
+    echo "Store it once with: security add-generic-password -U -a \"\$USER\" -s orngpages-env-vault -w"
+    exit 1
+  fi
+  export ENV_VAULT_PASSWORD
+  scripts/cloud/env-vault.sh pack --if-changed
+  git add secrets/envs.tar.gz.enc secrets/envs.sha256
+fi

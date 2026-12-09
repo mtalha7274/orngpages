@@ -1,0 +1,104 @@
+{
+  "cats": [
+    {
+      "$key": "miso",
+      "name": "Miso",
+      "photo": "pexels:ginger cat judging",
+      "temperament": "Harsh",
+      "catchphrase": "Is that a cardigan or a cry for help?"
+    },
+    {
+      "$key": "pickle",
+      "name": "Pickle",
+      "photo": "pexels:black cat sitting",
+      "temperament": "Generous",
+      "catchphrase": "Everything is fine if it has a pocket."
+    },
+    {
+      "$key": "duchess",
+      "name": "Duchess",
+      "photo": "pexels:white fluffy cat",
+      "temperament": "Asleep",
+      "catchphrase": "..."
+    }
+  ],
+  "outfits": [
+    {
+      "$key": "mustard",
+      "wearerId": "$me",
+      "title": "Mustard jumper and cords",
+      "photo": "pexels:mustard sweater outfit",
+      "wornOn": "2026-11-09",
+      "pieces": ["Mustard jumper", "Brown cords", "White trainers"]
+    },
+    {
+      "$key": "suit",
+      "wearerId": "$me",
+      "title": "Navy suit, no tie",
+      "photo": "pexels:navy suit man",
+      "wornOn": "2026-11-08",
+      "pieces": ["Navy suit", "White shirt"]
+    },
+    {
+      "$key": "stripes",
+      "wearerId": "$me",
+      "title": "Breton stripes",
+      "photo": "pexels:striped shirt outfit",
+      "wornOn": "2026-11-07",
+      "pieces": ["Striped top", "Black jeans"]
+    },
+    {
+      "$key": "hoodie",
+      "wearerId": "$me",
+      "title": "Hoodie day",
+      "photo": "pexels:grey hoodie casual",
+      "wornOn": "2026-11-06",
+      "pieces": ["Grey hoodie", "Joggers"]
+    },
+    {
+      "$key": "dress",
+      "wearerId": "$me",
+      "title": "Green midi dress",
+      "photo": "pexels:green dress outfit",
+      "wornOn": "2026-11-05",
+      "pieces": ["Green dress", "Boots"]
+    }
+  ],
+  "verdicts": [
+    {
+      "outfitId": "$mustard",
+      "catId": "$miso",
+      "paws": 2,
+      "reaction": "Hissed",
+      "loggedById": "$me"
+    },
+    {
+      "outfitId": "$mustard",
+      "catId": "$pickle",
+      "paws": 5,
+      "reaction": "Sat on it",
+      "loggedById": "$me"
+    },
+    {
+      "outfitId": "$suit",
+      "catId": "$miso",
+      "paws": 4,
+      "reaction": "Slow blink",
+      "loggedById": "$me"
+    },
+    {
+      "outfitId": "$stripes",
+      "catId": "$duchess",
+      "paws": 0,
+      "reaction": "Ignored",
+      "loggedById": "$me"
+    },
+    {
+      "outfitId": "$hoodie",
+      "catId": "$pickle",
+      "paws": 5,
+      "reaction": "Purred",
+      "loggedById": "$me"
+    }
+  ]
+}

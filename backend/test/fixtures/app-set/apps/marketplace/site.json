@@ -1,0 +1,49 @@
+{
+  "name": "Hand Me Down",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Browse.tsx",
+      "title": "Browse",
+      "description": "Things for sale near you.",
+      "inNav": true,
+      "navLabel": "Browse",
+      "render": "app"
+    },
+    {
+      "path": "/listings/:id",
+      "file": "src/pages/Listing.tsx",
+      "title": "Listing",
+      "description": "One listing.",
+      "inNav": false,
+      "render": "app"
+    },
+    {
+      "path": "/sell",
+      "file": "src/pages/Sell.tsx",
+      "title": "Sell",
+      "description": "List something.",
+      "inNav": true,
+      "navLabel": "Sell",
+      "render": "app"
+    },
+    {
+      "path": "/inbox",
+      "file": "src/pages/Inbox.tsx",
+      "title": "Inbox",
+      "description": "Your conversations.",
+      "inNav": true,
+      "navLabel": "Inbox",
+      "render": "app"
+    },
+    {
+      "path": "/inbox/:threadId",
+      "file": "src/pages/Thread.tsx",
+      "title": "Conversation",
+      "description": "One conversation.",
+      "inNav": false,
+      "render": "app"
+    }
+  ]
+}

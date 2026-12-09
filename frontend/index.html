@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#f4f4f2" />
+    <script src="/theme-init.js"></script>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icon-192.png" />
+    <meta name="apple-mobile-web-app-title" content="%PRODUCT_NAME%" />
+    <title>%PRODUCT_NAME%</title>
+    <!-- MARKETING-SEO-PLAN MS2.6: a public page shows its prerendered HTML until the app takes over (PrerenderHandoff). -->
+    <style>
+      #prerendered + #root {
+        display: none;
+      }
+      /* A signed-in visitor on "/" (BOOT_SCRIPT in src/prerender/render.tsx): the app's loading screen, not the
+         landing page, until the app takes over. */
+      #boot-signed-in {
+        display: none;
+      }
+      html.boot-signed-in #boot-signed-in {
+        display: block;
+      }
+      html.boot-signed-in #prerendered {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

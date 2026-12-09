@@ -1,0 +1,41 @@
+{
+  "name": "Spark",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Discover",
+      "description": "People near you.",
+      "inNav": true,
+      "navLabel": "Discover",
+      "render": "app"
+    },
+    {
+      "path": "/matches",
+      "file": "src/pages/Matches.tsx",
+      "title": "Matches",
+      "description": "Your matches.",
+      "inNav": true,
+      "navLabel": "Matches",
+      "render": "app"
+    },
+    {
+      "path": "/chat/:matchId",
+      "file": "src/pages/Chat.tsx",
+      "title": "Chat",
+      "description": "Your conversation.",
+      "inNav": false,
+      "render": "app"
+    },
+    {
+      "path": "/profile",
+      "file": "src/pages/Profile.tsx",
+      "title": "Profile",
+      "description": "Your profile.",
+      "inNav": true,
+      "navLabel": "Profile",
+      "render": "app"
+    }
+  ]
+}

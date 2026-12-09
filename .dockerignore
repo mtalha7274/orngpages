@@ -1,0 +1,19 @@
+**/node_modules
+**/dist
+**/.turbo
+**/coverage
+**/playwright-report
+**/test-results
+.git
+# Secrets never enter the build context: `.env`, and the per-environment `.env.dev` / `.env.prod` sets.
+.env
+**/.env
+.env.*
+**/.env.*
+!**/.env.example
+# A self-hosted install's master key (self-hosting/master.env).
+**/master.env
+# Local tooling and scratch output.
+.claude
+.history
+**/.evals

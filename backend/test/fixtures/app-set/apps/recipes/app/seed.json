@@ -1,0 +1,63 @@
+{
+  "recipes": [
+    {
+      "$key": "soup",
+      "title": "Leek and potato soup",
+      "summary": "Thick, peppery and ready in half an hour.",
+      "photo": "pexels:leek potato soup bowl",
+      "minutes": 30,
+      "serves": 4,
+      "tags": ["Soup", "Vegetarian", "Quick"],
+      "ingredients": ["3 leeks", "2 potatoes", "1 litre stock"],
+      "method": "Soften the leeks, add the potatoes and stock, simmer 20 minutes, blend."
+    },
+    {
+      "$key": "scones",
+      "title": "Sunday scones",
+      "summary": "Light, tall and best warm.",
+      "photo": "pexels:scones jam cream",
+      "minutes": 25,
+      "serves": 8,
+      "tags": ["Baking", "Sunday"],
+      "ingredients": ["350 g flour", "85 g butter", "175 ml milk"],
+      "method": "Rub the butter into the flour, add milk, cut, bake at 220 C for 12 minutes."
+    },
+    {
+      "$key": "dal",
+      "title": "Weeknight dal",
+      "summary": "Red lentils, cumin and a squeeze of lime.",
+      "photo": "pexels:lentil dal bowl",
+      "minutes": 35,
+      "serves": 4,
+      "tags": ["Vegetarian", "Quick"],
+      "ingredients": ["250 g red lentils", "1 onion", "1 tsp cumin"],
+      "method": "Simmer the lentils until soft, fry the onion and spices, stir through."
+    },
+    {
+      "$key": "pie",
+      "title": "Apple crumble",
+      "summary": "Bramleys under a buttery oat crumble.",
+      "photo": "pexels:apple crumble dessert",
+      "minutes": 50,
+      "serves": 6,
+      "tags": ["Baking", "Sunday"],
+      "ingredients": ["4 apples", "150 g flour", "100 g butter", "50 g oats"],
+      "method": "Slice the apples, top with the crumble, bake 35 minutes."
+    },
+    {
+      "$key": "salad",
+      "title": "Summer orzo salad",
+      "summary": "Orzo, feta, peas and mint.",
+      "photo": "pexels:orzo salad feta",
+      "minutes": 20,
+      "serves": 4,
+      "tags": ["Quick", "Vegetarian"],
+      "ingredients": ["200 g orzo", "100 g feta", "a handful of mint"],
+      "method": "Cook the orzo, cool, toss with everything else."
+    }
+  ],
+  "saves": [
+    { "ownerId": "$me", "recipeId": "$scones" },
+    { "ownerId": "$me", "recipeId": "$dal" }
+  ]
+}

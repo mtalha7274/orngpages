@@ -1,0 +1,8 @@
+[
+  {
+    "advisory": "GHSA-fc5q-39xc-vjpf",
+    "package": "picomatch",
+    "reason": "Fixed version 4.0.8 not published yet (4.0.7 is still the latest on npm, checked 2026-11-17 and 2026-12-05). Reached only via typeorm > tinyglobby > fdir, globbing our own entity and migration paths; no visitor or owner input is ever a glob pattern. Upgrade once 4.0.8 is out.",
+    "reviewBy": "2027-01-05"
+  }
+]

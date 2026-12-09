@@ -1,0 +1,83 @@
+{
+  "id": "failed-edit-retry-sees-error",
+  "description": "AGENT-QUALITY-PLAN AQ3.4: an edit that misses its text, then a reply that gives up -> the nudge continues the turn's real exchange, so the retry sees the failed call's error (the file as it is now) and the change goes through",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "change the headline to Crystal clear pools",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "Sparkling water pools for every season",
+                    "newText": "Crystal clear pools"
+                  }
+                ],
+                "summary": "Changed the headline",
+                "reason": "owner gave new headline text"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "I couldn't find that headline."
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "</h1>",
+                    "newText": " Crystal clear pools</h1>"
+                  }
+                ],
+                "summary": "Changed the headline",
+                "reason": "owner gave new headline text"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "The headline now reads Crystal clear pools."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["edit_files"],
+        "toolsFailed": ["edit_files"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/Hero.tsx",
+            "text": "Crystal clear pools"
+          }
+        ],
+        "lastPromptContains": ["wasn't found", "didn't go through"],
+        "realToolsAnyOf": ["edit_files", "write_files"]
+      }
+    }
+  ]
+}

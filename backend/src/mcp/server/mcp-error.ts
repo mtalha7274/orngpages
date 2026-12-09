@@ -1,0 +1,36 @@
+/** MCP-SERVER-PLAN 5: the error codes a tool answers with (as a tool error, `isError: true`). */
+export type McpErrorCode =
+  | 'NOT_FOUND'
+  | 'FORBIDDEN_SCOPE'
+  | 'PLAN_REQUIRED'
+  | 'CONFLICT'
+  | 'BUILD_FAILED'
+  | 'EDIT_FAILED'
+  | 'NOTHING_CHANGED'
+  | 'PROJECT_BUSY'
+  | 'RATE_LIMITED'
+  | 'NOT_AVAILABLE'
+  | 'PUBLISH_REFUSED'
+  | 'OUT_OF_CREDITS'
+  | 'BAD_INPUT'
+  | 'PROJECT_LIMIT';
+
+export class McpToolError extends Error {
+  constructor(
+    readonly code: McpErrorCode,
+    message: string,
+    readonly hint?: string,
+    readonly details?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+/** One message for every project the caller can't reach: missing, deleted, someone else's or not in the grant. */
+export function projectNotFound(): McpToolError {
+  return new McpToolError(
+    'NOT_FOUND',
+    'No project with that id is in this connection.',
+    'Call list_projects for the ids you can use. The owner can add projects in Connected apps.',
+  );
+}

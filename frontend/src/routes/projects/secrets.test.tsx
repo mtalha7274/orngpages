@@ -1,0 +1,107 @@
+import type { AppOverview, ProjectSecret } from '@repo/shared/app';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { Route, Routes } from 'react-router';
+import { describe, expect, it } from 'vitest';
+import { appKeys, secretsKey } from '@/features/app/api';
+import { queryKeys } from '@/lib/api/query-keys';
+import { buildProject } from '@/test/fixtures';
+import { createTestQueryClient, renderWithProviders } from '@/test/render';
+import { Component } from './secrets';
+
+function setup() {
+  const project = buildProject({ capabilities: ['database', 'secrets'] });
+  const queryClient = createTestQueryClient();
+  queryClient.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
+  queryClient.setQueryData(queryKeys.project(project.id), project);
+  const overview: AppOverview = {
+    hasApp: true,
+    currency: 'USD',
+    accessReport: null,
+    refreshFailedAt: null,
+    collections: [
+      {
+        name: 'products',
+        kind: 'content',
+        label: 'Products',
+        titleField: 'name',
+        fields: { name: { type: 'text' } },
+        pagePath: null,
+        count: 0,
+        samples: 0,
+      },
+    ],
+  };
+  queryClient.setQueryData(appKeys.overview(project.id), overview);
+  const secrets: ProjectSecret[] = [
+    {
+      name: 'EMAIL_API_KEY',
+      label: 'Email',
+      group: 'Email',
+      description: null,
+      hint: '••••a4b2',
+      managed: false,
+      updatedAt: project.updatedAt,
+    },
+    {
+      name: 'NEWSLETTER_API_KEY',
+      label: 'Newsletter',
+      group: 'Newsletter',
+      description: null,
+      hint: '••••x7k9',
+      managed: false,
+      updatedAt: project.updatedAt,
+    },
+  ];
+  queryClient.setQueryData(secretsKey(project.id), secrets);
+  renderWithProviders(
+    <Routes>
+      <Route path="/projects/:projectId/secrets" element={<Component />} />
+    </Routes>,
+    { route: `/projects/${project.id}/secrets`, queryClient },
+  );
+  return { project, queryClient, secrets, overview };
+}
+
+describe('secret view state', () => {
+  it('lists secrets by group and opens one to edit', async () => {
+    setup();
+    expect(screen.getByRole('heading', { name: 'Email' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Newsletter' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit EMAIL_API_KEY' }));
+    expect(await screen.findByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  });
+
+  it('drops a group when its last secret goes', async () => {
+    const { project, queryClient, secrets } = setup();
+    act(() => {
+      queryClient.setQueryData(secretsKey(project.id), [secrets[1]]);
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('heading', { name: 'Email' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByText('NEWSLETTER_API_KEY')).toBeInTheDocument();
+    expect(screen.queryByText('No secrets match')).not.toBeInTheDocument();
+  });
+
+  it('a products list no longer means a Stripe connection; kept Stripe keys still show (SX2)', async () => {
+    const { project, queryClient, secrets } = setup();
+    expect(screen.queryByRole('button', { name: /Stripe/ })).not.toBeInTheDocument();
+    act(() => {
+      queryClient.setQueryData(secretsKey(project.id), [
+        ...secrets,
+        {
+          name: 'STRIPE_SECRET_KEY',
+          label: 'Secret key',
+          group: 'Stripe',
+          description: null,
+          hint: '••••9f2c',
+          managed: true,
+          updatedAt: project.updatedAt,
+        },
+      ]);
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Stripe/ }));
+    expect(screen.getByText('Secret key')).toBeInTheDocument();
+    expect(screen.queryByText(/Card payments go straight/)).not.toBeInTheDocument();
+  });
+});

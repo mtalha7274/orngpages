@@ -1,0 +1,19 @@
+.s-announcement-bar {
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+  font-size: var(--text-sm);
+}
+
+.announcement {
+  padding-block: 0.5rem;
+  text-align: center;
+}
+
+.s-announcement-bar a {
+  color: inherit;
+  font-weight: 600;
+}
+
+.s-announcement-bar a:focus-visible {
+  outline-color: var(--c-primary-fg);
+}

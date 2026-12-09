@@ -1,0 +1,77 @@
+import { Injectable } from '@nestjs/common';
+import { z } from 'zod';
+import { CAPABILITIES, CapabilityIdSchema, type CapabilityId } from '@repo/shared/app';
+import { AgentTool } from '../../chat/tools/agent-tool.decorator';
+import type {
+  AgentTool as IAgentTool,
+  ToolContext,
+  ToolResult,
+} from '../../chat/tools/agent-tool.interface';
+import {
+  CapabilityUnavailableError,
+  ProjectCapabilitiesService,
+} from '../capabilities/project-capabilities.service';
+
+const Input = z.object({
+  capabilities: z.array(CapabilityIdSchema).min(1).max(6),
+  reason: z.string().max(200).describe('Why the request needs it, in plain words.'),
+});
+type EnableCapabilityInput = z.infer<typeof Input>;
+
+const labels = (ids: readonly CapabilityId[]) => {
+  const names = ids.map((id) => CAPABILITIES[id].label);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0]!;
+};
+
+/**
+ * CAPABILITIES-PLAN CB3: the AI turns on what a request needs (Leads, Database, Users, File storage, Secrets, Store), the way
+ * the owner does from ⌘K in the project panel. The chat shows a row; the panel shows the new capability at once.
+ */
+@Injectable()
+@AgentTool()
+export class EnableCapabilityTool implements IAgentTool<EnableCapabilityInput> {
+  readonly name = 'enable_capability';
+  readonly kind = 'mutate' as const;
+  readonly input = Input;
+  readonly description =
+    "Turn on project capabilities the request needs, before building with them: leads (an inbox for the site's form submissions; turn it on whenever the site has or gets a <LeadForm>), database (tables, actions, live updates), users (visitor sign-in, private pages and data; turns on database), files (visitor uploads; turns on users), secrets (encrypted API keys), store (products, cart, checkout), chatbot (a chat popup answering visitors from the site's pages; only when the owner asks for a chatbot), ai (AI features inside the app: tasks in app/ai.json called with useAI, and keys for the owner's other tools). Only what the requested features need; a brochure site needs at most leads. Already-on capabilities are fine to repeat.";
+
+  constructor(private readonly capabilities: ProjectCapabilitiesService) {}
+
+  label(input: EnableCapabilityInput): string {
+    return `Turning on ${labels(input.capabilities)}…`;
+  }
+
+  async execute(ctx: ToolContext, input: EnableCapabilityInput): Promise<ToolResult> {
+    try {
+      const { enabled, added } = await this.capabilities.enable(
+        ctx.project.id,
+        ctx.user.id,
+        input.capabilities,
+      );
+      ctx.project.capabilities = enabled;
+      return {
+        ok: true,
+        summary:
+          added.length > 0
+            ? `Turned on ${labels(added)}`
+            : `${labels(input.capabilities)} already on`,
+        capabilities: enabled,
+        added,
+        unlocks: enabled.map((id) => `${CAPABILITIES[id].label}: ${CAPABILITIES[id].forAgent}`),
+      };
+    } catch (error) {
+      if (error instanceof CapabilityUnavailableError) {
+        return {
+          ok: false,
+          error: {
+            code: 'CAPABILITY_UNAVAILABLE',
+            message: `${CAPABILITIES[error.capability].label} isn't available on this account.`,
+            hint: "Tell the owner plainly that this part can't be built yet, build everything else, and don't fake it with static pages.",
+          },
+        };
+      }
+      throw error;
+    }
+  }
+}

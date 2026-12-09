@@ -1,0 +1,84 @@
+{
+  "id": "broken-edit-gets-fixed",
+  "description": "an edit that would break the site is refused by the build gate, nothing is saved, and the corrected edit goes through",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "change the headline to Crystal clear pools",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "</h1>",
+                    "newText": "{Crystal clear pools}</h1>"
+                  }
+                ],
+                "summary": "Changed the headline",
+                "reason": "owner gave new headline text"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "{Crystal clear pools}</h1>",
+                    "newText": " Crystal clear pools</h1>"
+                  }
+                ],
+                "summary": "Changed the headline",
+                "reason": "owner gave new headline text"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Updated the headline!"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["edit_files"],
+        "toolsFailed": ["edit_files"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/Hero.tsx",
+            "text": "Crystal clear pools"
+          }
+        ],
+        "fileNotContains": [
+          {
+            "path": "src/sections/Hero.tsx",
+            "text": "{Crystal"
+          }
+        ],
+        "realToolsAnyOf": ["edit_files", "write_files"]
+      }
+    }
+  ]
+}

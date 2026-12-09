@@ -1,0 +1,33 @@
+{
+  "name": "Daily Ticks",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Today",
+      "description": "Today's habits.",
+      "inNav": true,
+      "navLabel": "Today",
+      "render": "app"
+    },
+    {
+      "path": "/new",
+      "file": "src/pages/NewHabit.tsx",
+      "title": "New habit",
+      "description": "Start a habit.",
+      "inNav": true,
+      "navLabel": "New",
+      "render": "app"
+    },
+    {
+      "path": "/streaks",
+      "file": "src/pages/Streaks.tsx",
+      "title": "Streaks",
+      "description": "How you're doing.",
+      "inNav": true,
+      "navLabel": "Streaks",
+      "render": "app"
+    }
+  ]
+}

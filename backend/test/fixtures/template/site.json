@@ -1,0 +1,14 @@
+{
+  "name": "Bluewave Pool Care",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Bluewave Pool Care | Weekly pool cleaning and repairs",
+      "description": "Weekly pool cleaning, chemical balancing and equipment repairs from a friendly local team. Get a free quote.",
+      "inNav": true,
+      "navLabel": "Home"
+    }
+  ]
+}

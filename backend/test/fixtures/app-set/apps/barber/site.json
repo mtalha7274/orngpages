@@ -1,0 +1,34 @@
+{
+  "name": "Fade Street Barbers",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Book.tsx",
+      "title": "Book",
+      "description": "Book a cut.",
+      "inNav": true,
+      "navLabel": "Book",
+      "render": "app"
+    },
+    {
+      "path": "/bookings",
+      "file": "src/pages/Bookings.tsx",
+      "title": "My bookings",
+      "description": "Your bookings.",
+      "inNav": true,
+      "navLabel": "My bookings",
+      "render": "app"
+    },
+    {
+      "path": "/today",
+      "file": "src/pages/Today.tsx",
+      "title": "Today",
+      "description": "Today's chairs.",
+      "inNav": true,
+      "navLabel": "Today",
+      "render": "app",
+      "access": ["staff"]
+    }
+  ]
+}

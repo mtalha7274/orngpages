@@ -1,0 +1,69 @@
+{
+  "id": "edit-text",
+  "description": "\"change the headline to Crystal clear pools\" -> edit_files replaces the text in the hero file",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "change the headline to Crystal clear pools",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "read_file",
+              "arguments": {
+                "path": "src/sections/Hero.tsx"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "</h1>",
+                    "newText": " Crystal clear pools</h1>"
+                  }
+                ],
+                "summary": "Changed the headline",
+                "reason": "owner gave new headline text"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Updated the headline!"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["edit_files"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/Hero.tsx",
+            "text": "Crystal clear pools"
+          }
+        ],
+        "realToolsAnyOf": ["edit_files", "write_files"]
+      }
+    }
+  ]
+}

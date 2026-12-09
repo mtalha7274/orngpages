@@ -1,0 +1,73 @@
+{
+  "id": "undo-last-change",
+  "description": "\"change it back\" -> revert_change on the change just made",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "make the headline bigger",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "className=\"section s-hero hero",
+                    "newText": "className=\"section s-hero hero is-big"
+                  }
+                ],
+                "summary": "Made the headline bigger",
+                "reason": "owner asked for a bigger headline"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Made it bigger!"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["edit_files"]
+      }
+    },
+    {
+      "userMessage": "actually, change it back",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "revert_change",
+              "arguments": {
+                "changeSetId": "$lastChangeSetId"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Back to how it was!"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["revert_change"]
+      }
+    }
+  ]
+}

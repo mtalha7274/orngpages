@@ -1,0 +1,31 @@
+packages:
+  - admin
+  - assistant-app
+  - backend
+  - frontend
+  - packages/*
+
+# msw's postinstall only copies its service worker into a configured folder; we run `msw init` explicitly.
+allowBuilds:
+  msw: false
+  '@nestjs/core': false
+  '@swc/core': false
+  '@scarf/scarf': false # telemetry-only postinstall, no functional need
+  msgpackr-extract: true # native msgpack addon used by ioredis/bullmq
+  cpu-features: true # native addon for ssh2 (testcontainers' remote-docker support)
+  protobufjs: true # protobufjs's own postinstall (schema codegen), no third-party code
+  ssh2: true # native crypto bindings for testcontainers' remote-docker support
+  esbuild: true # site code bundler (CODE-SITE-PLAN C3)
+  isolated-vm: true # sandbox for prerendering site code (CODE-SITE-PLAN C7)
+  onnxruntime-node: false # ORNGBOT-APP-PLAN BA11.8: CPU binaries ship in the package; the script only fetches GPU files
+
+# Slow networks (Docker builds under emulation) get longer per-request timeouts and more retries than the 60s default.
+fetchTimeout: 300000
+fetchRetries: 5
+
+# Security fixes for transitive packages the parents haven't picked up yet (pnpm check:audit, 2026-12-05):
+# ws via openai (GHSA-37g9-w4hg-h9qr), cross-spawn via @ai-sdk/mcp (GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f).
+# Drop each once its parent depends on a fixed version.
+overrides:
+  'ws@>=8 <8.23.0': ^8.23.0
+  'cross-spawn@>=7 <7.1.1': ^7.1.2

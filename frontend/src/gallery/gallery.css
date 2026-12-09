@@ -1,0 +1,15 @@
+/* Gallery-only tweaks: sections are stacked for review, so the sticky navbar shouldn't cover the others. */
+.navbar {
+  position: static;
+}
+
+[data-gallery-labels] [data-section-id]::before {
+  display: block;
+  padding: 0.25rem 0.75rem;
+  background: #111;
+  color: #fff;
+  content: attr(data-section-type) ' / ' attr(data-section-id);
+  font:
+    12px/1.5 ui-monospace,
+    monospace;
+}

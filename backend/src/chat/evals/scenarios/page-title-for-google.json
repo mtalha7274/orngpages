@@ -1,0 +1,65 @@
+{
+  "id": "page-title-for-google",
+  "description": "\"change what Google shows as my page title\" -> update_page_settings writes site.json",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "contact-form"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "change the title Google shows to Crystal Clear Pools | Austin pool care",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "switch_to_build",
+              "arguments": {
+                "why": "needs the build tools"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_page_settings",
+              "arguments": {
+                "path": "/",
+                "title": "Crystal Clear Pools | Austin pool care",
+                "reason": "owner set the search title"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Done, that's the title search engines will show."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_page_settings"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "site.json",
+            "text": "Austin pool care"
+          }
+        ]
+      }
+    }
+  ]
+}

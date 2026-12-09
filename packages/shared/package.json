@@ -1,0 +1,195 @@
+{
+  "name": "@repo/shared",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "development": "./src/index.ts",
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./assets": {
+      "development": "./src/assets/index.ts",
+      "import": {
+        "types": "./dist/assets/index.d.mts",
+        "default": "./dist/assets/index.mjs"
+      },
+      "require": {
+        "types": "./dist/assets/index.d.cts",
+        "default": "./dist/assets/index.cjs"
+      }
+    },
+    "./assistant": {
+      "development": "./src/assistant/index.ts",
+      "import": {
+        "types": "./dist/assistant/index.d.mts",
+        "default": "./dist/assistant/index.mjs"
+      },
+      "require": {
+        "types": "./dist/assistant/index.d.cts",
+        "default": "./dist/assistant/index.cjs"
+      }
+    },
+    "./agent": {
+      "development": "./src/agent/index.ts",
+      "import": {
+        "types": "./dist/agent/index.d.mts",
+        "default": "./dist/agent/index.mjs"
+      },
+      "require": {
+        "types": "./dist/agent/index.d.cts",
+        "default": "./dist/agent/index.cjs"
+      }
+    },
+    "./contacts": {
+      "development": "./src/contacts/index.ts",
+      "import": {
+        "types": "./dist/contacts/index.d.mts",
+        "default": "./dist/contacts/index.mjs"
+      },
+      "require": {
+        "types": "./dist/contacts/index.d.cts",
+        "default": "./dist/contacts/index.cjs"
+      }
+    },
+    "./publish": {
+      "development": "./src/publish/index.ts",
+      "import": {
+        "types": "./dist/publish/index.d.mts",
+        "default": "./dist/publish/index.mjs"
+      },
+      "require": {
+        "types": "./dist/publish/index.d.cts",
+        "default": "./dist/publish/index.cjs"
+      }
+    },
+    "./domains": {
+      "development": "./src/domains/index.ts",
+      "import": {
+        "types": "./dist/domains/index.d.mts",
+        "default": "./dist/domains/index.mjs"
+      },
+      "require": {
+        "types": "./dist/domains/index.d.cts",
+        "default": "./dist/domains/index.cjs"
+      }
+    },
+    "./plans": {
+      "development": "./src/plans/index.ts",
+      "import": {
+        "types": "./dist/plans/index.d.mts",
+        "default": "./dist/plans/index.mjs"
+      },
+      "require": {
+        "types": "./dist/plans/index.d.cts",
+        "default": "./dist/plans/index.cjs"
+      }
+    },
+    "./admin": {
+      "development": "./src/admin/index.ts",
+      "import": {
+        "types": "./dist/admin/index.d.mts",
+        "default": "./dist/admin/index.mjs"
+      },
+      "require": {
+        "types": "./dist/admin/index.d.cts",
+        "default": "./dist/admin/index.cjs"
+      }
+    },
+    "./app": {
+      "development": "./src/app/index.ts",
+      "import": {
+        "types": "./dist/app/index.d.mts",
+        "default": "./dist/app/index.mjs"
+      },
+      "require": {
+        "types": "./dist/app/index.d.cts",
+        "default": "./dist/app/index.cjs"
+      }
+    },
+    "./theme-presets": {
+      "development": "./src/theme/presets.ts",
+      "import": {
+        "types": "./dist/theme/presets.d.mts",
+        "default": "./dist/theme/presets.mjs"
+      },
+      "require": {
+        "types": "./dist/theme/presets.d.cts",
+        "default": "./dist/theme/presets.cjs"
+      }
+    },
+    "./intake-suggestions": {
+      "development": "./src/intake/suggestions.ts",
+      "import": {
+        "types": "./dist/intake/suggestions.d.mts",
+        "default": "./dist/intake/suggestions.mjs"
+      },
+      "require": {
+        "types": "./dist/intake/suggestions.d.cts",
+        "default": "./dist/intake/suggestions.cjs"
+      }
+    },
+    "./intake-labels": {
+      "development": "./src/intake/labels.ts",
+      "import": {
+        "types": "./dist/intake/labels.d.mts",
+        "default": "./dist/intake/labels.mjs"
+      },
+      "require": {
+        "types": "./dist/intake/labels.d.cts",
+        "default": "./dist/intake/labels.cjs"
+      }
+    },
+    "./tools": {
+      "development": "./src/tools/index.ts",
+      "import": {
+        "types": "./dist/tools/index.d.mts",
+        "default": "./dist/tools/index.mjs"
+      },
+      "require": {
+        "types": "./dist/tools/index.d.cts",
+        "default": "./dist/tools/index.cjs"
+      }
+    },
+    "./mcp": {
+      "development": "./src/mcp/index.ts",
+      "import": {
+        "types": "./dist/mcp/index.d.mts",
+        "default": "./dist/mcp/index.mjs"
+      },
+      "require": {
+        "types": "./dist/mcp/index.d.cts",
+        "default": "./dist/mcp/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "dev": "tsdown --watch",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "ai": "^7.0.111",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "oxlint": "^1.82.0",
+    "oxlint-tsgolint": "^7.0.2001",
+    "tsdown": "^0.23.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  }
+}

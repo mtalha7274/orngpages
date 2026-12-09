@@ -1,0 +1,108 @@
+.cta-banner.is-solid {
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+}
+
+.cta-banner.is-solid :focus-visible {
+  outline-color: var(--c-primary-fg);
+}
+
+.cta-body {
+  max-width: 36rem;
+  font-size: var(--text-lg);
+}
+
+.cta-banner .btn {
+  margin-top: 0.5rem;
+}
+
+.cta-banner.is-image {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+}
+
+.cta-background {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cta-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* `--overlay` on the section recolours it (a colour or gradient; `none` shows the bare photo). */
+  background: var(--overlay, rgb(0 0 0 / 0.62));
+}
+
+.cta-banner.is-image :focus-visible {
+  outline-color: #fff;
+}
+
+/* Split: a photo on one half, the message on a brand-coloured half, edge to edge. */
+.cta-split {
+  display: grid;
+}
+
+@media (min-width: 60rem) {
+  .cta-split {
+    grid-template-columns: 1fr 1fr;
+    min-height: 30rem;
+  }
+}
+
+.cta-split-image {
+  width: 100%;
+  height: 100%;
+  min-height: 16rem;
+  object-fit: cover;
+}
+
+.cta-split-panel {
+  justify-content: center;
+  padding: var(--space-section) clamp(1.25rem, 5vw, 5rem);
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+}
+
+.cta-split-panel :focus-visible {
+  outline-color: var(--c-primary-fg);
+}
+
+.cta-title {
+  font-size: var(--text-3xl);
+  letter-spacing: -0.025em;
+}
+
+/* Full bleed: a tall photo, oversized headline anchored bottom-left over a gradient. */
+.cta-banner.is-full-bleed {
+  position: relative;
+  display: flex;
+  min-height: min(40rem, 85svh);
+  align-items: flex-end;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+}
+
+.cta-banner.is-full-bleed .cta-overlay {
+  background: var(
+    --overlay,
+    linear-gradient(0deg, rgb(0 0 0 / 0.82) 0%, rgb(0 0 0 / 0.5) 45%, rgb(0 0 0 / 0.25) 100%)
+  );
+}
+
+.cta-full-bleed .cta-title {
+  max-width: 16ch;
+  font-size: var(--text-4xl);
+  line-height: 1;
+}
+
+.cta-banner.is-full-bleed :focus-visible {
+  outline-color: #fff;
+}

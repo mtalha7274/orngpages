@@ -1,0 +1,75 @@
+{
+  "id": "update-phone-number",
+  "description": "\"my new number is 512 555 0199\" -> business details saved and the page text updated",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "contact-form"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "my new number is +1 512 555 0199",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_site_settings",
+              "arguments": {
+                "settings": {
+                  "phone": "+15125550199"
+                },
+                "reason": "owner changed their number"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "edit_files",
+              "arguments": {
+                "edits": [
+                  {
+                    "path": "src/sections/Hero.tsx",
+                    "oldText": "</h1>",
+                    "newText": "</h1><p>Call +1 512 555 0199</p>"
+                  }
+                ],
+                "summary": "Added your new number to the banner",
+                "reason": "new phone number"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Updated your number everywhere."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_site_settings", "edit_files"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/Hero.tsx",
+            "text": "555 0199"
+          }
+        ],
+        "realToolsAnyOf": ["update_site_settings"]
+      }
+    }
+  ]
+}

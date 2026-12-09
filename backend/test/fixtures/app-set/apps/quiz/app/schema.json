@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "collections": {
+    "questions": {
+      "label": "Questions",
+      "kind": "content",
+      "titleField": "prompt",
+      "fields": {
+        "prompt": { "type": "text", "required": true, "max": 300 },
+        "choices": { "type": "json", "required": true },
+        "answer": { "type": "integer", "required": true },
+        "topic": { "type": "select", "options": ["Cells", "Forces", "Space", "Materials"] }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "owner",
+        "update": "owner",
+        "delete": "owner"
+      }
+    },
+    "attempts": {
+      "label": "Attempts",
+      "kind": "user-data",
+      "fields": {
+        "studentId": { "type": "text", "required": true },
+        "answers": { "type": "json", "required": true },
+        "score": { "type": "integer" },
+        "total": { "type": "integer" },
+        "finishedAt": { "type": "datetime" }
+      },
+      "rules": {
+        "list": "studentId == auth.id || role('teacher')",
+        "view": "studentId == auth.id || role('teacher')",
+        "create": "signedIn && data.studentId == auth.id",
+        "update": "owner",
+        "delete": "owner"
+      }
+    }
+  }
+}

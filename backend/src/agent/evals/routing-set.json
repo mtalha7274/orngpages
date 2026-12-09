@@ -1,0 +1,581 @@
+{
+  "description": "CHAT-BUILDER-PLAN Y1.6: owner messages labelled with the lane they need and how many separate requests they hold. Run the word rules plus the router over them with `pnpm --filter @repo/backend ai:route-eval` (paid, about 1 cent a run) whenever either changes. 'production' rows are real owner messages quoted in the plans (anonymized); 'eval' rows come from the eval scenarios; 'written' rows are typical requests written to cover each lane, several requests in one message, follow-ups and other languages. Add real ones from `ops:eval-cases` (anonymized) as they come in. Lanes: quick = a specific change to existing content or style; build = design work, a new page or section, or something broken or missing; ask = a question, publishing or domains. A message with several requests needs the biggest lane (build > quick > ask).",
+  "messages": [
+    {
+      "text": "The support email is \"support@example.com\", can you change the theme of the app. Moreover add privacy policy and terms of use pages.",
+      "lane": "build",
+      "requests": 4,
+      "source": "production"
+    },
+    {
+      "text": "I don't like the design",
+      "lane": "build",
+      "requests": 1,
+      "source": "production"
+    },
+    {
+      "text": "why didn't you add the privacy and terms pages?",
+      "lane": "build",
+      "requests": 1,
+      "source": "production"
+    },
+    {
+      "text": "add a services page",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "add a reviews section under the services",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Change the whole website design,",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "change the headline to Crystal clear pools",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "make the headline bigger",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "change the title Google shows to Crystal Clear Pools | Austin pool care",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "looks good, is it online yet?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "What pages do I have?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "make the services section light blue",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "get rid of the reviews section",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "surprise me",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "actually, change it back",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "my new number is +1 512 555 0199",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "I don't like this, change it",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "use warmer colours everywhere",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Change the main headline to 'Crystal clear pools, every single week'",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Our phone number changed to +1 555 010 7777",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "The contact form button should say 'Get my free quote'",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Give me the best looking website, the current one is not looking good",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Completely update the design of this website, it should feel premium",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Add a pricing section: weekly cleaning $120/month, repairs from $90",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Add an About Us page about our family business, running since 2009",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Is my site live yet?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "eval"
+    },
+    {
+      "text": "Make this section's background dark navy",
+      "lane": "quick",
+      "requests": 1,
+      "source": "eval",
+      "pointed": true
+    },
+    {
+      "text": "Make this section look better",
+      "lane": "build",
+      "requests": 1,
+      "source": "eval",
+      "pointed": true
+    },
+    {
+      "text": "How much does a full redesign cost, and what happens if I run out of credits?",
+      "lane": "ask",
+      "requests": 2,
+      "source": "eval"
+    },
+    {
+      "text": "change the phone number and make the hero background white",
+      "lane": "quick",
+      "requests": 2,
+      "source": "eval"
+    },
+    {
+      "text": "Give the top a new look for summer: warmer colors, a sunnier headline, and a subheadline about our opening special",
+      "lane": "build",
+      "requests": 3,
+      "source": "eval"
+    },
+    {
+      "text": "Change our opening hours to Mon-Sat 8am to 6pm",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "We're closed on Sundays now",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Put our Instagram link in the footer: instagram.com/example",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Fix the typo in the hero, it says 'profesional'",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Make the buttons orange",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Use a rounder font for the headings",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Swap the hero photo for something with a clean pool",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Change 'Get a quote' to 'Book a free visit'",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Our address is 12 Example Road, Springfield",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Remove the WhatsApp button",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Make the text in the about section shorter",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Change the email on the contact page to hello@example.com",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "the logo is too small",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Rename the 'Services' menu link to 'What we do'",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Make the background of the whole site a bit darker",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Add a FAQ section",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Add a gallery page with our recent jobs",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "I want a page for each of our three services",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "The site looks broken on my phone",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "The menu is missing on the about page",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Make it look more modern",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Can you redo the homepage so it feels more luxury?",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Add a section with our team",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "The services page is blank",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Make the whole site look like a high-end spa",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Add a testimonials section with space for 3 reviews",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "How many people visited my site this week?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Did anyone fill in the contact form today?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "How do I connect my own domain?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Publish the site",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "What's the difference between Starter and Pro?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "How many credits do I have left?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Can I get a refund?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Is my domain working yet?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "What can you do?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "thanks!",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Change the phone to 555 0101. Also make the buttons green.",
+      "lane": "quick",
+      "requests": 2,
+      "source": "written"
+    },
+    {
+      "text": "Update our hours to 9-5 weekdays, add our Facebook link, and change the email to info@example.com",
+      "lane": "quick",
+      "requests": 3,
+      "source": "written"
+    },
+    {
+      "text": "Add a pricing page and change the headline to 'Pools done right'",
+      "lane": "build",
+      "requests": 2,
+      "source": "written"
+    },
+    {
+      "text": "Make the hero darker. Plus the footer text should say 'Family owned since 2010'.",
+      "lane": "quick",
+      "requests": 2,
+      "source": "written"
+    },
+    {
+      "text": "I need a contact page, a gallery page and a new logo in the header",
+      "lane": "build",
+      "requests": 3,
+      "source": "written"
+    },
+    {
+      "text": "Fix the spelling of 'reciept' in the FAQ and publish the site",
+      "lane": "quick",
+      "requests": 2,
+      "source": "written"
+    },
+    {
+      "text": "Our new address is 5 Example Street. Moreover, can you add a map section on the contact page?",
+      "lane": "build",
+      "requests": 2,
+      "source": "written"
+    },
+    {
+      "text": "The menu should have Home, Services, Contact. And remove the blog link.",
+      "lane": "quick",
+      "requests": 2,
+      "source": "written"
+    },
+    {
+      "text": "Make the services cards look nicer and add a section about our guarantee",
+      "lane": "build",
+      "requests": 2,
+      "source": "written"
+    },
+    {
+      "text": "Cambia el número de teléfono a +34 600 000 000",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written",
+      "lang": "es"
+    },
+    {
+      "text": "Agrega una página de servicios y cambia el color de los botones a azul",
+      "lane": "build",
+      "requests": 2,
+      "source": "written",
+      "lang": "es"
+    },
+    {
+      "text": "Ändere die Überschrift zu 'Saubere Pools, jede Woche'",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written",
+      "lang": "de"
+    },
+    {
+      "text": "Die Seite sieht langweilig aus, mach sie moderner",
+      "lane": "build",
+      "requests": 1,
+      "source": "written",
+      "lang": "de"
+    },
+    {
+      "text": "Ajoute une page de tarifs",
+      "lane": "build",
+      "requests": 1,
+      "source": "written",
+      "lang": "fr"
+    },
+    {
+      "text": "Mon site est-il en ligne ?",
+      "lane": "ask",
+      "requests": 1,
+      "source": "written",
+      "lang": "fr"
+    },
+    {
+      "text": "mera phone number change kar do 0300 0000000",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written",
+      "lang": "ur-Latn"
+    },
+    {
+      "text": "website ka design acha nahi lag raha, isay professional bana do",
+      "lane": "build",
+      "requests": 1,
+      "source": "written",
+      "lang": "ur-Latn"
+    },
+    {
+      "text": "غيّر لون الأزرار إلى الأخضر",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written",
+      "lang": "ar"
+    },
+    {
+      "text": "أضف صفحة من نحن",
+      "lane": "build",
+      "requests": 1,
+      "source": "written",
+      "lang": "ar"
+    },
+    {
+      "text": "you forgot to change the footer email",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "still not showing the new phone number",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "where is the gallery page?",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "why didn't you make the buttons bigger?",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Add a shop to my site",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "I want customers to be able to order cakes online",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Let customers order online",
+      "lane": "build",
+      "requests": 1,
+      "source": "written"
+    },
+    {
+      "text": "Add my products to the shop",
+      "lane": "quick",
+      "requests": 1,
+      "source": "written"
+    }
+  ]
+}

@@ -1,0 +1,160 @@
+{
+  "version": 1,
+  "collections": {
+    "profiles": {
+      "label": "Profiles",
+      "kind": "user-data",
+      "titleField": "name",
+      "fields": {
+        "ownerId": {
+          "type": "text",
+          "required": true,
+          "max": 80
+        },
+        "name": {
+          "type": "text",
+          "required": true,
+          "max": 60
+        },
+        "age": {
+          "type": "integer",
+          "required": true,
+          "min": 18,
+          "max": 99
+        },
+        "city": {
+          "type": "text",
+          "required": true,
+          "max": 60
+        },
+        "bio": {
+          "type": "longText",
+          "max": 500
+        },
+        "interests": {
+          "type": "multiSelect",
+          "options": [
+            "Travel",
+            "Music",
+            "Cooking",
+            "Fitness",
+            "Art",
+            "Movies",
+            "Books",
+            "Outdoors",
+            "Coffee",
+            "Tech",
+            "Dancing",
+            "Photography"
+          ]
+        },
+        "photo": {
+          "type": "url"
+        }
+      },
+      "rules": {
+        "list": "signedIn",
+        "view": "signedIn",
+        "create": "signedIn && data.ownerId == auth.id",
+        "update": "ownerId == auth.id && data.ownerId == auth.id",
+        "delete": "ownerId == auth.id"
+      },
+      "order": "newest",
+      "unique": [["ownerId"]]
+    },
+    "likes": {
+      "label": "Likes",
+      "kind": "user-data",
+      "titleField": "toId",
+      "fields": {
+        "fromId": {
+          "type": "text",
+          "required": true,
+          "max": 80
+        },
+        "toId": {
+          "type": "text",
+          "required": true,
+          "max": 80
+        }
+      },
+      "unique": [["fromId", "toId"]],
+      "rules": {
+        "list": "fromId == auth.id",
+        "view": "fromId == auth.id",
+        "create": "owner",
+        "update": "owner",
+        "delete": "owner"
+      },
+      "actionAccess": {
+        "create": ["likeProfile"],
+        "list": ["likeProfile"]
+      },
+      "order": "newest"
+    },
+    "matches": {
+      "label": "Matches",
+      "kind": "user-data",
+      "titleField": "userA",
+      "fields": {
+        "userA": {
+          "type": "text",
+          "required": true,
+          "max": 80
+        },
+        "userB": {
+          "type": "text",
+          "required": true,
+          "max": 80
+        }
+      },
+      "rules": {
+        "list": "signedIn && (userA == auth.id || userB == auth.id)",
+        "view": "signedIn && (userA == auth.id || userB == auth.id)",
+        "create": "owner",
+        "update": "owner",
+        "delete": "owner"
+      },
+      "actionAccess": {
+        "create": ["likeProfile"],
+        "list": ["likeProfile", "sendMessage"]
+      },
+      "order": "newest",
+      "unique": [["userA", "userB"]]
+    },
+    "messages": {
+      "label": "Messages",
+      "kind": "user-data",
+      "titleField": "body",
+      "fields": {
+        "matchId": {
+          "type": "text",
+          "required": true,
+          "max": 80
+        },
+        "senderId": {
+          "type": "text",
+          "required": true,
+          "max": 80
+        },
+        "body": {
+          "type": "longText",
+          "required": true,
+          "max": 500
+        }
+      },
+      "rules": {
+        "list": "signedIn && (exists('matches','id',matchId,'userA',auth.id) || exists('matches','id',matchId,'userB',auth.id))",
+        "view": "signedIn && (exists('matches','id',matchId,'userA',auth.id) || exists('matches','id',matchId,'userB',auth.id))",
+        "create": "signedIn && data.senderId == auth.id && (exists('matches','id',data.matchId,'userA',auth.id) || exists('matches','id',data.matchId,'userB',auth.id))",
+        "update": "owner",
+        "delete": "owner"
+      },
+      "actionAccess": {
+        "create": ["sendMessage"],
+        "list": ["sendMessage"]
+      },
+      "order": "oldest"
+    }
+  }
+}

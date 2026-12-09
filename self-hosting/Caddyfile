@@ -1,0 +1,203 @@
+# The self-hosted front door (OPEN-SOURCE-PLAN OS2.1), from the environment docker-compose.yml gives Caddy:
+#
+#   {$APP_DOMAIN}            the dashboard and its API          certificate: Let's Encrypt (HTTP challenge)
+#   admin.{$APP_DOMAIN}      the admin                          certificate: Let's Encrypt (HTTP challenge)
+#   *.{$SITES_DOMAIN}        sites, previews, assets.<domain>   certificate: one wildcard (DNS challenge, WILDCARD_TLS)
+#   any other name           owners' custom domains             certificate: on demand, once the app says it's theirs
+#
+# SITES_DOMAIN may equal APP_DOMAIN (sites at <site>.app.example.com, OS0.12). Preview addresses change every hour,
+# so they can't each get a certificate: that's why the sites domain needs the wildcard.
+{
+	# A name under the sites domain (assets.<domain>, admin.<domain> when the domains are the same) uses the wildcard
+	# certificate rather than one of its own: Caddy's default since 2.10.
+	on_demand_tls {
+		ask http://sites:3001/_internal/tls-ask?secret={$TLS_ASK_SECRET}
+	}
+	servers {
+		# Requests are answered only for names that have a certificate (no domain fronting).
+		strict_sni_host on
+	}
+}
+
+# The wildcard certificate's DNS challenge, picked by WILDCARD_TLS. Another DNS host: build Caddy with its module
+# (CADDY_DNS_MODULE in web.Dockerfile) and add a snippet here; https://caddyserver.com/docs/modules/ lists them.
+(wildcard_tls_cloudflare) {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
+	}
+}
+# A trial on your own computer (*.localhost names): Caddy's own local certificate authority.
+(wildcard_tls_internal) {
+	tls internal
+}
+
+# /_internal/* is for the containers only (the TLS check above), never from outside.
+(no_internal) {
+	handle /_internal* {
+		respond 404
+	}
+}
+
+# Apps' backend on site hosts: AI calls to the api (AI-KEYS-PLAN), everything else to the apps process.
+(app_api) {
+	handle /_api/v1/ai/* {
+		reverse_proxy api:3000
+	}
+	handle /_api/* {
+		reverse_proxy apps:3002
+	}
+}
+
+# Streams (agent runs, events, MCP): no buffering, long reads.
+(sse) {
+	reverse_proxy api:3000 {
+		flush_interval -1
+		transport http {
+			read_timeout 5m
+		}
+	}
+}
+
+(spa_cache) {
+	@hashed path /assets/*
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	@unhashed not path /assets/*
+	header @unhashed Cache-Control "no-cache"
+}
+
+{$APP_DOMAIN} {
+	encode zstd gzip
+	# The admin's API answers only on the admin's own address.
+	handle /api/v1/admin* {
+		respond 404
+	}
+	handle /mcp {
+		import sse
+	}
+	handle /.well-known/oauth-* {
+		reverse_proxy api:3000
+	}
+	handle /api/v1/events* {
+		import sse
+	}
+	handle /api/v1/projects/*/chat/turns* {
+		import sse
+	}
+	handle /api/v1/ai/chat/completions {
+		import sse
+	}
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	# A missing file is a 404, not the app's page.
+	@missing_file {
+		path_regexp missing_file (?i)(^/\.well-known/|\.(json|xml|txt|md|js|mjs|css|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|pdf|zip|webmanifest|php|html?)$)
+		not file {
+			root /srv/web/frontend
+		}
+	}
+	handle @missing_file {
+		respond 404
+	}
+	handle {
+		root * /srv/web/frontend
+		header {
+			Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: https://assets.{$SITES_DOMAIN} https://images.pexels.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self' https://*.{$SITES_DOMAIN} https://www.google.com; frame-ancestors 'self'"
+			Strict-Transport-Security "max-age=63072000"
+			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "geolocation=(), microphone=(), camera=()"
+			X-Content-Type-Options "nosniff"
+			-Server
+		}
+		import spa_cache
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+admin.{$APP_DOMAIN} {
+	encode zstd gzip
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Strict-Transport-Security "max-age=63072000"
+		X-Content-Type-Options "nosniff"
+		-Server
+	}
+	handle /api/v1/admin/* {
+		reverse_proxy api:3000
+	}
+	handle /api/* {
+		respond 404
+	}
+	handle {
+		root * /srv/web/admin
+		import spa_cache
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# Photos and visitors' public files, read-only from the assets bucket. Its own address, so a file can never run as
+# the dashboard; `sandbox` stops an uploaded page or SVG from running scripts even here.
+assets.{$SITES_DOMAIN} {
+	import wildcard_tls_{$WILDCARD_TLS}
+	@read method GET HEAD
+	handle @read {
+		rewrite * /orngpages-assets{uri}
+		reverse_proxy s3:9000 {
+			header_up Host s3:9000
+			header_down -Server
+		}
+		header {
+			Content-Security-Policy "sandbox; default-src 'none'; img-src 'self'; media-src 'self'; style-src 'unsafe-inline'"
+			X-Content-Type-Options "nosniff"
+			Access-Control-Allow-Origin "*"
+			Cache-Control "public, max-age=31536000"
+		}
+	}
+	handle {
+		respond 405
+	}
+}
+
+# Sites at <site>.<sites domain>, and the builder's previews at <token>--preview.<sites domain> (served by the api).
+*.{$SITES_DOMAIN} {
+	import wildcard_tls_{$WILDCARD_TLS}
+	encode zstd gzip
+	import no_internal
+	@preview header_regexp Host (?i)^[a-z0-9]+--preview\.
+	handle @preview {
+		respond /metrics 404
+		reverse_proxy api:3000
+	}
+	import app_api
+	handle {
+		reverse_proxy sites:3001
+	}
+}
+
+# Owners' custom domains: a certificate is issued on the first visit, only when the app confirms the domain is
+# connected to one of the sites.
+:443 {
+	tls {
+		on_demand
+	}
+	encode zstd gzip
+	import no_internal
+	import app_api
+	handle {
+		reverse_proxy sites:3001
+	}
+}
+
+:80 {
+	# The domain check a connection makes before its certificate exists.
+	handle /.well-known/orngpages-verify {
+		reverse_proxy sites:3001
+	}
+	handle {
+		redir https://{host}{uri} permanent
+	}
+}

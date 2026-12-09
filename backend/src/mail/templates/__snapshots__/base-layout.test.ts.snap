@@ -1,0 +1,44 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renderEmailLayout > renders a stable snapshot 1`] = `
+{
+  "html": "<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light only" />
+    <meta name="supported-color-schemes" content="light" />
+    <style>
+      :root { color-scheme: light only; supported-color-schemes: light; }
+    </style>
+    <title>Verify your email</title>
+  </head>
+  <body style="margin:0;padding:0;background:#f4f2ee;">
+    <span style="display:none;max-height:0;overflow:hidden;opacity:0;">Verify your email to finish setting up OrngPages.</span>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f4f2ee" style="background:#f4f2ee;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+      <tr><td align="center" style="padding:32px 16px 40px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:520px;">
+          <tr><td style="padding:0 4px 14px 0;"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding-right:6px;vertical-align:middle;"><img src="https://example.com/email-logo.png" width="32" height="32" alt="" style="display:block;width:32px;height:32px;border:0;outline:none;" /></td><td style="vertical-align:middle;"><span style="font-size:16px;font-weight:650;letter-spacing:-0.01em;color:#151412;">OrngPages</span></td></tr></table></td></tr>
+          <tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid #ebe8e2;border-radius:16px;padding:32px 32px 30px;">
+            <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;font-weight:650;letter-spacing:-0.015em;color:#151412;">Verify your email</h1>
+            <p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#3b3a37;">Click the button below to verify your email address.</p>
+            
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:8px 0 4px;border-collapse:separate;"><tr><td align="center" bgcolor="#151412" style="border-radius:999px;background:#151412;border:1.5px solid #8a8780;mso-padding-alt:12px 25px;"><a href="https://example.com/verify?token=abc" style="display:inline-block;padding:12px 25px;border-radius:999px;background:#151412;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;">Verify email</a></td></tr></table>
+            <p style="margin:24px 0 0;padding-top:18px;border-top:1px solid #ebe8e2;font-size:13px;line-height:1.55;color:#8a8780;">If you didn't request this, you can ignore this email.</p>
+          </td></tr>
+          <tr><td style="padding:18px 8px 0;text-align:center;font-size:12px;line-height:1.55;color:#8a8780;">OrngPages: websites for small businesses, built with the AI you already use.</td></tr>
+        </table>
+      </td></tr>
+    </table>
+  </body>
+</html>",
+  "text": "Verify your email
+
+Click the button below to verify your email address.
+
+Verify email: https://example.com/verify?token=abc
+
+If you didn't request this, you can ignore this email.",
+}
+`;

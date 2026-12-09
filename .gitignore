@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+
+# build & tooling output
+dist/
+coverage/
+.turbo/
+*.tsbuildinfo
+playwright-report/
+test-results/
+backend/openapi.json
+
+# env files (commit only the examples)
+.env
+.env.*
+!.env.example
+!.env.cloud.example
+# DY4.1: owners' secrets master keys; never committed in the clear (the env vault packs them; docs/runbooks/site-secrets.md)
+.site-secrets.*
+!.site-secrets.example
+
+# editor / OS
+.history/
+.DS_Store
+.idea/
+
+# local Redis dump (created by a locally-run redis-server, e.g. for manual testing)
+dump.rdb
+
+# scripts/cloud/deploy-prod.sh run logs
+.deploy-logs/
+
+# server-only backup credentials (infra/backup/backup.env.example)
+backup.env

@@ -1,0 +1,63 @@
+{
+  "barbers": [
+    {
+      "$key": "jay",
+      "name": "Jay",
+      "photo": "pexels:barber portrait shop",
+      "specialty": "Skin fades",
+      "active": true
+    },
+    {
+      "$key": "marta",
+      "name": "Marta",
+      "photo": "pexels:female barber portrait",
+      "specialty": "Scissor cuts and beards",
+      "active": true
+    },
+    {
+      "$key": "omar",
+      "name": "Omar",
+      "photo": "pexels:barber smiling chair",
+      "specialty": "Hot towel shaves",
+      "active": true
+    }
+  ],
+  "services": [
+    { "$key": "cut", "name": "Haircut", "minutes": 30, "price": 1800 },
+    { "$key": "fade", "name": "Skin fade", "minutes": 45, "price": 2200 },
+    { "$key": "beard", "name": "Beard trim", "minutes": 15, "price": 1000 },
+    { "$key": "shave", "name": "Hot towel shave", "minutes": 30, "price": 2000 },
+    { "$key": "kids", "name": "Kids cut", "minutes": 20, "price": 1200 }
+  ],
+  "bookings": [
+    {
+      "customerId": "$me",
+      "barberId": "$jay",
+      "serviceId": "$fade",
+      "day": "2026-11-12",
+      "time": "10:30",
+      "status": "booked"
+    },
+    {
+      "customerId": "$ana",
+      "barberId": "$marta",
+      "serviceId": "$cut",
+      "day": "2026-11-12",
+      "time": "11:00",
+      "status": "booked"
+    },
+    {
+      "customerId": "$ben",
+      "barberId": "$omar",
+      "serviceId": "$shave",
+      "day": "2026-11-12",
+      "time": "14:00",
+      "status": "booked"
+    }
+  ],
+  "taken": [
+    { "barberId": "$jay", "day": "2026-11-12", "time": "10:30" },
+    { "barberId": "$marta", "day": "2026-11-12", "time": "11:00" },
+    { "barberId": "$omar", "day": "2026-11-12", "time": "14:00" }
+  ]
+}

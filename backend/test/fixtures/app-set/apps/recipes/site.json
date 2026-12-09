@@ -1,0 +1,24 @@
+{
+  "name": "Grandma's Recipe Box",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Recipes",
+      "description": "Every family recipe in one place.",
+      "inNav": true,
+      "navLabel": "Recipes",
+      "render": "app"
+    },
+    {
+      "path": "/saved",
+      "file": "src/pages/Saved.tsx",
+      "title": "Saved",
+      "description": "Recipes you saved.",
+      "inNav": true,
+      "navLabel": "Saved",
+      "render": "app"
+    }
+  ]
+}

@@ -1,0 +1,220 @@
+import type { ChatAttachment, TextFileUpload } from '@repo/shared/agent';
+import type { QueryClient } from '@tanstack/react-query';
+import { LOG_MESSAGE_MAX } from '@repo/shared/mcp';
+import { uploadImage } from '@/features/assets/upload';
+import { useAuthStore } from '@/features/auth/auth-store';
+import { postLogMessage } from '@/features/project-log/api';
+import { isApiError } from '@/lib/api/errors';
+import { toast } from '@/lib/toast';
+import { createNewProject } from './loaders';
+
+const PENDING_KEY = (projectId: string) => `pending-prompt:${projectId}`;
+/** The landing page's description, kept while the visitor signs up or logs in. */
+const HELD_KEY = 'landing-prompt';
+
+/** The first message, waiting for the new project's chat to send it. */
+export interface PendingPrompt {
+  text: string;
+  attachments: ChatAttachment[];
+  /** CHAT-ATTACHMENTS-PLAN FA1.5: text files attached before the project existed, sent with the first message. */
+  textFiles?: TextFileUpload[];
+}
+
+/**
+ * EXPERIENCE-PLAN U1.1: the landing page's prompt box, for a signed-in owner, and the new-project screen
+ * (PLAN-MODE-PLAN PM6). A site is created and the description waits for the new site's chat to send it as the first
+ * message (U1.2). Images attached before the project existed are uploaded to it first; one that fails is left out
+ * (the owner is told) rather than holding up the build.
+ */
+export async function startFromPrompt(
+  queryClient: QueryClient,
+  text: string,
+  files: File[] = [],
+  textFiles: TextFileUpload[] = [],
+): Promise<string> {
+  const project = await createNewProject(queryClient);
+  const uploaded = await Promise.all(
+    files.map(async (file): Promise<ChatAttachment | null> => {
+      try {
+        const asset = await uploadImage(project.id, file, 'UPLOAD');
+        return asset.url
+          ? { id: asset.id, url: asset.url, mimeType: asset.mimeType, name: file.name }
+          : null;
+      } catch {
+        return null;
+      }
+    }),
+  );
+  const attachments = uploaded.filter((entry): entry is ChatAttachment => entry !== null);
+  if (attachments.length < files.length) {
+    toast.error("An image didn't upload, so your message was sent without it.");
+  }
+  // MCP-FIRST-PLAN MF2.3: with the AI chat off, the description is the first message in the log, waiting for the
+  // owner's own AI, and the builder opens on the connect card.
+  if (useAuthStore.getState().user?.builderChat === false) {
+    try {
+      await postLogMessage(project.id, firstLogMessage(text, attachments, textFiles));
+    } catch {
+      toast.error("Your description didn't save. Write it to your AI in the builder.");
+    }
+    return `/projects/${project.id}`;
+  }
+  try {
+    sessionStorage.setItem(
+      PENDING_KEY(project.id),
+      JSON.stringify({ text, attachments, textFiles } satisfies PendingPrompt),
+    );
+  } catch {
+    // Storage blocked: the owner types it again in the chat.
+  }
+  return `/projects/${project.id}/start`;
+}
+
+/**
+ * MF2.3: the description with its images (as links the AI can use) and text files, as one owner message within the
+ * log's limit. A long text file is cut, and says so.
+ */
+export function firstLogMessage(
+  text: string,
+  attachments: readonly ChatAttachment[],
+  textFiles: readonly TextFileUpload[],
+): string {
+  const parts = [text.trim()];
+  if (attachments.length > 0) {
+    parts.push(
+      [
+        'Images I added (on the site already):',
+        ...attachments.map((a) => `- ${a.name ?? 'Image'}: ${a.url}`),
+      ].join('\n'),
+    );
+  }
+  for (const file of textFiles) {
+    parts.push(`From ${file.name}:\n\n${file.text}`);
+  }
+  const message = parts.join('\n\n');
+  const cut = '\n\n(The rest of the file was cut to fit.)';
+  return message.length <= LOG_MESSAGE_MAX
+    ? message
+    : `${message.slice(0, LOG_MESSAGE_MAX - cut.length)}${cut}`;
+}
+
+/** CLONE-IMPORT-PLAN CN1.3: a first message made by another start page (the clone page), for the new project's chat
+ * to send. False when storage is blocked. */
+export function queuePendingPrompt(projectId: string, text: string): boolean {
+  try {
+    sessionStorage.setItem(
+      PENDING_KEY(projectId),
+      JSON.stringify({ text, attachments: [], textFiles: [] } satisfies PendingPrompt),
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** U1.4: building needs an account (each build is real AI spend), so a visitor's description waits here while
+ * they sign up; opening the verification link starts it (`resumeHeldPrompt`). Logging in discards it. */
+export function holdPromptForSignup(text: string): void {
+  try {
+    sessionStorage.setItem(HELD_KEY, text);
+    sessionStorage.removeItem(HELD_TEMPLATE_KEY);
+  } catch {
+    // Storage blocked: they describe it again after signing up.
+  }
+}
+
+export function heldPrompt(): string | null {
+  try {
+    return sessionStorage.getItem(HELD_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Forgets the held description (and template): after logging in (only a new account's first build starts by
+ * itself), or once another tab has started it. */
+export function discardHeldPrompt(): void {
+  try {
+    sessionStorage.removeItem(HELD_KEY);
+    sessionStorage.removeItem(HELD_TEMPLATE_KEY);
+  } catch {
+    // Nothing to clear.
+  }
+}
+
+/** docs/TEMPLATES-PLAN.md: a template picked on the landing page, kept while the visitor signs up. */
+const HELD_TEMPLATE_KEY = 'landing-template';
+
+export function holdTemplateForSignup(slug: string): void {
+  try {
+    sessionStorage.setItem(HELD_TEMPLATE_KEY, slug);
+    sessionStorage.removeItem(HELD_KEY);
+  } catch {
+    // Storage blocked: they pick it again after signing up.
+  }
+}
+
+/** After the verification link signs a new account in: where the held template continues (a new site's gallery,
+ * on that template), once. Null when none was held. */
+export function resumeHeldTemplate(): string | null {
+  try {
+    const slug = sessionStorage.getItem(HELD_TEMPLATE_KEY);
+    sessionStorage.removeItem(HELD_TEMPLATE_KEY);
+    return slug ? `/onboarding/templates?template=${encodeURIComponent(slug)}` : null;
+  } catch {
+    return null;
+  }
+}
+
+/** After the verification link signs a new account in: starts building the held description, once. Null when nothing was held or it
+ * couldn't start (e.g. the account is at its site limit; the owner is told why). */
+export async function resumeHeldPrompt(queryClient: QueryClient): Promise<string | null> {
+  const text = heldPrompt();
+  if (!text) {
+    return null;
+  }
+  discardHeldPrompt();
+  try {
+    return await startFromPrompt(queryClient, text);
+  } catch (error) {
+    toast.error(isApiError(error) ? error.message : "Your project didn't start. Please try again.");
+    return null;
+  }
+}
+
+/** The first message typed before the project existed, handed over once (then forgotten). */
+export function takePendingPrompt(projectId: string): PendingPrompt | null {
+  try {
+    const stored = sessionStorage.getItem(PENDING_KEY(projectId));
+    sessionStorage.removeItem(PENDING_KEY(projectId));
+    if (!stored) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(stored) as Partial<PendingPrompt>;
+      if (typeof parsed.text === 'string') {
+        return {
+          text: parsed.text,
+          attachments: parsed.attachments ?? [],
+          textFiles: parsed.textFiles ?? [],
+        };
+      }
+    } catch {
+      // Saved as plain text by an older tab.
+    }
+    return { text: stored, attachments: [] };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where a new account goes once signed in: a description typed on the landing page waits on the connect page when the
+ * account can connect its own AI (it reads it there, you 2026-12-07); otherwise it starts building, as before.
+ */
+export async function landingAfterSignup(queryClient: QueryClient): Promise<string> {
+  if (heldPrompt() && useAuthStore.getState().user?.features.includes('mcp')) {
+    return '/onboarding/connect';
+  }
+  return (await resumeHeldPrompt(queryClient)) ?? resumeHeldTemplate() ?? '/onboarding';
+}

@@ -1,0 +1,310 @@
+{
+  "version": 1,
+  "actions": {
+    "likeProfile": {
+      "input": {
+        "targetId": "string"
+      },
+      "roles": ["member"],
+      "steps": {
+        "notSelf": {
+          "op": "assert",
+          "value": {
+            "$op": "ne",
+            "args": [
+              {
+                "$ref": "input.targetId"
+              },
+              {
+                "$ref": "auth.id"
+              }
+            ]
+          },
+          "message": "You can't like your own profile."
+        },
+        "targetExists": {
+          "op": "query",
+          "collection": "profiles",
+          "where": {
+            "ownerId": {
+              "$ref": "input.targetId"
+            }
+          },
+          "as": "target"
+        },
+        "targetFound": {
+          "op": "assert",
+          "value": {
+            "$op": "eq",
+            "args": [
+              {
+                "$op": "length",
+                "args": [
+                  {
+                    "$ref": "target"
+                  }
+                ]
+              },
+              1
+            ]
+          },
+          "message": "This profile isn't available."
+        },
+        "notDuplicate": {
+          "op": "query",
+          "collection": "likes",
+          "where": {
+            "fromId": {
+              "$ref": "auth.id"
+            },
+            "toId": {
+              "$ref": "input.targetId"
+            }
+          },
+          "as": "existing"
+        },
+        "checkDuplicate": {
+          "op": "assert",
+          "value": {
+            "$op": "eq",
+            "args": [
+              {
+                "$op": "length",
+                "args": [
+                  {
+                    "$ref": "existing"
+                  }
+                ]
+              },
+              0
+            ]
+          },
+          "message": "You already liked this profile."
+        },
+        "saveLike": {
+          "op": "create",
+          "collection": "likes",
+          "value": {
+            "fromId": {
+              "$ref": "auth.id"
+            },
+            "toId": {
+              "$ref": "input.targetId"
+            }
+          },
+          "as": "like"
+        },
+        "theirLike": {
+          "op": "query",
+          "collection": "likes",
+          "where": {
+            "fromId": {
+              "$ref": "input.targetId"
+            },
+            "toId": {
+              "$ref": "auth.id"
+            }
+          },
+          "as": "back"
+        },
+        "makeMatch": {
+          "op": "create",
+          "collection": "matches",
+          "value": {
+            "userA": {
+              "$ref": "pair.0"
+            },
+            "userB": {
+              "$ref": "pair.1"
+            }
+          },
+          "as": "match"
+        },
+        "checkMutual": {
+          "op": "if",
+          "value": {
+            "$op": "gt",
+            "args": [
+              {
+                "$op": "length",
+                "args": [
+                  {
+                    "$ref": "back"
+                  }
+                ]
+              },
+              0
+            ]
+          },
+          "then": ["makeMatch"],
+          "otherwise": []
+        },
+        "pair": {
+          "op": "set",
+          "value": {
+            "$op": "sort",
+            "args": [
+              [
+                {
+                  "$ref": "auth.id"
+                },
+                {
+                  "$ref": "input.targetId"
+                }
+              ]
+            ]
+          },
+          "as": "pair"
+        },
+        "noMatch": {
+          "op": "set",
+          "value": null,
+          "as": "match"
+        }
+      },
+      "run": [
+        "noMatch",
+        "notSelf",
+        "targetExists",
+        "targetFound",
+        "notDuplicate",
+        "checkDuplicate",
+        "saveLike",
+        "theirLike",
+        "pair",
+        "checkMutual"
+      ],
+      "result": {
+        "$ref": "match"
+      }
+    },
+    "sendMessage": {
+      "input": {
+        "matchId": "string",
+        "body": "string"
+      },
+      "roles": ["member"],
+      "steps": {
+        "lengthOk": {
+          "op": "assert",
+          "value": {
+            "$op": "and",
+            "args": [
+              {
+                "$op": "gte",
+                "args": [
+                  {
+                    "$op": "length",
+                    "args": [
+                      {
+                        "$ref": "input.body"
+                      }
+                    ]
+                  },
+                  1
+                ]
+              },
+              {
+                "$op": "not",
+                "args": [
+                  {
+                    "$op": "gt",
+                    "args": [
+                      {
+                        "$op": "length",
+                        "args": [
+                          {
+                            "$ref": "input.body"
+                          }
+                        ]
+                      },
+                      500
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "message": "Messages must be 1 to 500 characters."
+        },
+        "myMatchA": {
+          "op": "query",
+          "collection": "matches",
+          "where": {
+            "id": {
+              "$ref": "input.matchId"
+            },
+            "userA": {
+              "$ref": "auth.id"
+            }
+          },
+          "as": "asA"
+        },
+        "myMatchB": {
+          "op": "query",
+          "collection": "matches",
+          "where": {
+            "id": {
+              "$ref": "input.matchId"
+            },
+            "userB": {
+              "$ref": "auth.id"
+            }
+          },
+          "as": "asB"
+        },
+        "memberOnly": {
+          "op": "assert",
+          "value": {
+            "$op": "eq",
+            "args": [
+              {
+                "$op": "add",
+                "args": [
+                  {
+                    "$op": "length",
+                    "args": [
+                      {
+                        "$ref": "asA"
+                      }
+                    ]
+                  },
+                  {
+                    "$op": "length",
+                    "args": [
+                      {
+                        "$ref": "asB"
+                      }
+                    ]
+                  }
+                ]
+              },
+              1
+            ]
+          },
+          "message": "You can only message your own matches."
+        },
+        "save": {
+          "op": "create",
+          "collection": "messages",
+          "value": {
+            "matchId": {
+              "$ref": "input.matchId"
+            },
+            "senderId": {
+              "$ref": "auth.id"
+            },
+            "body": {
+              "$ref": "input.body"
+            }
+          },
+          "as": "message"
+        }
+      },
+      "run": ["lengthOk", "myMatchA", "myMatchB", "memberOnly", "save"],
+      "result": {
+        "$ref": "message"
+      }
+    }
+  }
+}

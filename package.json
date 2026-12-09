@@ -1,0 +1,37 @@
+{
+  "name": "ai-website-builder",
+  "private": true,
+  "packageManager": "pnpm@11.8.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "prepare": "husky",
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "start": "turbo run start",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "setup:browser": "pnpm --filter @repo/backend exec playwright install chromium",
+    "check:env-examples": "node --experimental-strip-types scripts/check-env-examples.ts",
+    "check:audit": "node --experimental-strip-types scripts/check-audit.ts",
+    "db:migrate": "pnpm --filter @repo/backend db:migrate",
+    "db:seed": "pnpm --filter @repo/backend db:seed",
+    "db:studio": "pnpm --filter @repo/backend db:studio",
+    "db:reset": "pnpm --filter @repo/backend db:reset"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.2.2",
+    "@commitlint/config-conventional": "^21.2.2",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.5.1",
+    "oxlint": "^1.82.0",
+    "prettier": "^3.9.6",
+    "prettier-plugin-tailwindcss": "^0.8.1",
+    "turbo": "^2.10.12"
+  }
+}

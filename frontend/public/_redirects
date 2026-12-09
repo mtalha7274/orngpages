@@ -1,0 +1,5 @@
+# Cloudflare Pages SPA fallback (F14.1.1). Requests for a real file (preview.html, hashed assets) are served
+# directly and never reach this rule — Cloudflare checks the static file tree first. Everything else (a deep
+# link or hard refresh on a client-side route like /projects/123) falls back to the SPA shell (app.html, noindex;
+# the public pages are prerendered into their own folders: MARKETING-SEO-PLAN MS2.1).
+/*   /app.html   200

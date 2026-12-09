@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "collections": {
+    "habits": {
+      "label": "Habits",
+      "kind": "user-data",
+      "titleField": "name",
+      "fields": {
+        "ownerId": { "type": "text", "required": true },
+        "name": { "type": "text", "required": true, "max": 60 },
+        "emoji": { "type": "text", "max": 8 },
+        "timesPerWeek": { "type": "integer", "min": 1, "max": 7, "default": 7 },
+        "archived": { "type": "boolean", "default": false }
+      },
+      "rules": {
+        "list": "ownerId == auth.id",
+        "view": "ownerId == auth.id",
+        "create": "signedIn && data.ownerId == auth.id",
+        "update": "ownerId == auth.id && data.ownerId == auth.id",
+        "delete": "ownerId == auth.id"
+      }
+    },
+    "checkins": {
+      "label": "Check-ins",
+      "kind": "user-data",
+      "fields": {
+        "ownerId": { "type": "text", "required": true },
+        "habitId": { "type": "relation", "to": "habits", "required": true },
+        "day": { "type": "date", "required": true }
+      },
+      "unique": [["habitId", "day"]],
+      "rules": {
+        "list": "ownerId == auth.id",
+        "view": "ownerId == auth.id",
+        "create": "signedIn && data.ownerId == auth.id",
+        "update": "owner",
+        "delete": "ownerId == auth.id"
+      }
+    }
+  }
+}

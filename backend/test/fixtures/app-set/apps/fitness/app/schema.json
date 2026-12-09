@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "collections": {
+    "workouts": {
+      "label": "Workouts",
+      "kind": "user-data",
+      "fields": {
+        "ownerId": { "type": "text", "required": true },
+        "day": { "type": "date", "required": true },
+        "exercise": {
+          "type": "select",
+          "required": true,
+          "options": ["Squat", "Bench press", "Deadlift", "Row", "Run"]
+        },
+        "sets": { "type": "integer", "min": 1 },
+        "reps": { "type": "integer", "min": 1 },
+        "weightKg": { "type": "number", "min": 0 },
+        "minutes": { "type": "integer", "min": 0 },
+        "note": { "type": "text", "max": 200 }
+      },
+      "rules": {
+        "list": "ownerId == auth.id",
+        "view": "ownerId == auth.id",
+        "create": "signedIn && data.ownerId == auth.id",
+        "update": "ownerId == auth.id && data.ownerId == auth.id",
+        "delete": "ownerId == auth.id"
+      }
+    }
+  }
+}

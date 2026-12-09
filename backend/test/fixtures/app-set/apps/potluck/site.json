@@ -1,0 +1,15 @@
+{
+  "name": "Elm Street Potluck",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Potluck",
+      "description": "Who's bringing what on Saturday.",
+      "inNav": true,
+      "navLabel": "Sign up",
+      "render": "app"
+    }
+  ]
+}

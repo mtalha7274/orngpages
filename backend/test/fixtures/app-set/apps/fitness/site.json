@@ -1,0 +1,24 @@
+{
+  "name": "Lift Log",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Log.tsx",
+      "title": "Log",
+      "description": "Your workouts.",
+      "inNav": true,
+      "navLabel": "Log",
+      "render": "app"
+    },
+    {
+      "path": "/progress",
+      "file": "src/pages/Progress.tsx",
+      "title": "Progress",
+      "description": "How you're getting on.",
+      "inNav": true,
+      "navLabel": "Progress",
+      "render": "app"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "name": "Team Board",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Board.tsx",
+      "title": "Board",
+      "description": "What everyone is working on.",
+      "inNav": true,
+      "navLabel": "Board",
+      "render": "app",
+      "access": "signed-in"
+    },
+    {
+      "path": "/cards/:id",
+      "file": "src/pages/Card.tsx",
+      "title": "Card",
+      "description": "One card.",
+      "inNav": false,
+      "render": "app",
+      "access": "signed-in"
+    },
+    {
+      "path": "/new",
+      "file": "src/pages/NewCard.tsx",
+      "title": "New card",
+      "description": "Add a card.",
+      "inNav": true,
+      "navLabel": "New card",
+      "render": "app",
+      "access": "signed-in"
+    }
+  ]
+}

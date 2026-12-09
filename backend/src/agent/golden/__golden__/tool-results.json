@@ -1,0 +1,128 @@
+{
+  "listed": {
+    "ok": true,
+    "pages": [
+      {
+        "path": "/",
+        "file": "src/pages/Home.tsx",
+        "title": "Crystal Clear Pools | Sparkling pools, zero hassle",
+        "inMenu": true
+      }
+    ],
+    "folders": [
+      "src/",
+      "src/components/",
+      "src/components/ui/",
+      "src/lib/",
+      "src/pages/",
+      "src/sections/"
+    ],
+    "files": [
+      "site.json (pages: address, title, description, menu label)",
+      "theme.json (colours, fonts, corner radius, button style (use update_theme))",
+      "src/styles.css (your own CSS, 7 lines)",
+      "src/components/ui/button.tsx (42 lines)",
+      "src/components/ui/card.tsx (46 lines)",
+      "src/components/ui/badge.tsx (26 lines)",
+      "src/components/ui/input.tsx (14 lines)",
+      "src/components/ui/textarea.tsx (13 lines)",
+      "src/components/ui/label.tsx (13 lines)",
+      "src/components/ui/separator.tsx (23 lines)",
+      "src/components/ui/avatar.tsx (38 lines)",
+      "src/components/ui/accordion.tsx (45 lines)",
+      "src/components/ui/popover.tsx (124 lines)",
+      "src/components/ui/dialog.tsx (60 lines)",
+      "src/components/ui/sheet.tsx (67 lines)",
+      "src/components/ui/dropdown-menu.tsx (83 lines)",
+      "src/components/ui/tabs.tsx (120 lines)",
+      "src/components/ui/tooltip.tsx (41 lines)",
+      "src/components/ui/select.tsx (113 lines)",
+      "src/components/ui/checkbox.tsx (24 lines)",
+      "src/components/ui/switch.tsx (28 lines)",
+      "src/components/ui/carousel.tsx (104 lines)",
+      "src/components/ui/sonner.tsx (85 lines)",
+      "src/lib/utils.ts (3 lines)",
+      "src/Layout.tsx (shared header + footer on every page, 20 lines)",
+      "src/pages/Home.tsx (26 lines)",
+      "src/sections/Navbar.tsx (section \"navbar\", 64 lines)",
+      "src/sections/Footer.tsx (section \"footer\", 74 lines)",
+      "src/sections/Hero.tsx (section \"hero\", 41 lines)",
+      "src/sections/About.tsx (section \"about\", 53 lines)",
+      "src/sections/Services.tsx (section \"services\", 54 lines)",
+      "src/sections/Gallery.tsx (section \"gallery\", 115 lines)",
+      "src/sections/Testimonials.tsx (section \"testimonials\", 59 lines)",
+      "src/sections/CtaBanner.tsx (section \"cta-banner\", 19 lines)",
+      "src/sections/Faq.tsx (section \"faq\", 64 lines)",
+      "src/sections/HoursLocation.tsx (section \"hours-location\", 87 lines)",
+      "src/sections/ContactForm.tsx (section \"contact-form\", 49 lines)",
+      "package.json (managed, read-only: runs the project locally, not used by the build)",
+      "index.html (managed, read-only: runs the project locally, not used by the build)",
+      "vite.config.ts (managed, read-only: runs the project locally, not used by the build)",
+      "tsconfig.json (managed, read-only: runs the project locally, not used by the build)",
+      "src/main.tsx (managed, read-only: runs the project locally, not used by the build)",
+      "src/App.tsx (managed, read-only: generated from site.json pages)"
+    ]
+  },
+  "reads": [
+    {
+      "ok": true,
+      "path": "site.json",
+      "totalLines": 15,
+      "content": "   1| {\n   2|   \"name\": \"Crystal Clear Pools\",\n   3|   \"locale\": \"en\",\n   4|   \"pages\": [\n   5|     {\n   6|       \"path\": \"/\",\n   7|       \"file\": \"src/pages/Home.tsx\",\n   8|       \"title\": \"Crystal Clear Pools | Sparkling pools, zero hassle\",\n   9|       \"description\": \"Sparkling pools, zero hassle\",\n  10|       \"inNav\": true,\n  11|       \"navLabel\": \"Home\"\n  12|     }\n  13|   ]\n  14| }\n  15| "
+    },
+    {
+      "ok": true,
+      "path": "src/sections/Navbar.tsx",
+      "totalLines": 64,
+      "content": "   1| export default function Navbar() {\n   2|   return (\n   3|     <header\n   4|       id=\"s-navbar\"\n   5|       data-section-id=\"navbar\"\n   6|       data-section-type=\"navbar\"\n   7|       className=\"s-navbar navbar\"\n   8|     >\n   9|       <div className=\"container navbar-inner\">\n  10|         <a href=\"#top\" className=\"brand\">\n  11|           <span className=\"brand-name\">Crystal Clear Pools</span>\n  12|         </a>\n  13|         <nav aria-label=\"Main\" className=\"navbar-links\">\n  14|           <ul>\n  15|             <li>\n  16|               <a href=\"/#s-about\">About</a>\n  17|             </li>\n  18|             <li>\n  19|               <a href=\"/#s-services\">Services</a>\n  20|             </li>\n  21|             <li>\n  22|               <a href=\"/#s-gallery\">Gallery</a>\n  23|             </li>\n  24|             <li>\n  25|               <a href=\"/#s-testimonials\">Reviews</a>\n  26|             </li>\n  27|             <li>\n  28|               <a href=\"/#s-faq\">FAQ</a>\n  29|             </li>\n  30|           </ul>\n  31|         </nav>\n  32|         <a href=\"tel:+15125550100\" className=\"btn navbar-cta\">\n  33|           Call now\n  34|         </a>\n  35|         <details className=\"navbar-menu\">\n  36|           <summary>\n  37|             <span className=\"menu-icon\" aria-hidden=\"true\" />\n  38|             Menu\n  39|           </summary>\n  40|           <nav aria-label=\"Main menu\">\n  41|             <ul>\n  42|               <li>\n  43|                 <a href=\"/#s-about\">About</a>\n  44|               </li>\n  45|               <li>\n  46|                 <a href=\"/#s-services\">Services</a>\n  47|               </li>\n  48|               <li>\n  49|                 <a href=\"/#s-gallery\">Gallery</a>\n  50|               </li>\n  51|               <li>\n  52|                 <a href=\"/#s-testimonials\">Reviews</a>\n  53|               </li>\n  54|               <li>\n  55|                 <a href=\"/#s-faq\">FAQ</a>\n  56|               </li>\n  57|             </ul>\n  58|           </nav>\n  59|         </details>\n  60|       </div>\n  61|     </header>\n  62|   );\n  63| }\n  64| ",
+      "kitStyles": ".navbar{z-index:50;border-bottom:1px solid var(--c-border);background:color-mix(in srgb, var(--c-bg) 94%, transparent);-webkit-backdrop-filter:saturate(1.4)blur(10px);backdrop-filter:saturate(1.4)blur(10px);position:sticky;top:0}\n.navbar-inner{align-items:center;gap:var(--space-gap);min-height:4.25rem;display:flex;position:relative}\n.brand{color:var(--c-fg);font-family:var(--font-heading);font-size:var(--text-lg);align-items:center;margin-right:auto;font-weight:700;text-decoration:none;display:inline-flex}\n.navbar-links ul,.navbar-menu ul{gap:1.5rem;padding:0;list-style:none;display:flex}\n.navbar-links a,.navbar-menu a{color:var(--c-fg);font-weight:500;text-decoration:none}\n.navbar-menu summary{border:1px solid var(--c-border);border-radius:var(--radius);cursor:pointer;align-items:center;gap:.5rem;min-height:2.75rem;padding-inline:.75rem;font-weight:600;list-style:none;display:inline-flex}\n.navbar-menu summary::-webkit-details-marker{display:none}\n.menu-icon,.menu-icon:before,.menu-icon:after{background:currentColor;border-radius:2px;width:1.1rem;height:2px;display:block}\n.menu-icon{position:relative}\n.menu-icon:before,.menu-icon:after{content:\"\";position:absolute}\n.menu-icon:before{top:-6px}\n.menu-icon:after{top:6px}\n.navbar-menu[open] nav{border-bottom:1px solid var(--c-border);background:var(--c-bg);padding:1rem 0 1.25rem;position:absolute;top:100%;left:0;right:0}\n.navbar-menu[open] ul{flex-direction:column;gap:.25rem}\n.navbar-menu[open] a{padding:.625rem 0;display:block}\n.navbar-links{display:none}"
+    },
+    {
+      "ok": false,
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "nope.tsx doesn't exist.",
+        "hint": "Call list_files to see the real file names."
+      }
+    }
+  ],
+  "paged": {
+    "ok": true,
+    "path": "src/styles.css",
+    "totalLines": 7,
+    "content": "   2| \n   3| /* Style with Tailwind classes in the components. The theme (theme.json) is available as\n   4|    bg-background, text-foreground, bg-primary, text-primary-foreground, bg-card, bg-muted,",
+    "more": "Lines 5-7 not shown; pass offset."
+  },
+  "checked": {
+    "ok": true,
+    "requirementResults": [],
+    "codeVersionId": "golden-version",
+    "builds": true,
+    "problems": [
+      "src/sections/Footer.tsx: a made-up phone number: use the saved one (site settings) or leave it out (\"555-0100\")",
+      "src/sections/Hero.tsx: a made-up phone number: use the saved one (site settings) or leave it out (\"555-0100\")",
+      "src/sections/Testimonials.tsx: a made-up reviewer: show reviews only when the owner gave real ones (leave the section out until then) (\"happy customer\")",
+      "src/sections/ContactForm.tsx: a made-up phone number: use the saved one (site settings) or leave it out (\"555-0100\")"
+    ],
+    "pages": [
+      "/"
+    ],
+    "leadForms": [
+      "quote"
+    ]
+  },
+  "checkedBroken": {
+    "ok": true,
+    "requirementResults": [],
+    "codeVersionId": "golden-version",
+    "builds": false,
+    "problems": [
+      "/src/sections/Navbar.tsx:1:22: \"left-pad\" can't be imported. Sites can only import react, @orngpages/site-kit, lucide-react (icons) and their own files.",
+      "src/sections/Navbar.tsx:1:22: Cannot find module 'left-pad' or its corresponding type declarations.",
+      "src/sections/Navbar.tsx:3:53: Cannot find name 'undefinedThing'."
+    ],
+    "pages": [],
+    "leadForms": [],
+    "warning": "No <LeadForm> on any page, so visitors can only call or email. Publishing still works; suggest adding one unless the owner chose not to."
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "//": "OPEN-SOURCE-PLAN OS2.2.1, OS3.7.2: the core alone, as the public repo compiles it (no cloud/). Tests are left out until OS3.7.3 sorts the hosted ones from the core's.",
+  "extends": "./tsconfig.json",
+  "include": ["src"],
+  "exclude": ["src/cloud", "src/**/*.test.ts"]
+}

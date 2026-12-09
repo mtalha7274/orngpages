@@ -1,0 +1,193 @@
+.hero .hero-actions {
+  margin-top: 0.75rem;
+}
+
+.hero-title.is-default {
+  font-size: var(--text-3xl);
+}
+
+.hero-title.is-large {
+  font-size: var(--text-4xl);
+}
+
+.hero-title.is-extra-large {
+  font-size: clamp(3rem, 2rem + 5.5vw, 6rem);
+}
+
+.hero.is-centered .hero-text {
+  align-items: center;
+  text-align: center;
+}
+
+.hero.is-centered .hero-actions {
+  justify-content: center;
+}
+
+.hero-media {
+  margin-top: calc(var(--space-gap) * 2);
+}
+
+.hero.is-image-background {
+  position: relative;
+  display: grid;
+  min-height: min(44rem, 88svh);
+  align-items: center;
+  overflow: hidden;
+  isolation: isolate;
+  color: #fff;
+}
+
+.hero-background {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* `--overlay` on the section recolours it (a colour or gradient; `none` shows the bare photo). */
+  background: var(--overlay, linear-gradient(180deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.68)));
+}
+
+.hero.is-image-background .hero-text {
+  align-items: center;
+  text-align: center;
+}
+
+.hero.is-image-background .hero-actions {
+  justify-content: center;
+}
+
+.hero.is-image-background .eyebrow,
+.hero.is-image-background .lead {
+  color: #fff;
+}
+
+.hero.is-image-background :focus-visible {
+  outline-color: #fff;
+}
+
+/* Display headline shared by the editorial and statement heroes. */
+.hero-title.is-display {
+  font-size: clamp(3rem, 1.4rem + 6.4vw, 7.25rem);
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+}
+
+/* Editorial: oversized headline, tall photo offset over a tinted block. */
+.hero-editorial {
+  display: grid;
+  gap: calc(var(--space-gap) * 1.5);
+}
+
+.hero-editorial-aside {
+  max-width: 34rem;
+}
+
+.hero-editorial-media {
+  position: relative;
+  margin: 0 1.25rem 1.25rem 0;
+}
+
+.hero-editorial-media::before {
+  position: absolute;
+  inset: 1.25rem -1.25rem -1.25rem 1.25rem;
+  z-index: -1;
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--c-primary) 22%, var(--c-bg));
+  content: '';
+}
+
+.hero.is-editorial {
+  isolation: isolate;
+}
+
+.hero-editorial-image {
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+}
+
+@media (min-width: 60rem) {
+  .hero-editorial {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: calc(var(--space-gap) * 2.5);
+  }
+
+  .hero-editorial-head {
+    grid-column: 1 / -1;
+    max-width: 62rem;
+  }
+
+  .hero-editorial-aside {
+    padding-top: var(--space-gap);
+    border-top: 2px solid var(--c-fg);
+  }
+
+  .hero-editorial-image {
+    aspect-ratio: 16 / 10;
+  }
+}
+
+/* Statement: a dark, high-contrast band (text colour and background swapped). */
+.hero.is-statement {
+  background: var(--c-fg);
+  color: var(--c-bg);
+}
+
+.hero.is-statement .eyebrow {
+  color: color-mix(in srgb, var(--c-bg) 72%, var(--c-primary));
+}
+
+.hero.is-statement .lead {
+  max-width: 34rem;
+  color: color-mix(in srgb, var(--c-bg) 82%, var(--c-fg));
+}
+
+.hero.is-statement .btn-secondary {
+  --btn-fg: var(--c-bg);
+  --btn-border: color-mix(in srgb, var(--c-bg) 55%, var(--c-fg));
+  --btn-bg-hover: color-mix(in srgb, var(--c-bg) 12%, var(--c-fg));
+  --btn-fg-hover: var(--c-bg);
+}
+
+.hero.is-statement :focus-visible {
+  outline-color: var(--c-bg);
+}
+
+.hero-statement {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-gap);
+}
+
+.hero-statement .hero-title {
+  max-width: 18ch;
+}
+
+.hero-statement-foot {
+  display: grid;
+  gap: var(--space-gap);
+  padding-top: var(--space-gap);
+  border-top: 1px solid color-mix(in srgb, var(--c-bg) 30%, var(--c-fg));
+}
+
+@media (min-width: 48rem) {
+  .hero-statement-foot {
+    grid-template-columns: 1fr auto;
+    align-items: end;
+  }
+}
+
+.hero-statement-image {
+  width: 100%;
+  aspect-ratio: 21 / 9;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+}

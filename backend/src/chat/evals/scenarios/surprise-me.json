@@ -1,0 +1,60 @@
+{
+  "id": "surprise-me",
+  "description": "\"surprise me\" -> one noticeable change made straight away (the build lane: a new theme)",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "contact-form"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "surprise me",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_theme",
+              "arguments": {
+                "theme": {
+                  "colors": {
+                    "primary": "#0f172a",
+                    "accent": "#f97316"
+                  }
+                },
+                "reason": "owner said surprise me"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "I gave your site a bold new colour scheme. Want to keep it?"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_theme"],
+        "toolsNotCalled": ["present_options"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "theme.json",
+            "text": "#0f172a"
+          }
+        ],
+        "realToolsAnyOf": ["edit_files", "update_theme", "write_files"]
+      }
+    }
+  ]
+}

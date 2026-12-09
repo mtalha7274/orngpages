@@ -1,0 +1,45 @@
+{
+  "workouts": [
+    {
+      "ownerId": "$me",
+      "day": "2026-11-02",
+      "exercise": "Squat",
+      "sets": 5,
+      "reps": 5,
+      "weightKg": 80
+    },
+    {
+      "ownerId": "$me",
+      "day": "2026-11-04",
+      "exercise": "Bench press",
+      "sets": 5,
+      "reps": 5,
+      "weightKg": 57.5
+    },
+    { "ownerId": "$me", "day": "2026-11-05", "exercise": "Run", "minutes": 28, "note": "Easy 5k" },
+    {
+      "ownerId": "$me",
+      "day": "2026-11-06",
+      "exercise": "Squat",
+      "sets": 5,
+      "reps": 5,
+      "weightKg": 82.5
+    },
+    {
+      "ownerId": "$me",
+      "day": "2026-11-08",
+      "exercise": "Deadlift",
+      "sets": 1,
+      "reps": 5,
+      "weightKg": 110
+    },
+    {
+      "ownerId": "$me",
+      "day": "2026-11-09",
+      "exercise": "Squat",
+      "sets": 5,
+      "reps": 5,
+      "weightKg": 85
+    }
+  ]
+}

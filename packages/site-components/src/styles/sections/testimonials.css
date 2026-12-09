@@ -1,0 +1,115 @@
+.testimonial {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+}
+
+.testimonial blockquote {
+  margin: 0;
+}
+
+.testimonial figcaption {
+  display: flex;
+  flex-direction: column;
+  margin-top: auto;
+  font-size: var(--text-sm);
+}
+
+.testimonial.is-large blockquote p {
+  font-family: var(--font-heading);
+  font-size: var(--text-xl);
+  line-height: 1.4;
+}
+
+.testimonial.is-large {
+  align-items: center;
+}
+
+.stars {
+  color: var(--c-accent);
+  font-size: 1.125rem;
+  letter-spacing: 0.1em;
+}
+
+/* Pull-quote band: the first review huge on the brand colour, the rest small beneath. */
+.testimonials.is-pull-quote {
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+}
+
+.testimonials.is-pull-quote :focus-visible {
+  outline-color: var(--c-primary-fg);
+}
+
+.pull-quote-label {
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.pull-quote {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space-gap) * 0.75);
+  margin: 0;
+  max-width: 60rem;
+}
+
+.pull-quote-mark {
+  font-family: var(--font-heading);
+  font-size: clamp(5rem, 3rem + 8vw, 9rem);
+  line-height: 0.6;
+  opacity: 0.35;
+}
+
+.pull-quote blockquote {
+  margin: 0;
+}
+
+.pull-quote blockquote p {
+  font-family: var(--font-heading);
+  font-size: clamp(1.75rem, 1.1rem + 2.8vw, 3.25rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.pull-quote figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  align-items: baseline;
+}
+
+.pull-quote figcaption::before {
+  width: 2.5rem;
+  height: 2px;
+  align-self: center;
+  background: currentColor;
+  content: '';
+}
+
+.testimonials.is-pull-quote .stars {
+  color: inherit;
+}
+
+.pull-quote-more {
+  display: grid;
+  gap: var(--space-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  margin-top: var(--space-gap);
+}
+
+.testimonial.is-small {
+  padding-top: var(--space-gap);
+  border-top: 1px solid color-mix(in srgb, var(--c-primary-fg) 35%, var(--c-primary));
+}
+
+.testimonials.is-pull-quote .muted {
+  color: inherit;
+}

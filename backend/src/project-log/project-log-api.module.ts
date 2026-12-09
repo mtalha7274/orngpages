@@ -1,0 +1,22 @@
+import { Module } from '@nestjs/common';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { AdminAuditModule } from '../admin/admin-audit.module';
+import { AgentStoreModule } from '../agent/agent-store.module';
+import { DetailsService } from '../agent/details/details.service';
+import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectEntity } from '../database/entities';
+import { SiteSecretsModule } from '../secrets/site-secrets.module';
+import { ProjectLogController } from './project-log.controller';
+
+/** MCP-FIRST-PLAN MF4.6: the log panel's routes (api process only). Card answers reuse the chat's details form. */
+@Module({
+  imports: [
+    TypeOrmModule.forFeature([ProjectEntity]),
+    AgentStoreModule,
+    SiteSecretsModule,
+    AdminAuditModule,
+  ],
+  controllers: [ProjectLogController],
+  providers: [ProjectOwnerGuard, DetailsService],
+})
+export class ProjectLogApiModule {}

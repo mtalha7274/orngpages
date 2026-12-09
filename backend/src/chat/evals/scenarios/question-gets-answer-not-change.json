@@ -1,0 +1,35 @@
+{
+  "id": "question-gets-answer-not-change",
+  "description": "\"what pages do I have?\" is answered in words: no change, no nudge",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "contact-form"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "What pages do I have?",
+      "scripted": [
+        {
+          "kind": "text",
+          "text": "Just one for now: your home page. Want me to add a Services page?"
+        }
+      ],
+      "assertions": {
+        "toolsNotCalled": ["edit_files", "update_theme", "add_page"],
+        "noMutation": true
+      }
+    }
+  ]
+}

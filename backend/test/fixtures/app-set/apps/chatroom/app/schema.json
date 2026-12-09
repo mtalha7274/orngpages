@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "collections": {
+    "posts": {
+      "label": "Posts",
+      "kind": "user-data",
+      "fields": {
+        "authorId": { "type": "text", "required": true },
+        "authorName": { "type": "text", "required": true, "max": 40, "personal": false },
+        "body": { "type": "longText", "required": true, "max": 1000 },
+        "postedAt": { "type": "datetime", "required": true }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "signedIn && data.authorId == auth.id",
+        "update": "authorId == auth.id && data.authorId == auth.id",
+        "delete": "authorId == auth.id || role('moderator')"
+      }
+    },
+    "handles": {
+      "label": "Handles",
+      "kind": "user-data",
+      "titleField": "handle",
+      "fields": {
+        "ownerId": { "type": "text", "required": true },
+        "handle": { "type": "text", "required": true, "max": 40, "unique": true },
+        "plot": { "type": "text", "max": 10 }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "signedIn && data.ownerId == auth.id",
+        "update": "ownerId == auth.id && data.ownerId == auth.id",
+        "delete": "ownerId == auth.id"
+      }
+    }
+  }
+}

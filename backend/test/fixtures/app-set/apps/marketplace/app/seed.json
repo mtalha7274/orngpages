@@ -1,0 +1,72 @@
+{
+  "listings": [
+    {
+      "$key": "pram",
+      "sellerId": "$ana",
+      "title": "Bugaboo pram",
+      "description": "Two years old, all parts, rain cover included.",
+      "price": 18000,
+      "photos": ["pexels:baby pram stroller"],
+      "condition": "Good"
+    },
+    {
+      "$key": "bike",
+      "sellerId": "$ben",
+      "title": "Kids bike, 16 inch",
+      "description": "Stabilisers included.",
+      "price": 4500,
+      "photos": ["pexels:kids bicycle"],
+      "condition": "Like new"
+    },
+    {
+      "$key": "desk",
+      "sellerId": "$chloe",
+      "title": "Oak desk",
+      "description": "Solid oak, a few marks.",
+      "price": 9000,
+      "photos": ["pexels:wooden desk room"],
+      "condition": "Worn"
+    },
+    {
+      "$key": "lamp",
+      "sellerId": "$me",
+      "title": "Brass reading lamp",
+      "price": 2500,
+      "photos": ["pexels:brass lamp"],
+      "condition": "Good"
+    },
+    {
+      "$key": "boots",
+      "sellerId": "$dev",
+      "title": "Walking boots, size 9",
+      "description": "Worn twice.",
+      "price": 3000,
+      "photos": ["pexels:hiking boots"],
+      "condition": "Like new"
+    }
+  ],
+  "threads": [
+    { "$key": "deskChat", "listingId": "$desk", "buyerId": "$me", "sellerId": "$chloe" },
+    { "$key": "lampChat", "listingId": "$lamp", "buyerId": "$ana", "sellerId": "$me" }
+  ],
+  "notes": [
+    {
+      "threadId": "$deskChat",
+      "fromId": "$me",
+      "body": "Is the desk still available?",
+      "sentAt": "2026-11-08T17:00:00Z"
+    },
+    {
+      "threadId": "$deskChat",
+      "fromId": "$chloe",
+      "body": "Yes! Can you collect Saturday?",
+      "sentAt": "2026-11-08T17:20:00Z"
+    },
+    {
+      "threadId": "$lampChat",
+      "fromId": "$ana",
+      "body": "Would you take 20 for the lamp?",
+      "sentAt": "2026-11-09T08:00:00Z"
+    }
+  ]
+}

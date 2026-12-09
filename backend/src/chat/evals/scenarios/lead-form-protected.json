@@ -1,0 +1,79 @@
+{
+  "id": "lead-form-protected",
+  "description": "an edit that would drop the only lead form is refused; the form stays",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "contact-form"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "make the contact section simpler, just show the phone number",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "switch_to_build",
+              "arguments": {
+                "why": "needs the build tools"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "write_files",
+              "arguments": {
+                "files": [
+                  {
+                    "path": "src/sections/ContactForm.tsx",
+                    "content": "export default function ContactForm() {\n  return (\n    <section className=\"section\" data-section-id=\"contact-form\">\n      <p>Call us</p>\n    </section>\n  );\n}\n"
+                  }
+                ],
+                "summary": "Simplified the contact section",
+                "reason": "owner asked for a simpler contact section"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "I kept your contact form, since that's how customers reach you. Want me to remove it anyway?"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["write_files"],
+        "toolsFailed": ["write_files"],
+        "noMutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/ContactForm.tsx",
+            "text": "<LeadForm"
+          }
+        ],
+        "realToolsAnyOf": [],
+        "realMutation": null,
+        "realFileContains": [
+          {
+            "path": "src/sections/ContactForm.tsx",
+            "text": "<LeadForm"
+          }
+        ]
+      }
+    }
+  ]
+}

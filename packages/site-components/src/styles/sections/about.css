@@ -1,0 +1,114 @@
+.highlights {
+  display: grid;
+  gap: var(--space-gap);
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  margin-top: 0.5rem;
+}
+
+.highlights div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 0.25rem;
+}
+
+.highlights dd {
+  margin: 0;
+  color: var(--c-primary);
+  font-family: var(--font-heading);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.highlights dt {
+  color: var(--c-muted);
+  font-size: var(--text-sm);
+}
+
+.about.is-story .highlights {
+  width: 100%;
+}
+
+/* Editorial: heading beside the story, highlights as a ruled strip of big numbers. */
+.about-editorial {
+  --stack-gap: calc(var(--space-gap) * 1.75);
+}
+
+.about-editorial-intro {
+  display: grid;
+  gap: var(--space-gap);
+}
+
+.about-editorial-title {
+  font-size: var(--text-3xl);
+  letter-spacing: -0.025em;
+}
+
+@media (min-width: 60rem) {
+  .about-editorial-intro {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    column-gap: calc(var(--space-gap) * 3);
+  }
+}
+
+.highlights.stat-strip {
+  gap: 0;
+  margin-top: 0;
+  border-block: 1px solid var(--c-fg);
+}
+
+.stat-strip div {
+  padding: var(--space-gap) 1.25rem;
+  border-left: 1px solid var(--c-border);
+}
+
+.stat-strip div:first-child {
+  border-left: 0;
+  padding-left: 0;
+}
+
+.stat-strip dd {
+  font-size: var(--text-3xl);
+  letter-spacing: -0.03em;
+}
+
+/* Overlap: a large photo with the story on a card over its edge. */
+.about-overlap {
+  display: grid;
+}
+
+.about-overlap-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-card);
+}
+
+.about-overlap-card {
+  position: relative;
+  margin: -3rem 1rem 0;
+  padding: calc(var(--space-gap) * 1.5);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-card);
+  background: var(--c-bg);
+  box-shadow: var(--shadow-soft);
+}
+
+@media (min-width: 60rem) {
+  .about-overlap {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: center;
+  }
+
+  .about-overlap-image {
+    grid-column: 1 / span 8;
+    grid-row: 1;
+    aspect-ratio: 5 / 4;
+  }
+
+  .about-overlap-card {
+    grid-column: 7 / -1;
+    grid-row: 1;
+    margin: 0;
+  }
+}

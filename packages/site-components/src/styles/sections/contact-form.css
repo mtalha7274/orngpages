@@ -1,0 +1,187 @@
+.split.is-top {
+  align-items: start;
+}
+
+.contact-form {
+  --stack-gap: 1.125rem;
+  /* PQ4.1: the form sizes to its own width (a narrow card or a full column), not the screen's. */
+  container-type: inline-size;
+  width: 100%;
+}
+
+/* Name and email: one column on a phone, side by side once the form has room. */
+.contact-form .field-row {
+  display: grid;
+  gap: var(--stack-gap);
+}
+
+@container (min-width: 26rem) {
+  .contact-form .field-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+/* CLONE-IMPORT-PLAN LF2.1: a form's own fields. Full width by default; two half-width fields share a row once the
+   form has room. */
+.contact-form .field-grid {
+  display: grid;
+  gap: var(--stack-gap);
+}
+
+@container (min-width: 26rem) {
+  .contact-form .field-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .contact-form .field-grid > .field:not(.is-half) {
+    grid-column: 1 / -1;
+  }
+}
+
+/* CLONE-IMPORT-PLAN CN5.3: `columns`: fields stack in columns side by side once the form has room (one column on a
+   phone); a message box stretches to its column's height, beside the short fields. */
+.contact-form .field-columns {
+  display: grid;
+  gap: var(--stack-gap);
+}
+
+@container (min-width: 36rem) {
+  .contact-form .field-columns.cols-2 {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .contact-form .field-columns.cols-3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.contact-form .field-column {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--stack-gap);
+}
+
+.contact-form .field-grow,
+.contact-form .field-grow > textarea {
+  flex: 1 1 auto;
+}
+
+.contact-form fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.contact-form .field-choices {
+  gap: 0.5rem;
+}
+
+.contact-form .field-choices > legend {
+  margin-bottom: 0.375rem;
+  padding: 0;
+}
+
+.contact-form .choice {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-height: 2.25rem;
+  cursor: pointer;
+}
+
+.contact-form .choice input {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  accent-color: var(--c-primary);
+}
+
+/* LF2.2: steps, one at a time once the script runs. */
+.contact-form [hidden] {
+  display: none !important;
+}
+
+.contact-form .form-step-title {
+  margin-bottom: 0.25rem;
+  padding: 0;
+  font-weight: 600;
+}
+
+.contact-form .form-steps-nav {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.contact-form .btn {
+  width: 100%;
+  min-height: 3.25rem;
+}
+
+.contact-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.optional {
+  color: var(--c-muted);
+  font-weight: 400;
+}
+
+.hp {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.form-status:empty {
+  display: none;
+}
+
+.form-status {
+  padding: 0.875rem 1rem;
+  border: 1px solid color-mix(in srgb, var(--c-primary) 35%, var(--c-bg));
+  border-radius: min(var(--radius), 0.75rem);
+  background: color-mix(in srgb, var(--c-primary) 8%, var(--c-bg));
+  color: var(--c-fg);
+  font-weight: 600;
+}
+
+.form-status.is-error {
+  border-color: color-mix(in srgb, #dc2626 45%, var(--c-bg));
+  background: color-mix(in srgb, #dc2626 8%, var(--c-bg));
+}
+
+.form-note {
+  font-size: var(--text-sm);
+  text-align: center;
+}
+
+.form-consent {
+  font-size: var(--text-sm);
+}
+
+.contact-details {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.contact-details li {
+  display: flex;
+  flex-direction: column;
+}
+
+.detail-label {
+  color: var(--c-muted);
+  font-size: var(--text-sm);
+}
+
+.contact-details address {
+  display: flex;
+  flex-direction: column;
+  font-style: normal;
+}

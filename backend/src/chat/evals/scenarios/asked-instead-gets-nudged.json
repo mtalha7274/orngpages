@@ -1,0 +1,59 @@
+{
+  "id": "asked-instead-gets-nudged",
+  "description": "\"Change the whole website design\" -> a reply that only asks a question is sent back, and the redesign is made",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "Change the whole website design,",
+      "scripted": [
+        {
+          "kind": "text",
+          "text": "I can do that. What would you like to change: colors, fonts, or layout?"
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_theme",
+              "arguments": {
+                "theme": {
+                  "colors": {
+                    "primary": "#0f766e"
+                  }
+                },
+                "reason": "owner asked for a new design"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "I gave your site a fresh teal look. Want a darker style instead?"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_theme"],
+        "toolsNotCalled": ["present_options"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "theme.json",
+            "text": "#0f766e"
+          }
+        ]
+      }
+    }
+  ]
+}

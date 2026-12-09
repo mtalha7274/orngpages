@@ -1,0 +1,189 @@
+.service-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.service-image {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: calc(var(--radius-card) * 0.75);
+}
+
+.price {
+  margin-top: auto;
+  color: var(--c-fg);
+  font-weight: 700;
+}
+
+.service-list {
+  display: grid;
+  gap: var(--space-gap) calc(var(--space-gap) * 2);
+}
+
+@media (min-width: 48rem) {
+  .service-list {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.service-list li {
+  display: flex;
+  gap: 0.875rem;
+  padding-bottom: var(--space-gap);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.service-list-icon {
+  margin-top: 0.15rem;
+  color: var(--c-primary);
+}
+
+.price-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-gap);
+}
+
+.price-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+}
+
+.price-leader {
+  flex: 1;
+  border-bottom: 2px dotted var(--c-border);
+  transform: translateY(-0.3em);
+}
+
+.price-list .price {
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+/* Numbered index: heading left, ruled rows with large numerals. */
+.services-numbered {
+  display: grid;
+  gap: calc(var(--space-gap) * 1.5);
+}
+
+@media (min-width: 60rem) {
+  .services-numbered {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: start;
+    column-gap: calc(var(--space-gap) * 3);
+  }
+
+  .services-numbered .section-header {
+    position: sticky;
+    top: 2rem;
+  }
+}
+
+.service-index {
+  border-top: 1px solid var(--c-fg);
+}
+
+.service-index li {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 1.25rem;
+  align-items: baseline;
+  padding-block: calc(var(--space-gap) * 0.9);
+  border-bottom: 1px solid var(--c-border);
+  transition: padding-left 0.2s ease;
+}
+
+.service-index li:hover {
+  padding-left: 0.5rem;
+}
+
+.service-index-number {
+  color: var(--c-primary);
+  font-family: var(--font-heading);
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.service-index-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.service-index h3 {
+  font-size: var(--text-xl);
+}
+
+.service-index .price {
+  grid-column: 2;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+@media (min-width: 40rem) {
+  .service-index li {
+    grid-template-columns: 4.5rem 1fr auto;
+  }
+
+  .service-index .price {
+    grid-column: 3;
+  }
+}
+
+/* Bento: the first service is a large brand-coloured feature tile. */
+.bento {
+  display: grid;
+  gap: var(--space-gap);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  grid-auto-flow: dense;
+}
+
+@media (min-width: 60rem) {
+  .bento {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .bento-tile.is-feature {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+}
+
+.bento-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.bento-tile.is-feature {
+  justify-content: flex-end;
+  min-height: 18rem;
+  border-color: var(--c-primary);
+  background: var(--c-primary);
+  color: var(--c-primary-fg);
+}
+
+.bento-tile.is-feature h3 {
+  font-size: var(--text-2xl);
+}
+
+.bento-tile.is-feature .muted,
+.bento-tile.is-feature .price {
+  color: inherit;
+}
+
+.bento-tile.is-feature .icon-badge {
+  background: color-mix(in srgb, var(--c-primary-fg) 16%, var(--c-primary));
+  color: var(--c-primary-fg);
+}
+
+.bento-tile.is-feature .service-image {
+  flex: 1;
+  min-height: 10rem;
+}

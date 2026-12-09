@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "collections": {
+    "cats": {
+      "label": "Cats",
+      "kind": "content",
+      "titleField": "name",
+      "fields": {
+        "name": { "type": "text", "required": true, "max": 40 },
+        "photo": { "type": "image" },
+        "temperament": { "type": "select", "options": ["Harsh", "Fair", "Generous", "Asleep"] },
+        "catchphrase": { "type": "text", "max": 120 }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "owner",
+        "update": "owner",
+        "delete": "owner"
+      }
+    },
+    "outfits": {
+      "label": "Outfits",
+      "kind": "user-data",
+      "titleField": "title",
+      "fields": {
+        "wearerId": { "type": "text", "required": true },
+        "title": { "type": "text", "required": true, "max": 80 },
+        "photo": { "type": "image" },
+        "wornOn": { "type": "date", "required": true },
+        "pieces": { "type": "json" }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "signedIn && data.wearerId == auth.id",
+        "update": "wearerId == auth.id && data.wearerId == auth.id",
+        "delete": "wearerId == auth.id"
+      }
+    },
+    "verdicts": {
+      "label": "Verdicts",
+      "kind": "user-data",
+      "fields": {
+        "outfitId": { "type": "relation", "to": "outfits", "required": true },
+        "catId": { "type": "relation", "to": "cats", "required": true },
+        "paws": { "type": "integer", "required": true, "min": 0, "max": 5 },
+        "reaction": {
+          "type": "select",
+          "options": ["Slow blink", "Sat on it", "Hissed", "Ignored", "Purred"]
+        },
+        "loggedById": { "type": "text", "required": true }
+      },
+      "unique": [["outfitId", "catId"]],
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "signedIn && data.loggedById == auth.id",
+        "update": "loggedById == auth.id && data.loggedById == auth.id",
+        "delete": "loggedById == auth.id"
+      }
+    }
+  }
+}

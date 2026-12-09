@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "collections": {
+    "dishes": {
+      "label": "Dishes",
+      "kind": "user-data",
+      "titleField": "dish",
+      "fields": {
+        "guest": { "type": "text", "required": true, "max": 40, "personal": false },
+        "dish": { "type": "text", "required": true, "max": 80 },
+        "course": {
+          "type": "select",
+          "required": true,
+          "options": ["Main", "Side", "Salad", "Dessert", "Drinks"]
+        },
+        "vegetarian": { "type": "boolean", "default": false },
+        "servings": { "type": "integer", "min": 1, "max": 50 }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "true",
+        "update": "owner",
+        "delete": "owner"
+      }
+    }
+  }
+}

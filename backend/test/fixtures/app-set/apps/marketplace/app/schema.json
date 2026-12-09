@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "collections": {
+    "listings": {
+      "label": "Listings",
+      "kind": "user-data",
+      "titleField": "title",
+      "fields": {
+        "sellerId": { "type": "text", "required": true },
+        "title": { "type": "text", "required": true, "max": 100 },
+        "description": { "type": "longText", "max": 2000 },
+        "price": { "type": "money", "required": true },
+        "photos": { "type": "images", "max": 6 },
+        "condition": { "type": "select", "options": ["New", "Like new", "Good", "Worn"] },
+        "sold": { "type": "boolean", "default": false }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "signedIn && data.sellerId == auth.id",
+        "update": "sellerId == auth.id && data.sellerId == auth.id",
+        "delete": "sellerId == auth.id"
+      }
+    },
+    "threads": {
+      "label": "Conversations",
+      "kind": "user-data",
+      "fields": {
+        "listingId": { "type": "relation", "to": "listings", "required": true },
+        "buyerId": { "type": "text", "required": true },
+        "sellerId": { "type": "text", "required": true }
+      },
+      "unique": [["listingId", "buyerId"]],
+      "rules": {
+        "list": "buyerId == auth.id || sellerId == auth.id",
+        "view": "buyerId == auth.id || sellerId == auth.id",
+        "create": "signedIn && data.buyerId == auth.id",
+        "update": "owner",
+        "delete": "owner"
+      }
+    },
+    "notes": {
+      "label": "Messages",
+      "kind": "user-data",
+      "fields": {
+        "threadId": { "type": "text", "required": true },
+        "fromId": { "type": "text", "required": true },
+        "body": { "type": "longText", "required": true, "max": 2000 },
+        "sentAt": { "type": "datetime", "required": true }
+      },
+      "rules": {
+        "list": "exists('threads', 'id', threadId, 'buyerId', auth.id) || exists('threads', 'id', threadId, 'sellerId', auth.id)",
+        "view": "exists('threads', 'id', threadId, 'buyerId', auth.id) || exists('threads', 'id', threadId, 'sellerId', auth.id)",
+        "create": "signedIn && data.fromId == auth.id && (exists('threads', 'id', data.threadId, 'buyerId', auth.id) || exists('threads', 'id', data.threadId, 'sellerId', auth.id))",
+        "update": "owner",
+        "delete": "owner"
+      }
+    }
+  }
+}

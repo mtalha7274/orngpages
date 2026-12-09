@@ -1,0 +1,60 @@
+{
+  "id": "whole-site-colours",
+  "description": "\"use warmer colours everywhere\" -> update_theme changes theme.json, no questions",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "contact-form"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "use warmer colours everywhere",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_theme",
+              "arguments": {
+                "theme": {
+                  "colors": {
+                    "primary": "#c2410c",
+                    "accent": "#f59e0b"
+                  }
+                },
+                "reason": "owner wants warmer colours"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Switched the site to warm oranges."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_theme"],
+        "toolsNotCalled": ["present_options"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "theme.json",
+            "text": "#c2410c"
+          }
+        ],
+        "realToolsAnyOf": ["update_theme", "edit_files"]
+      }
+    }
+  ]
+}

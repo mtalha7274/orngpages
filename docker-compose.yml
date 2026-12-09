@@ -1,0 +1,95 @@
+# Local development infrastructure. Values come from the root .env (see .env.example).
+name: orngpages
+
+services:
+  postgres:
+    # ORNGBOT-APP-PLAN BA11.1: postgres:17-alpine plus pgvector (infra/postgres/Dockerfile).
+    build: ./infra/postgres
+    image: orngpages-postgres:17-pgvector
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-orngpages}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-orngpages}
+      POSTGRES_DB: ${POSTGRES_DB:-orngpages}
+    ports:
+      - '${POSTGRES_PORT:-5432}:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    # BullMQ requires noeviction
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction']
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # S3-compatible object storage (RustFS). Cloudflare R2 in production.
+  s3:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_DEV_ACCESS_KEY:-orngpages}
+      RUSTFS_SECRET_KEY: ${S3_DEV_SECRET_KEY:-orngpages-dev-secret}
+      RUSTFS_CONSOLE_ENABLE: 'true'
+    ports:
+      - '${S3_PORT:-9000}:9000' # S3 API
+      - '${S3_CONSOLE_PORT:-9001}:9001' # web console
+    volumes:
+      - s3-data:/data
+
+  # One-shot job: waits for S3, then creates the assets (public-read) and sites (private) buckets.
+  s3-init:
+    image: amazon/aws-cli:latest
+    depends_on:
+      - s3
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_DEV_ACCESS_KEY:-orngpages}
+      AWS_SECRET_ACCESS_KEY: ${S3_DEV_SECRET_KEY:-orngpages-dev-secret}
+      AWS_DEFAULT_REGION: us-east-1
+      S3_BUCKET_ASSETS: ${S3_BUCKET_ASSETS:-orngpages-assets}
+      S3_BUCKET_SITES: ${S3_BUCKET_SITES:-orngpages-sites}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        s3api="aws --endpoint-url http://s3:9000 s3api"
+        attempts=0
+        until $$s3api list-buckets >/dev/null 2>&1; do
+          attempts=$$((attempts + 1))
+          [ "$$attempts" -gt 60 ] && echo 'S3 did not start' && exit 1
+          sleep 1
+        done
+        for bucket in "$$S3_BUCKET_ASSETS" "$$S3_BUCKET_SITES"; do
+          $$s3api head-bucket --bucket "$$bucket" >/dev/null 2>&1 || $$s3api create-bucket --bucket "$$bucket"
+        done
+        $$s3api put-bucket-policy --bucket "$$S3_BUCKET_ASSETS" --policy "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":[\"s3:GetObject\"],\"Resource\":[\"arn:aws:s3:::$$S3_BUCKET_ASSETS/*\"]}]}"
+        # The dashboard uploads photos straight from the browser (presigned POST), so the bucket must allow its
+        # origins: the dev app and the E2E stack.
+        $$s3api put-bucket-cors --bucket "$$S3_BUCKET_ASSETS" --cors-configuration "{\"CORSRules\":[{\"AllowedOrigins\":[\"http://localhost:5180\",\"http://localhost:5280\"],\"AllowedMethods\":[\"GET\",\"POST\",\"PUT\"],\"AllowedHeaders\":[\"*\"],\"MaxAgeSeconds\":3000}]}"
+        echo 'Buckets ready'
+    restart: 'no'
+
+  # Optional: `pnpm db:studio` (no built-in TypeORM equivalent to Prisma Studio, so a lightweight DB browser)
+  adminer:
+    image: adminer:latest
+    profiles: ['tools']
+    ports:
+      - '8081:8080'
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+
+volumes:
+  postgres-data:
+  redis-data:
+  s3-data:

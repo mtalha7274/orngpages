@@ -1,0 +1,23 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "useDefineForClassFields": false,
+    // CommonJS output: ESM import syntax is only allowed without verbatimModuleSyntax
+    "verbatimModuleSyntax": false
+  },
+  "include": [
+    "src",
+    "test",
+    "vitest.config.ts",
+    "vitest.integration.config.ts",
+    "vitest.eval.config.ts",
+    "vitest.route-eval.config.ts"
+  ],
+  // Site code used as test data (built by the site builder, not compiled as backend code).
+  "exclude": ["test/fixtures"]
+}

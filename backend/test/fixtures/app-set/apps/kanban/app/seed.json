@@ -1,0 +1,53 @@
+{
+  "columns": [
+    { "$key": "todo", "name": "To do", "order": 1 },
+    { "$key": "doing", "name": "Doing", "order": 2 },
+    { "$key": "done", "name": "Done", "order": 3 }
+  ],
+  "cards": [
+    {
+      "title": "Order new shelving",
+      "columnId": "$todo",
+      "rank": 1,
+      "authorId": "$me",
+      "priority": "High",
+      "due": "2026-11-14"
+    },
+    {
+      "title": "Call the landlord about the leak",
+      "columnId": "$todo",
+      "rank": 2,
+      "authorId": "$ana",
+      "priority": "Normal"
+    },
+    {
+      "title": "Plan the winter rota",
+      "columnId": "$doing",
+      "rank": 1,
+      "authorId": "$ben",
+      "assigneeId": "$me",
+      "priority": "Normal"
+    },
+    {
+      "title": "Update the price list",
+      "columnId": "$doing",
+      "rank": 2,
+      "authorId": "$me",
+      "priority": "Low"
+    },
+    {
+      "title": "Fix the till printer",
+      "columnId": "$done",
+      "rank": 1,
+      "authorId": "$ana",
+      "priority": "High"
+    },
+    {
+      "title": "Send the October invoices",
+      "columnId": "$done",
+      "rank": 2,
+      "authorId": "$ben",
+      "priority": "Normal"
+    }
+  ]
+}

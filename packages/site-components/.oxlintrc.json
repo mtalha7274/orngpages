@@ -1,0 +1,17 @@
+{
+  "$schema": "../../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../../.oxlintrc.json"],
+  "plugins": ["typescript", "unicorn", "import", "promise", "oxc", "react", "jsx-a11y", "vitest"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/react-in-jsx-scope": "off",
+    "react/no-danger": "error",
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["@testing-library/jest-dom/vitest", "**/*.css"]
+      }
+    ]
+  },
+  "ignorePatterns": ["dist/**", "src/**/*.generated.ts"]
+}

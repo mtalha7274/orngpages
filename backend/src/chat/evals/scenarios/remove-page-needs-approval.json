@@ -1,0 +1,90 @@
+{
+  "id": "remove-page-needs-approval",
+  "description": "removing a page pauses for the owner: the page stays until they confirm",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "contact-form"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "add a services page",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "add_page",
+              "arguments": {
+                "path": "/services",
+                "title": "Services",
+                "reason": "owner asked"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Added a Services page."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["add_page"],
+        "mutation": true
+      }
+    },
+    {
+      "userMessage": "actually remove the services page",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "switch_to_build",
+              "arguments": {
+                "why": "needs the build tools"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "remove_page",
+              "arguments": {
+                "path": "/services",
+                "reason": "owner changed their mind"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Tap Remove page when you're ready."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["remove_page"],
+        "noMutation": true,
+        "fileContains": [
+          {
+            "path": "site.json",
+            "text": "/services"
+          }
+        ]
+      }
+    }
+  ]
+}

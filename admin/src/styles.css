@@ -1,0 +1,104 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/figtree';
+@import '@fontsource-variable/bricolage-grotesque';
+
+/* The owner dashboard's palette and type (frontend/src/styles/globals.css), so the admin reads as the same
+ * product's back office. Colour is spent in one place: the environment band. */
+@theme {
+  --font-sans: 'Figtree Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Bricolage Grotesque Variable', 'Figtree Variable', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --color-paper: #f4f4f2;
+  --color-mist: #e8e8e8;
+  --color-pebble: #bbbfca;
+  --color-slate: #495464;
+  --color-ink: #2e3540;
+
+  /* Roles used across the admin components. */
+  --color-canvas: var(--color-paper);
+  --color-panel: #fbfbfa;
+  --color-sidebar: #efefec;
+  --color-line: #d4d6dc;
+  --color-muted: #5f6876;
+  --color-accent: var(--color-slate);
+  --color-danger: #b5473a;
+  --color-danger-soft: #f5e3e0;
+  --color-ok: #4e8067;
+  --color-ok-soft: #e2ece6;
+  --color-ok-soft-foreground: #35604b;
+  --color-warn: #c0913a;
+  --color-warn-soft: #f3ecdc;
+  --color-warn-soft-foreground: #74561c;
+  --color-brand-soft: #e3e5ea;
+
+  --radius-card: 1.2rem;
+  --shadow-soft: 0 1px 1px rgb(73 84 100 / 0.04), 0 8px 24px -10px rgb(73 84 100 / 0.28);
+  --shadow-elevated: 0 1px 2px rgb(73 84 100 / 0.06), 0 16px 40px -12px rgb(73 84 100 / 0.22);
+  --shadow-press: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 1px 2px rgb(46 53 64 / 0.18);
+
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-page: rise 0.6s var(--ease-spring) both;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--color-line);
+  }
+  html {
+    font-family: var(--font-sans);
+    color-scheme: light;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--color-pebble);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 3px solid color-mix(in oklab, var(--color-slate) 30%, transparent);
+    outline-offset: 2px;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-pebble) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+dialog::backdrop {
+  background: rgb(46 53 64 / 0.35);
+  backdrop-filter: blur(3px);
+}

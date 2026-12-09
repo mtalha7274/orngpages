@@ -1,0 +1,33 @@
+{
+  "name": "Purr or Pass",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Today.tsx",
+      "title": "Today's outfit",
+      "description": "What the cats think.",
+      "inNav": true,
+      "navLabel": "Today",
+      "render": "app"
+    },
+    {
+      "path": "/wardrobe",
+      "file": "src/pages/Wardrobe.tsx",
+      "title": "Wardrobe",
+      "description": "Every outfit, ranked.",
+      "inNav": true,
+      "navLabel": "Wardrobe",
+      "render": "app"
+    },
+    {
+      "path": "/judges",
+      "file": "src/pages/Judges.tsx",
+      "title": "The judges",
+      "description": "Meet the panel.",
+      "inNav": true,
+      "navLabel": "Judges",
+      "render": "app"
+    }
+  ]
+}

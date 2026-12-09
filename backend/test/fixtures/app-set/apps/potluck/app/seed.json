@@ -1,0 +1,40 @@
+{
+  "dishes": [
+    {
+      "guest": "The Parks",
+      "dish": "Mac and cheese",
+      "course": "Main",
+      "vegetarian": true,
+      "servings": 10
+    },
+    { "guest": "Rosa", "dish": "Tamales", "course": "Main", "servings": 12 },
+    {
+      "guest": "Jo and Kim",
+      "dish": "Green salad",
+      "course": "Salad",
+      "vegetarian": true,
+      "servings": 8
+    },
+    {
+      "guest": "Mr Okafor",
+      "dish": "Jollof rice",
+      "course": "Side",
+      "vegetarian": true,
+      "servings": 15
+    },
+    {
+      "guest": "Priya",
+      "dish": "Mango lassi",
+      "course": "Drinks",
+      "vegetarian": true,
+      "servings": 10
+    },
+    {
+      "guest": "The Hendersons",
+      "dish": "Peach cobbler",
+      "course": "Dessert",
+      "vegetarian": true,
+      "servings": 12
+    }
+  ]
+}

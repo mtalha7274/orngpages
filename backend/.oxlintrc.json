@@ -1,0 +1,48 @@
+{
+  "$schema": "../node_modules/oxlint/configuration_schema.json",
+  "extends": ["../.oxlintrc.json"],
+  "plugins": ["typescript", "unicorn", "import", "promise", "oxc", "node", "vitest"],
+  "env": {
+    "node": true
+  },
+  "rules": {
+    "typescript/consistent-type-imports": "off",
+    "no-useless-constructor": "off",
+    "typescript/no-extraneous-class": "off",
+    "import/no-unassigned-import": [
+      "warn",
+      {
+        "allow": ["reflect-metadata"]
+      }
+    ]
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "coverage/**",
+    "test/fixtures/app-set/apps/**",
+    "test/fixtures/app-set/sample/**"
+  ],
+  "overrides": [
+    {
+      "files": ["src/integrations/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": [
+                  "../../cloud/assistant",
+                  "../../cloud/assistant/*",
+                  "../../../cloud/assistant/*",
+                  "**/src/cloud/assistant/*"
+                ],
+                "message": "ORNGBOT-APP-PLAN section 7: OrngPages reaches OrngBot only through its public API, never its code."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

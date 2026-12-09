@@ -1,0 +1,58 @@
+{
+  "id": "remove-section-needs-approval",
+  "description": "removing a section pauses for the owner's go-ahead: nothing changes until they tap Remove (A4.6)",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "testimonials"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "get rid of the reviews section",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "delete_file",
+              "arguments": {
+                "path": "src/sections/Testimonials.tsx",
+                "summary": "Removed the reviews section",
+                "reason": "owner asked to remove the reviews"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Tap Remove when you're ready."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["delete_file"],
+        "noMutation": true,
+        "fileContains": [
+          {
+            "path": "src/sections/Testimonials.tsx",
+            "text": "data-section-id"
+          },
+          {
+            "path": "src/pages/Home.tsx",
+            "text": "<Testimonials />"
+          }
+        ]
+      }
+    }
+  ]
+}

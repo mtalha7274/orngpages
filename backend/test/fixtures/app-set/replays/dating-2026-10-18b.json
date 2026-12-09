@@ -1,0 +1,529 @@
+{
+  "name": "dating-2026-10-18b",
+  "about": "\"Dating App\", 2026-10-18",
+  "pack": "bright-social",
+  "type": "Dating",
+  "source": "dev database agent_messages (tool inputs, read only), 2026-11-10",
+  "writes": [
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "app/schema.json",
+            "content": "{\n  \"version\": 1,\n  \"collections\": {\n    \"profiles\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Profiles\",\n      \"titleField\": \"name\",\n      \"fields\": {\n        \"ownerId\": { \"type\": \"text\", \"required\": true, \"hidden\": true },\n        \"name\": { \"type\": \"text\", \"required\": true, \"max\": 60 },\n        \"age\": { \"type\": \"integer\" },\n        \"bio\": { \"type\": \"longText\", \"max\": 500 },\n        \"photos\": { \"type\": \"images\" },\n        \"interests\": { \"type\": \"json\" }\n      },\n      \"rules\": {\n        \"list\": \"signedIn\",\n        \"view\": \"signedIn\",\n        \"create\": \"signedIn && data.ownerId == auth.id\",\n        \"update\": \"ownerId == auth.id && data.ownerId == auth.id\",\n        \"delete\": \"ownerId == auth.id\"\n      }\n    },\n    \"likes\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Likes\",\n      \"titleField\": \"toId\",\n      \"fields\": {\n        \"fromId\": { \"type\": \"text\", \"required\": true, \"hidden\": true },\n        \"toId\": { \"type\": \"text\", \"required\": true, \"hidden\": true }\n      },\n      \"unique\": [[\"fromId\", \"toId\"]],\n      \"actionAccess\": { \"create\": [\"like\"] },\n      \"rules\": {\n        \"list\": \"fromId == auth.id || toId == auth.id\",\n        \"view\": \"fromId == auth.id || toId == auth.id\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"matches\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Matches\",\n      \"titleField\": \"userAId\",\n      \"fields\": {\n        \"userAId\": { \"type\": \"text\", \"required\": true, \"hidden\": true },\n        \"userBId\": { \"type\": \"text\", \"required\": true, \"hidden\": true }\n      },\n      \"unique\": [[\"userAId\", \"userBId\"]],\n      \"actionAccess\": { \"create\": [\"like\"] },\n      \"rules\": {\n        \"list\": \"userAId == auth.id || userBId == auth.id\",\n        \"view\": \"userAId == auth.id || userBId == auth.id\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"messages\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Messages\",\n      \"titleField\": \"body\",\n      \"fields\": {\n        \"matchId\": { \"type\": \"text\", \"required\": true, \"hidden\": true },\n        \"senderId\": { \"type\": \"text\", \"required\": true, \"hidden\": true },\n        \"body\": { \"type\": \"text\", \"required\": true, \"max\": 2000 }\n      },\n      \"actionAccess\": { \"create\": [\"sendMessage\"] },\n      \"rules\": {\n        \"list\": \"exists('matches','matchId',matchId,'userAId',auth.id) || exists('matches','matchId',matchId,'userBId',auth.id)\",\n        \"view\": \"exists('matches','matchId',matchId,'userAId',auth.id) || exists('matches','matchId',matchId,'userBId',auth.id)\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    }\n  }\n}\n"
+          },
+          {
+            "path": "app/auth.json",
+            "content": "{\n  \"version\": 1,\n  \"signup\": \"open\",\n  \"roles\": [\"member\"],\n  \"defaultRole\": \"member\"\n}\n"
+          },
+          {
+            "path": "app/actions.json",
+            "content": "{\n  \"version\": 1,\n  \"actions\": {\n    \"like\": {\n      \"input\": { \"targetId\": \"string\" },\n      \"roles\": [\"member\"],\n      \"steps\": {\n        \"findMine\": { \"op\": \"query\", \"collection\": \"likes\", \"where\": { \"fromId\": { \"$ref\": \"auth.id\" }, \"toId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"mine\" },\n        \"findBack\": { \"op\": \"query\", \"collection\": \"likes\", \"where\": { \"fromId\": { \"$ref\": \"input.targetId\" }, \"toId\": { \"$ref\": \"auth.id\" } }, \"as\": \"back\" },\n        \"findMatchA\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userAId\": { \"$ref\": \"auth.id\" }, \"userBId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"matchA\" },\n        \"findMatchB\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userAId\": { \"$ref\": \"input.targetId\" }, \"userBId\": { \"$ref\": \"auth.id\" } }, \"as\": \"matchB\" },\n        \"shouldLike\": { \"op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"mine\" }] }, 0] },\n        \"saveLike\": { \"op\": \"create\", \"collection\": \"likes\", \"value\": { \"fromId\": { \"$ref\": \"auth.id\" }, \"toId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"likeRecord\" },\n        \"doSaveLike\": { \"op\": \"if\", \"value\": { \"$ref\": \"shouldLike\" }, \"then\": [\"saveLike\"], \"otherwise\": [] },\n        \"isNewMatch\": { \"op\": \"and\", \"args\": [{ \"$op\": \"gt\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"back\" }] }, 0] }, { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchA\" }] }, 0] }, { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchB\" }] }, 0] }] },\n        \"saveMatch\": { \"op\": \"create\", \"collection\": \"matches\", \"value\": { \"userAId\": { \"$ref\": \"auth.id\" }, \"userBId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"newMatch\" },\n        \"doSaveMatch\": { \"op\": \"if\", \"value\": { \"$ref\": \"isNewMatch\" }, \"then\": [\"saveMatch\"], \"otherwise\": [] }\n      },\n      \"run\": [\"findMine\", \"findBack\", \"findMatchA\", \"findMatchB\", \"shouldLike\", \"doSaveLike\", \"isNewMatch\", \"doSaveMatch\"],\n      \"result\": { \"$op\": \"gt\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"back\" }] }, 0] }\n    },\n    \"sendMessage\": {\n      \"input\": { \"matchId\": \"string\", \"body\": \"string\" },\n      \"roles\": [\"member\"],\n      \"steps\": {\n        \"findAsA\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userAId\": { \"$ref\": \"auth.id\" }, \"id\": { \"$ref\": \"input.matchId\" } }, \"as\": \"asA\" },\n        \"findAsB\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userBId\": { \"$ref\": \"auth.id\" }, \"id\": { \"$ref\": \"input.matchId\" } }, \"as\": \"asB\" },\n        \"memberCount\": { \"op\": \"add\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"asA\" }] }, { \"$op\": \"length\", \"args\": [{ \"$ref\": \"asB\" }] }] },\n        \"isMember\": { \"op\": \"gt\", \"args\": [{ \"$ref\": \"memberCount\" }, 0] },\n        \"check\": { \"op\": \"assert\", \"value\": { \"$ref\": \"isMember\" }, \"message\": \"You are not part of this conversation.\" },\n        \"save\": { \"op\": \"create\", \"collection\": \"messages\", \"value\": { \"matchId\": { \"$ref\": \"input.matchId\" }, \"senderId\": { \"$ref\": \"auth.id\" }, \"body\": { \"$ref\": \"input.body\" } }, \"as\": \"message\" }\n      },\n      \"run\": [\"findAsA\", \"findAsB\", \"memberCount\", \"isMember\", \"check\", \"save\"],\n      \"result\": { \"$ref\": \"message\" }\n    }\n  }\n}\n"
+          }
+        ],
+        "summary": "Set up the app's data: profiles, likes, matches, messages, and the like and message actions"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\napp/actions.json: actions.like.steps.shouldLike.op: Invalid option: expected one of \"query\"|\"assert\"|\"set\"|\"create\"|\"update\"|\"delete\"|\"if\"|\"each\"\napp/actions.json: actions.like.steps.shouldLike: Unrecognized key: \"args\"\napp/actions.json: actions.like.steps.isNewMatch.op: Invalid option: expected one of \"query\"|\"assert\"|\"set\"|\"create\"|\"update\"|\"delete\"|\"if\"|\"each\"\napp/actions.json: actions.like.steps.isNewMatch: Unrecognized key: \"args\"\napp/actions.json: actions.sendMessage.steps.memberCount.op: Invalid option: expected one of \"query\"|\"assert\"|\"set\"|\"create\"|\"update\"|\"delete\"|\"if\"|\"each\"\napp/schema.json: collections.profiles.rules.create: Rules can't use \"ownerId\": it's hidden or personal, and a rule on it would let visitors learn its v"
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "app/schema.json",
+            "content": "{\n  \"version\": 1,\n  \"collections\": {\n    \"profiles\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Profiles\",\n      \"titleField\": \"name\",\n      \"fields\": {\n        \"ownerId\": { \"type\": \"text\", \"required\": true },\n        \"name\": { \"type\": \"text\", \"required\": true, \"max\": 60 },\n        \"age\": { \"type\": \"integer\" },\n        \"bio\": { \"type\": \"longText\", \"max\": 500 },\n        \"photos\": { \"type\": \"images\" },\n        \"interests\": { \"type\": \"json\" }\n      },\n      \"rules\": {\n        \"list\": \"signedIn\",\n        \"view\": \"signedIn\",\n        \"create\": \"signedIn && data.ownerId == auth.id\",\n        \"update\": \"ownerId == auth.id && data.ownerId == auth.id\",\n        \"delete\": \"ownerId == auth.id\"\n      }\n    },\n    \"likes\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Likes\",\n      \"titleField\": \"toId\",\n      \"fields\": {\n        \"fromId\": { \"type\": \"text\", \"required\": true },\n        \"toId\": { \"type\": \"text\", \"required\": true }\n      },\n      \"unique\": [[\"fromId\", \"toId\"]],\n      \"actionAccess\": { \"create\": [\"like\"] },\n      \"rules\": {\n        \"list\": \"fromId == auth.id || toId == auth.id\",\n        \"view\": \"fromId == auth.id || toId == auth.id\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"matches\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Matches\",\n      \"titleField\": \"userAId\",\n      \"fields\": {\n        \"userAId\": { \"type\": \"text\", \"required\": true },\n        \"userBId\": { \"type\": \"text\", \"required\": true }\n      },\n      \"unique\": [[\"userAId\", \"userBId\"]],\n      \"actionAccess\": { \"create\": [\"like\"] },\n      \"rules\": {\n        \"list\": \"userAId == auth.id || userBId == auth.id\",\n        \"view\": \"userAId == auth.id || userBId == auth.id\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"messages\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Messages\",\n      \"titleField\": \"body\",\n      \"fields\": {\n        \"matchId\": { \"type\": \"text\", \"required\": true },\n        \"senderId\": { \"type\": \"text\", \"required\": true },\n        \"body\": { \"type\": \"text\", \"required\": true, \"max\": 2000 }\n      },\n      \"actionAccess\": { \"create\": [\"sendMessage\"] },\n      \"rules\": {\n        \"list\": \"exists('matches','matchId',matchId,'userAId',auth.id) || exists('matches','matchId',matchId,'userBId',auth.id)\",\n        \"view\": \"exists('matches','matchId',matchId,'userAId',auth.id) || exists('matches','matchId',matchId,'userBId',auth.id)\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    }\n  }\n}\n"
+          },
+          {
+            "path": "app/actions.json",
+            "content": "{\n  \"version\": 1,\n  \"actions\": {\n    \"like\": {\n      \"input\": { \"targetId\": \"string\" },\n      \"roles\": [\"member\"],\n      \"steps\": {\n        \"findMine\": { \"op\": \"query\", \"collection\": \"likes\", \"where\": { \"fromId\": { \"$ref\": \"auth.id\" }, \"toId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"mine\" },\n        \"findBack\": { \"op\": \"query\", \"collection\": \"likes\", \"where\": { \"fromId\": { \"$ref\": \"input.targetId\" }, \"toId\": { \"$ref\": \"auth.id\" } }, \"as\": \"back\" },\n        \"findMatchA\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userAId\": { \"$ref\": \"auth.id\" }, \"userBId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"matchA\" },\n        \"findMatchB\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userAId\": { \"$ref\": \"input.targetId\" }, \"userBId\": { \"$ref\": \"auth.id\" } }, \"as\": \"matchB\" },\n        \"shouldLike\": { \"op\": \"set\", \"value\": { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"mine\" }] }, 0] }, \"as\": \"shouldLikeValue\" },\n        \"saveLike\": { \"op\": \"create\", \"collection\": \"likes\", \"value\": { \"fromId\": { \"$ref\": \"auth.id\" }, \"toId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"likeRecord\" },\n        \"doSaveLike\": { \"op\": \"if\", \"value\": { \"$ref\": \"shouldLikeValue\" }, \"then\": [\"saveLike\"], \"otherwise\": [] },\n        \"isNewMatch\": { \"op\": \"set\", \"value\": { \"$op\": \"and\", \"args\": [{ \"$op\": \"gt\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"back\" }] }, 0] }, { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchA\" }] }, 0] }, { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchB\" }] }, 0] }] }, \"as\": \"isNewMatchValue\" },\n        \"saveMatch\": { \"op\": \"create\", \"collection\": \"matches\", \"value\": { \"userAId\": { \"$ref\": \"auth.id\" }, \"userBId\": { \"$ref\": \"input.targetId\" } }, \"as\": \"newMatch\" },\n        \"doSaveMatch\": { \"op\": \"if\", \"value\": { \"$ref\": \"isNewMatchValue\" }, \"then\": [\"saveMatch\"], \"otherwise\": [] }\n      },\n      \"run\": [\"findMine\", \"findBack\", \"findMatchA\", \"findMatchB\", \"shouldLike\", \"doSaveLike\", \"isNewMatch\", \"doSaveMatch\"],\n      \"result\": { \"$op\": \"gt\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"back\" }] }, 0] }\n    },\n    \"sendMessage\": {\n      \"input\": { \"matchId\": \"string\", \"body\": \"string\" },\n      \"roles\": [\"member\"],\n      \"steps\": {\n        \"findAsA\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userAId\": { \"$ref\": \"auth.id\" }, \"id\": { \"$ref\": \"input.matchId\" } }, \"as\": \"asA\" },\n        \"findAsB\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"userBId\": { \"$ref\": \"auth.id\" }, \"id\": { \"$ref\": \"input.matchId\" } }, \"as\": \"asB\" },\n        \"memberCount\": { \"op\": \"set\", \"value\": { \"$op\": \"add\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"asA\" }] }, { \"$op\": \"length\", \"args\": [{ \"$ref\": \"asB\" }] }] }, \"as\": \"memberCountValue\" },\n        \"check\": { \"op\": \"assert\", \"value\": { \"$op\": \"gt\", \"args\": [{ \"$ref\": \"memberCountValue\" }, 0] }, \"message\": \"You are not part of this conversation.\" },\n        \"save\": { \"op\": \"create\", \"collection\": \"messages\", \"value\": { \"matchId\": { \"$ref\": \"input.matchId\" }, \"senderId\": { \"$ref\": \"auth.id\" }, \"body\": { \"$ref\": \"input.body\" } }, \"as\": \"message\" }\n      },\n      \"run\": [\"findAsA\", \"findAsB\", \"memberCount\", \"check\", \"save\"],\n      \"result\": { \"$ref\": \"message\" }\n    }\n  }\n}\n"
+          }
+        ],
+        "summary": "Set up the app's data: profiles, likes, matches, messages, and the like and message actions"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\napp/schema.json: collections.messages.rules: Related rule cannot use matches.matchId: in exists('matches', field, value, …) each field is one of id, userAId, userBId"
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "newText": "        \"list\": \"exists('matches','id',matchId,'userAId',auth.id) || exists('matches','id',matchId,'userBId',auth.id)\",\n        \"view\": \"exists('matches','id',matchId,'userAId',auth.id) || exists('matches','id',matchId,'userBId',auth.id)\",",
+            "oldText": "        \"list\": \"exists('matches','matchId',matchId,'userAId',auth.id) || exists('matches','matchId',matchId,'userBId',auth.id)\",\n        \"view\": \"exists('matches','matchId',matchId,'userAId',auth.id) || exists('matches','matchId',matchId,'userBId',auth.id)\","
+          }
+        ],
+        "summary": "Fix the chat message access rule"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"Meet people, match, and chat.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"Your profile\",\n      \"description\": \"Edit your photos, bio and interests.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\"\n    }\n  ]\n}\n"
+          },
+          {
+            "path": "src/app/nav.tsx",
+            "content": "import { Compass, Heart, User } from 'lucide-react';\nimport type { NavItem } from '../components/app/AppShell';\n\n/** The three tabs every signed-in screen shares. */\nexport const NAV: NavItem[] = [\n  { to: '/', label: 'Discover', icon: Compass },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: User },\n];\n"
+          },
+          {
+            "path": "src/components/app/ProfileForm.tsx",
+            "content": "import { useState, type ChangeEvent } from 'react';\nimport { useMutation, useUpload } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport { ImagePlus, Loader2, Trash2 } from 'lucide-react';\nimport { Button } from '../ui/button';\nimport { Input } from '../ui/input';\nimport { Label } from '../ui/label';\nimport { Textarea } from '../ui/textarea';\n\ntype Props = {\n  /** An existing profile to edit; omit when creating one. */\n  initial?: RecordOf<'profiles'>;\n  ownerId: string;\n  submitLabel: string;\n};\n\n/** Name, age, bio, up to five photos and interest tags: everything a profile is. */\nexport default function ProfileForm({ initial, ownerId, submitLabel }: Props) {\n  const { create, update, pending, error } = useMutation('profiles');\n  const upload = useUpload();\n  const [name, setName] = useState(initial?.name ?? '');\n  const [age, setAge] = useState(initial?.age ? String(initial.age) : '');\n  const [bio, setBio] = useState(initial?.bio ?? '');\n  const [photos, setPhotos] = useState<string[]>(initial?.photos ?? []);\n  const [files, setFiles] = useState<File[]>([]);\n  const [interests, setInterests] = useState(((initial?.interests as string[]) ?? []).join(', '));\n  const [uploading, setUploading] = useState(false);\n\n  const pickPhotos = (event: ChangeEvent<HTMLInputElement>) => {\n    const picked = Array.from(event.target.files ?? []).slice(0, 5 - photos.length - files.length);\n    setFiles((current) => [...current, ...picked]);\n    event.target.value = '';\n  };\n\n  const save = async (event: { preventDefault: () => void }) => {\n    event.preventDefault();\n    const trimmedAge = Number(age);\n    if (!name.trim() || !trimmedAge || trimmedAge < 18) return;\n    setUploading(true);\n    let uploaded: string[] = [];\n    try {\n      const results = await Promise.all(files.map((file) => upload.upload(file, { collection: 'profiles' })));\n      uploaded = results.map((result) => result.url);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      photos: [...photos, ...uploaded],\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    if (initial) {\n      await update(initial.id, values);\n    } else {\n      await create(values);\n    }\n    setFiles([]);\n  };\n\n  const busy = pending || uploading;\n  const slots = 5 - photos.length - files.length;\n  const ageInvalid = age !== '' && (Number.isNaN(Number(age)) || Number(age) < 18);\n\n  return (\n    <form onSubmit={save} className=\"space-y-5\">\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-name\">First name</Label>\n        <Input\n          id=\"profile-name\"\n          required\n          maxLength={60}\n          placeholder=\"Alex\"\n          value={name}\n          onChange={(event) => setName(event.target.value)}\n        />\n      </div>\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-age\">Age</Label>\n        <Input\n          id=\"profile-age\"\n          required\n          type=\"number\"\n          min={18}\n          max={99}\n          placeholder=\"25\"\n          value={age}\n          onChange={(event) => setAge(event.target.value)}\n        />\n        {ageInvalid ? <p className=\"text-sm text-destructive\">You must be 18 or over.</p> : null}\n      </div>\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-bio\">Bio</Label>\n        <Textarea\n          id=\"profile-bio\"\n          maxLength={500}\n          rows={4}\n          placeholder=\"A line or two about you. What do you love on a free Sunday?\"\n          value={bio}\n          onChange={(event) => setBio(event.target.value)}\n        />\n      </div>\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-interests\">Interests</Label>\n        <Input\n          id=\"profile-interests\"\n          placeholder=\"coffee, hiking, live music\"\n          value={interests}\n          onChange={(event) => setInterests(event.target.value)}\n        />\n        <p className=\"text-xs text-muted-foreground\">Separate them with commas.</p>\n      </div>\n      <div className=\"space-y-2\">\n        <Label>Your photos</Label>\n        <div className=\"grid grid-cols-3 gap-3\">\n          {[...photos, ...files.map((file) => URL.createObjectURL(file))].map((url, index) => (\n            <div key={url + index} className=\"group relative aspect-[3/4] overflow-hidden rounded-xl border border-border\">\n              <img src={url} alt={index === 0 ? 'Your main photo' : 'Your photo'} className=\"size-full object-cover\" />\n              <button\n                type=\"button\"\n                aria-label=\"Remove photo\"\n                onClick={() => {\n                  if (index < photos.length) setPhotos(photos.filter((_, i) => i !== index));\n                  else setFiles(files.filter((_, i) => i !== index - photos.length));\n                }}\n                className=\"absolute right-1.5 bottom-1.5 rounded-full bg-background/90 p-1.5 text-foreground shadow-sm transition-colors hover:bg-destructive hover:text-white\"\n              >\n                <Trash2 className=\"size-4\" />\n              </button>\n              {index === 0 ? (\n                <span className=\"absolute top-1.5 left-1.5 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-medium\">\n                  Main\n                </span>\n              ) : null}\n            </div>\n          ))}\n          {slots > 0 ? (\n            <label className=\"flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground transition-colors hover:bg-muted/60\">\n              <ImagePlus className=\"size-6\" />\n              <span className=\"text-xs font-medium\">Add {slots > 1 ? `photo (${slots} left)` : 'photo'}</span>\n              <input type=\"file\" accept=\"image/png,image/jpeg,image/webp\" multiple hidden onChange={pickPhotos} />\n            </label>\n          ) : null}\n        </div>\n      </div>\n      {error ? <p role=\"alert\" className=\"text-sm text-destructive\">That did not save. Please try again.</p> : null}\n      <Button type=\"submit\" size=\"lg\" disabled={busy || !name.trim() || !Number(age) || Number(age) < 18} className=\"w-full\">\n        {busy ? <Loader2 className=\"size-4 animate-spin\" /> : submitLabel}\n      </Button>\n    </form>\n  );\n}\n"
+          },
+          {
+            "path": "src/components/app/Onboarding.tsx",
+            "content": "import AppShell from './AppShell';\nimport PageHeader from './PageHeader';\nimport ProfileForm from './ProfileForm';\nimport { NAV } from '../../app/nav';\n\n/** The first screen a new member sees: make a profile before you meet anyone. */\nexport default function Onboarding({ ownerId }: { ownerId: string }) {\n  return (\n    <AppShell nav={NAV}>\n      <div className=\"mx-auto w-full max-w-lg\">\n        <PageHeader\n          title=\"Make your profile\"\n          description=\"Someone's waiting to meet you. A name, a photo and a line is all it takes.\"\n        />\n        <ProfileForm ownerId={ownerId} submitLabel=\"Start meeting people\" />\n      </div>\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "src/pages/Home.tsx",
+            "content": "import { useAuth, useRecords } from '@orngpages/site-kit';\nimport SignInCard from '../components/app/SignInCard';\nimport Onboarding from '../components/app/Onboarding';\nimport Discover from '../components/app/Discover';\n\nexport default function Home() {\n  const { user, loading } = useAuth();\n  if (loading) return null;\n  if (!user) {\n    return <SignInCard title=\"Someone's waiting to meet you.\" description=\"Enter your email to sign in or create an account. No pressure, just say hi.\" />;\n  }\n  return <MemberHome ownerId={user.id} />;\n}\n\nfunction MemberHome({ ownerId }: { ownerId: string }) {\n  const { records, loading } = useRecords('profiles', { where: { ownerId }, limit: 1 });\n  if (loading) return null;\n  const profile = records[0];\n  if (!profile) return <Onboarding ownerId={ownerId} />;\n  return <Discover profile={profile} ownerId={ownerId} />;\n}\n"
+          },
+          {
+            "path": "src/pages/Profile.tsx",
+            "content": "import { useAuth, useRecords } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport AppShell from '../components/app/AppShell';\nimport PageHeader from '../components/app/PageHeader';\nimport ProfileForm from '../components/app/ProfileForm';\nimport { NAV } from '../app/nav';\n\nexport default function Profile() {\n  const { user, loading } = useAuth();\n  if (loading || !user) return null;\n  return <ProfilePage ownerId={user.id} />;\n}\n\nfunction ProfilePage({ ownerId }: { ownerId: string }) {\n  const { records, loading } = useRecords('profiles', { where: { ownerId }, limit: 1 });\n  const profile: RecordOf<'profiles'> | undefined = records[0];\n  return (\n    <AppShell nav={NAV}>\n      <div className=\"mx-auto w-full max-w-lg\">\n        <PageHeader title=\"Your profile\" description=\"This is what other members see.\" />\n        {loading ? null : profile ? (\n          <ProfileForm initial={profile} ownerId={ownerId} submitLabel=\"Save changes\" />\n        ) : (\n          <p className=\"text-sm text-muted-foreground\">Your profile is not set up yet. Head to Discover to finish it.</p>\n        )}\n      </div>\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "src/components/app/Discover.tsx",
+            "content": "import AppShell from './AppShell';\nimport EmptyState from './EmptyState';\nimport PageHeader from './PageHeader';\nimport { NAV } from '../../app/nav';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport { Compass } from 'lucide-react';\n\n/** The swipe deck: the next person worth meeting. */\nexport default function Discover({ profile, ownerId }: { profile: RecordOf<'profiles'>; ownerId: string }) {\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title={'Hey, ' + profile.name} description=\"Someone's waiting to meet you.\" />\n      <EmptyState\n        icon={Compass}\n        title=\"Discover is almost ready\"\n        description=\"The swipe deck is being finished and will appear here.\"\n      />\n    </AppShell>\n  );\n}\n"
+          }
+        ],
+        "summary": "Built sign-in and the profile screens (name, age, bio, photos, interests)"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\n/src/components/app/ProfileForm.tsx:31:38: Expected \"]\" but found \"...\"\nsrc/components/app/ProfileForm.tsx:31:38: ',' expected.\nsrc/components/app/ProfileForm.tsx:56:25: ',' expected.\nsrc/components/app/ProfileForm.tsx:126:22: ',' expected."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/components/app/ProfileForm.tsx",
+            "content": "import { useState, type ChangeEvent } from 'react';\nimport { useMutation, useUpload } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport { ImagePlus, Loader2, Trash2 } from 'lucide-react';\nimport { Button } from '../ui/button';\nimport { Input } from '../ui/input';\nimport { Label } from '../ui/label';\nimport { Textarea } from '../ui/textarea';\n\ntype Props = {\n  /** An existing profile to edit; omit when creating one. */\n  initial?: RecordOf<'profiles'>;\n  ownerId: string;\n  submitLabel: string;\n};\n\n/** Name, age, bio, up to five photos and interest tags: everything a profile is. */\nexport default function ProfileForm({ initial, ownerId, submitLabel }: Props) {\n  const { create, update, pending, error } = useMutation('profiles');\n  const upload = useUpload();\n  const [name, setName] = useState(initial ? initial.name : '');\n  const [age, setAge] = useState(initial && initial.age ? String(initial.age) : '');\n  const [bio, setBio] = useState(initial && initial.bio ? initial.bio : '');\n  const [photos, setPhotos] = useState<string[]>(initial && initial.photos ? initial.photos : []);\n  const [files, setFiles] = useState<File[]>([]);\n  const [interests, setInterests] = useState(\n    initial && Array.isArray(initial.interests) ? (initial.interests as string[]).join(', ') : '',\n  );\n  const [uploading, setUploading] = useState(false);\n\n  const pickPhotos = (event: ChangeEvent<HTMLInputElement>) => {\n    const room = 5 - photos.length - files.length;\n    const picked = Array.from(event.target.files ?? []).slice(0, room);\n    setFiles(files.concat(picked));\n    event.target.value = '';\n  };\n\n  const removePhoto = (index: number) => {\n    if (index < photos.length) {\n      setPhotos(photos.filter((_, i) => i !== index));\n    } else {\n      setFiles(files.filter((_, i) => i !== index - photos.length));\n    }\n  };\n\n  const previews = photos.concat(files.map((file) => URL.createObjectURL(file)));\n\n  const save = async (event: { preventDefault: () => void }) => {\n    event.preventDefault();\n    const trimmedAge = Number(age);\n    if (!name.trim() || !trimmedAge || trimmedAge < 18) return;\n    setUploading(true);\n    let uploaded: string[] = [];\n    try {\n      const results = await Promise.all(files.map((file) => upload.upload(file, { collection: 'profiles' })));\n      uploaded = results.map((result) => result.url);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      photos: photos.concat(uploaded),\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    if (initial) {\n      await update(initial.id, values);\n    } else {\n      await create(values);\n    }\n    setFiles([]);\n  };\n\n  const busy = pending || uploading;\n  const slots = 5 - photos.length - files.length;\n  const ageInvalid = age !== '' && (Number.isNaN(Number(age)) || Number(age) < 18);\n\n  return (\n    <form onSubmit={save} className=\"space-y-5\">\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-name\">First name</Label>\n        <Input\n          id=\"profile-name\"\n          required\n          maxLength={60}\n          placeholder=\"Alex\"\n          value={name}\n          onChange={(event) => setName(event.target.value)}\n        />\n      </div>\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-age\">Age</Label>\n        <Input\n          id=\"profile-age\"\n          required\n          type=\"number\"\n          min={18}\n          max={99}\n          placeholder=\"25\"\n          value={age}\n          onChange={(event) => setAge(event.target.value)}\n        />\n        {ageInvalid ? <p className=\"text-sm text-destructive\">You must be 18 or over.</p> : null}\n      </div>\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-bio\">Bio</Label>\n        <Textarea\n          id=\"profile-bio\"\n          maxLength={500}\n          rows={4}\n          placeholder=\"A line or two about you. What do you love on a free Sunday?\"\n          value={bio}\n          onChange={(event) => setBio(event.target.value)}\n        />\n      </div>\n      <div className=\"space-y-2\">\n        <Label htmlFor=\"profile-interests\">Interests</Label>\n        <Input\n          id=\"profile-interests\"\n          placeholder=\"coffee, hiking, live music\"\n          value={interests}\n          onChange={(event) => setInterests(event.target.value)}\n        />\n        <p className=\"text-xs text-muted-foreground\">Separate them with commas.</p>\n      </div>\n      <div className=\"space-y-2\">\n        <Label>Your photos</Label>\n        <div className=\"grid grid-cols-3 gap-3\">\n          {previews.map((url, index) => (\n            <div key={url + index} className=\"relative aspect-[3/4] overflow-hidden rounded-xl border border-border\">\n              <img src={url} alt={index === 0 ? 'Your main photo' : 'Your photo'} className=\"size-full object-cover\" />\n              <button\n                type=\"button\"\n                aria-label=\"Remove photo\"\n                onClick={() => removePhoto(index)}\n                className=\"absolute right-1.5 bottom-1.5 rounded-full bg-background/90 p-1.5 text-foreground shadow-sm transition-colors hover:bg-destructive hover:text-white\"\n              >\n                <Trash2 className=\"size-4\" />\n              </button>\n              {index === 0 ? (\n                <span className=\"absolute top-1.5 left-1.5 rounded-full bg-background/90 px-2 py-0.5 text-[10px] font-medium\">\n                  Main\n                </span>\n              ) : null}\n            </div>\n          ))}\n          {slots > 0 ? (\n            <label className=\"flex aspect-[3/4] cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border text-muted-foreground transition-colors hover:bg-muted/60\">\n              <ImagePlus className=\"size-6\" />\n              <span className=\"text-xs font-medium\">{slots > 1 ? 'Add photo (' + slots + ' left)' : 'Add photo'}</span>\n              <input type=\"file\" accept=\"image/png,image/jpeg,image/webp\" multiple hidden onChange={pickPhotos} />\n            </label>\n          ) : null}\n        </div>\n      </div>\n      {error ? <p role=\"alert\" className=\"text-sm text-destructive\">That did not save. Please try again.</p> : null}\n      <Button type=\"submit\" size=\"lg\" disabled={busy || !name.trim() || !Number(age) || Number(age) < 18} className=\"w-full\">\n        {busy ? <Loader2 className=\"size-4 animate-spin\" /> : submitLabel}\n      </Button>\n    </form>\n  );\n}\n"
+          }
+        ],
+        "summary": "Fixed the profile form so the site builds"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\nsrc/components/app/ProfileForm.tsx:56:49: Property 'recordId' is missing in type '{ collection: string; }' but required in type '{ collection: string; recordId: string; }'."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "newText": "upload.upload(file, { collection: 'profiles', recordId: initial ? initial.id : '' })",
+            "oldText": "upload.upload(file, { collection: 'profiles' })"
+          }
+        ],
+        "summary": "Fixed the photo upload call so the site builds"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "newText": "    const trimmedAge = Number(age);\n    if (!name.trim() || !trimmedAge || trimmedAge < 18) return;\n    setUploading(true);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    try {\n      if (initial) {\n        const results = await Promise.all(\n          files.map((file) => upload.upload(file, { collection: 'profiles', recordId: initial.id })),\n        );\n        const uploaded = results.map((result) => result.url);\n        await update(initial.id, { ...values, photos: photos.concat(uploaded) });\n      } else {\n        const created = await create({ ...values, photos: photos });\n        if (files.length > 0 && created) {\n          const results = await Promise.all(\n            files.map((file) => upload.upload(file, { collection: 'profiles', recordId: created.id })),\n          );\n          const uploaded = results.map((result) => result.url);\n          await update(created.id, { photos: photos.concat(uploaded) });\n        }\n      }\n      setFiles([]);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n  };",
+            "oldText": "    const trimmedAge = Number(age);\n    if (!name.trim() || !trimmedAge || trimmedAge < 18) return;\n    setUploading(true);\n    let uploaded: string[] = [];\n    try {\n      const results = await Promise.all(\n        files.map((file) => upload.upload(file, { collection: 'profiles', recordId: initial ? initial.id : '' })),\n      );\n      uploaded = results.map((result) => result.url);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      photos: photos.concat(uploaded),\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    if (initial) {\n      await update(initial.id, values);\n    } else {\n      await create(values);\n    }\n    setFiles([]);\n  };"
+          }
+        ],
+        "summary": "Made new-profile photo uploads bind to the saved profile"
+      },
+      "before": {
+        "ok": false,
+        "code": "EDIT_FAILED",
+        "message": "An edit has no path, and its oldText is in no file."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/components/app/ProfileForm.tsx",
+            "newText": "    const trimmedAge = Number(age);\n    if (!name.trim() || !trimmedAge || trimmedAge < 18) return;\n    setUploading(true);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    try {\n      if (initial) {\n        const results = await Promise.all(\n          files.map((file) => upload.upload(file, { collection: 'profiles', recordId: initial.id })),\n        );\n        const uploaded = results.map((result) => result.url);\n        await update(initial.id, { ...values, photos: photos.concat(uploaded) });\n      } else {\n        const created = await create({ ...values, photos: photos });\n        if (files.length > 0 && created) {\n          const results = await Promise.all(\n            files.map((file) => upload.upload(file, { collection: 'profiles', recordId: created.id })),\n          );\n          const uploaded = results.map((result) => result.url);\n          await update(created.id, { photos: photos.concat(uploaded) });\n        }\n      }\n      setFiles([]);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n  };",
+            "oldText": "    const trimmedAge = Number(age);\n    if (!name.trim() || !trimmedAge || trimmedAge < 18) return;\n    setUploading(true);\n    let uploaded: string[] = [];\n    try {\n      const results = await Promise.all(\n        files.map((file) => upload.upload(file, { collection: 'profiles', recordId: initial ? initial.id : '' })),\n      );\n      uploaded = results.map((result) => result.url);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      photos: photos.concat(uploaded),\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    if (initial) {\n      await update(initial.id, values);\n    } else {\n      await create(values);\n    }\n    setFiles([]);\n  };"
+          }
+        ],
+        "summary": "Made new-profile photo uploads bind to the saved profile"
+      },
+      "before": {
+        "ok": false,
+        "code": "EDIT_FAILED",
+        "message": "The text to replace wasn't found in src/components/app/ProfileForm.tsx."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "newText": "    setUploading(true);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    try {\n      if (initial) {\n        const results = await Promise.all(\n          files.map((file) => upload.upload(file, { collection: 'profiles', recordId: initial.id })),\n        );\n        const uploaded = results.map((result) => result.url);\n        await update(initial.id, { ...values, photos: photos.concat(uploaded) });\n      } else {\n        const created = await create({ ...values, photos: photos });\n        if (files.length > 0 && created) {\n          const results = await Promise.all(\n            files.map((file) => upload.upload(file, { collection: 'profiles', recordId: created.id })),\n          );\n          const uploaded = results.map((result) => result.url);\n          await update(created.id, { photos: photos.concat(uploaded) });\n        }\n      }\n      setFiles([]);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n  };",
+            "oldText": "    setUploading(true);\n    let uploaded: string[] = [];\n    try {\n      const results = await Promise.all(\n        files.map((file) =>\n          upload.upload(file, { collection: 'profiles', recordId: initial ? initial.id : '' }),\n        ),\n      );\n      uploaded = results.map((result) => result.url);\n    } catch {\n      setUploading(false);\n      return;\n    }\n    setUploading(false);\n    const values = {\n      ownerId,\n      name: name.trim(),\n      age: trimmedAge,\n      bio: bio.trim(),\n      photos: photos.concat(uploaded),\n      interests: interests\n        .split(',')\n        .map((tag) => tag.trim().toLowerCase())\n        .filter(Boolean)\n        .slice(0, 10),\n    };\n    if (initial) {\n      await update(initial.id, values);\n    } else {\n      await create(values);\n    }\n    setFiles([]);\n  };"
+          }
+        ],
+        "summary": "Made new-profile photo uploads bind to the saved profile"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/components/app/Discover.tsx",
+            "content": "import { useState } from 'react';\nimport { Link, useAction, useRecords } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport { Compass, Heart, Sparkles, X } from 'lucide-react';\nimport { NAV } from '../../app/nav';\nimport { Button } from '../ui/button';\nimport { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';\nimport AppShell from './AppShell';\nimport EmptyState from './EmptyState';\nimport PageHeader from './PageHeader';\nimport PhotoCard from './PhotoCard';\n\n/** The swipe deck: one person at a time, a rose like and a quiet pass. */\nexport default function Discover({ ownerId }: { profile: RecordOf<'profiles'>; ownerId: string }) {\n  const { records: people, loading } = useRecords('profiles', { limit: 100, sort: 'createdAt' });\n  const { records: myLikes } = useRecords('likes', { where: { fromId: ownerId }, limit: 100 });\n  const like = useAction('like');\n  const [passed, setPassed] = useState<string[]>([]);\n  const [celebrate, setCelebrate] = useState<RecordOf<'profiles'> | null>(null);\n\n  const likedIds = myLikes.map((entry) => entry.toId);\n  const candidates = people.filter(\n    (person) => person.ownerId !== ownerId && !likedIds.includes(person.ownerId) && !passed.includes(person.ownerId),\n  );\n  const current = candidates[0];\n  const busy = like.pending;\n\n  const act = async (liked: boolean) => {\n    if (!current || busy) return;\n    const target = current.ownerId;\n    if (!liked) {\n      setPassed(passed.concat(target));\n      return;\n    }\n    try {\n      const result = await like.run({ targetId: target }, ownerId + ':' + target);\n      if (result === true) setCelebrate(current);\n      setPassed(passed.concat(target));\n    } catch {\n      /* stay on the card so they can try again */\n    }\n  };\n\n  const mainPhoto = (person: RecordOf<'profiles'>) =>\n    person.photos && person.photos.length > 0\n      ? person.photos[0]\n      : 'https://images.pexels.com/photos/6833567/pexels-photo-6833567.jpeg?auto=compress&cs=tinysrgb&w=800';\n\n  return (\n    <AppShell nav={NAV}>\n      <div className=\"mx-auto w-full max-w-sm\">\n        {loading ? (\n          <div className=\"aspect-3/4 w-full animate-pulse rounded-2xl bg-muted\" aria-busy=\"true\" aria-label=\"Loading\" />\n        ) : current ? (\n          <div className=\"reveal\">\n            <PhotoCard\n              src={mainPhoto(current)}\n              alt={current.name}\n              title={current.name + (current.age ? ', ' + current.age : '')}\n              subtitle={\n                current.interests && (current.interests as string[]).length > 0\n                  ? (current.interests as string[]).slice(0, 3).join(' · ')\n                  : undefined\n              }\n              actions={\n                <>\n                  <Button\n                    variant=\"outline\"\n                    size=\"icon\"\n                    aria-label=\"Pass\"\n                    disabled={busy}\n                    onClick={() => void act(false)}\n                    className=\"size-12 rounded-full\"\n                  >\n                    <X className=\"size-5\" />\n                  </Button>\n                  <Button\n                    size=\"icon\"\n                    aria-label=\"Like\"\n                    disabled={busy}\n                    onClick={() => void act(true)}\n                    className=\"size-14 rounded-full shadow-md\"\n                  >\n                    <Heart className=\"size-6\" />\n                  </Button>\n                </>\n              }\n            />\n            {current.bio ? <p className=\"mt-4 text-sm text-muted-foreground\">{current.bio}</p> : null}\n            {current.interests && (current.interests as string[]).length > 0 ? (\n              <p className=\"mt-2 text-xs text-muted-foreground\">\n                Into: {(current.interests as string[]).join(', ')}\n              </p>\n            ) : null}\n          </div>\n        ) : (\n          <EmptyState\n            icon={Compass}\n            title=\"You've seen everyone for now\"\n            description=\"New members appear here as they join. Check back soon, or wait for someone who liked you.\"\n          />\n        )}\n      </div>\n\n      <Dialog open={celebrate !== null} onOpenChange={(open) => !open && setCelebrate(null)}>\n        <DialogContent className=\"max-w-sm\">\n          <DialogHeader>\n            <DialogTitle className=\"flex items-center justify-center gap-2 text-primary\">\n              <Sparkles className=\"size-5\" /> It's a match!\n            </DialogTitle>\n            <DialogDescription>\n              You and {celebrate ? celebrate.name : ''} liked each other. Say something before the moment passes.\n            </DialogDescription>\n          </DialogHeader>\n          <DialogFooter className=\"flex-row gap-2\">\n            <Button variant=\"ghost\" className=\"flex-1\" onClick={() => setCelebrate(null)}>\n              Keep swiping\n            </Button>\n            <Button asChild className=\"flex-1\">\n              <Link to=\"/matches\" className=\"no-underline\">\n                Say hi\n              </Link>\n            </Button>\n          </DialogFooter>\n        </DialogContent>\n      </Dialog>\n    </AppShell>\n  );\n}\n"
+          }
+        ],
+        "summary": "Built the Discover screen: swipe through members, like (rose) or pass"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"Meet people, match, and chat.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\"\n    },\n    {\n      \"path\": \"/matches\",\n      \"file\": \"src/pages/Matches.tsx\",\n      \"title\": \"Your matches\",\n      \"description\": \"People who liked you back.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Matches\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"Your profile\",\n      \"description\": \"Edit your photos, bio and interests.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\"\n    }\n  ]\n}\n"
+          },
+          {
+            "path": "src/pages/Matches.tsx",
+            "content": "import { useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport { Heart } from 'lucide-react';\nimport { NAV } from '../app/nav';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';\nimport PhotoCard from '../components/app/PhotoCard';\nimport { Button } from '../components/ui/button';\nimport { Link } from '@orngpages/site-kit';\n\nexport default function Matches() {\n  const { user, loading: authLoading } = useAuth();\n  if (authLoading) return null;\n  const ownerId = user ? user.id : '';\n  const { records: matches, loading } = useLiveQuery('matches', { limit: 100 });\n  const { records: people } = useRecords('profiles', { limit: 100 });\n  const { records: messages } = useLiveQuery('messages', { limit: 100, sort: '-createdAt' });\n\n  const byOwner = new Map<string, RecordOf<'profiles'>>()\n  people.forEach((person) => byOwner.set(person.ownerId, person));\n\n  const rows = matches.map((match) => {\n    const otherId = match.userAId === ownerId ? match.userBId : match.userAId;\n    const other = byOwner.get(otherId);\n    const last = messages.find((message) => message.matchId === match.id);\n    return { match, other, last };\n  }).filter((row) => row.other);\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"Your matches\" description=\"It takes two. These people liked you back.\" />\n      {loading ? (\n        <div className=\"grid grid-cols-2 gap-3 md:grid-cols-3\">\n          <span className=\"aspect-3/4 animate-pulse rounded-2xl bg-muted\" />\n          <span className=\"aspect-3/4 animate-pulse rounded-2xl bg-muted\" />\n        </div>\n      ) : rows.length === 0 ? (\n        <EmptyState\n          icon={Heart}\n          title=\"No matches yet\"\n          description=\"Keep liking the people who catch your eye. When someone likes you back, they land here.\"\n          action={\n            <Button asChild>\n              <Link to=\"/\" className=\"no-underline\">\n                Find someone\n              </Link>\n            </Button>\n          }\n        />\n      ) : (\n        <div className=\"grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4\">\n          {rows.map(({ match, other, last }) => {\n            const photo =\n              other && other.photos && other.photos.length > 0\n                ? other.photos[0]\n                : 'https://images.pexels.com/photos/6833567/pexels-photo-6833567.jpeg?auto=compress&cs=tinysrgb&w=800';\n            return (\n              <PhotoCard\n                key={match.id}\n                src={photo}\n                alt={other ? other.name : 'Match'}\n                title={other ? other.name : 'Match'}\n                subtitle={last ? last.body.slice(0, 60) : 'No pressure. Just say hi.'}\n                badge={last ? undefined : 'New'}\n                to={'/chat/' + match.id}\n              />\n            );\n          })}\n        </div>\n      )}\n      <div className=\"sr-only\">\n        <LoadingList rows={0} />\n      </div>\n    </AppShell>\n  );\n}\n"
+          }
+        ],
+        "summary": "Built the Matches screen: everyone you matched with, with their last message"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"Meet people, match, and chat.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\"\n    },\n    {\n      \"path\": \"/matches\",\n      \"file\": \"src/pages/Matches.tsx\",\n      \"title\": \"Your matches\",\n      \"description\": \"People who liked you back.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Matches\"\n    },\n    {\n      \"path\": \"/chat/:id\",\n      \"file\": \"src/pages/Chat.tsx\",\n      \"title\": \"Chat\",\n      \"description\": \"Talk with your match.\",\n      \"render\": \"app\",\n      \"inNav\": false\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"Your profile\",\n      \"description\": \"Edit your photos, bio and interests.\",\n      \"render\": \"app\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\"\n    }\n  ]\n}\n"
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "content": "import { Link, useAction, useAuth, useLiveQuery, useRecord, useRouteParams } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport { ArrowLeft, Heart } from 'lucide-react';\nimport { NAV } from '../app/nav';\nimport AppShell from '../components/app/AppShell';\nimport ChatThread from '../components/app/ChatThread';\nimport EmptyState from '../components/app/EmptyState';\n\nexport default function Chat() {\n  const { id } = useRouteParams();\n  const { user, loading } = useAuth();\n  const send = useAction('sendMessage');\n  const { records: messages, loading: messagesLoading } = useLiveQuery('messages', {\n    where: { matchId: id },\n    limit: 100,\n    sort: 'createdAt',\n  });\n  const { record: match } = useRecord('matches');\n  const ownerId = user ? user.id : '';\n\n  if (loading) return null;\n\n  const otherId = match ? (match.userAId === ownerId ? match.userBId : match.userAId) : null;\n\n  return (\n    <AppShell nav={NAV} fill>\n      <div className=\"flex min-h-0 flex-1 flex-col\">\n        {!match ? (\n          <EmptyState icon={Heart} title=\"Match not found\" description=\"This conversation is not available.\" />\n        ) : (\n          <MatchChat\n            matchId={match.id}\n            senderId={ownerId}\n            otherId={otherId || ''}\n            send={send}\n            messages={messages}\n            loading={messagesLoading}\n          />\n        )}\n      </div>\n    </AppShell>\n  );\n}\n\nfunction MatchChat({\n  matchId,\n  senderId,\n  otherId,\n  send,\n  messages,\n  loading,\n}: {\n  matchId: string;\n  senderId: string;\n  otherId: string;\n  send: ReturnType<typeof useAction>;\n  messages: RecordOf<'messages'>[];\n  loading: boolean;\n}) {\n  const { records: people } = useLiveQuery('profiles', { limit: 100 });\n  const other = people.find((person) => person.ownerId === otherId);\n  const photo =\n    other && other.photos && other.photos.length > 0\n      ? other.photos[0]\n      : 'https://images.pexels.com/photos/6833567/pexels-photo-6833567.jpeg?auto=compress&cs=tinysrgb&w=800';\n  const name = other ? other.name : 'Your match';\n\n  const onSend = async (body: string) => {\n    await send.run({ matchId, body }, senderId + ':' + matchId + ':' + body);\n  };\n\n  return (\n    <ChatThread\n      loading={loading}\n      messages={messages.map((message) => ({\n        id: message.id,\n        body: message.body,\n        mine: message.senderId === senderId,\n      }))}\n      onSend={onSend}\n      placeholder={'Say something to ' + name}\n      empty={'No pressure. Just say hi.'}\n      header={\n        <div className=\"flex items-center gap-3\">\n          <Link\n            to=\"/matches\"\n            aria-label=\"Back to matches\"\n            className=\"rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground\"\n          >\n            <ArrowLeft className=\"size-5\" />\n          </Link>\n          <img src={photo} alt={name} className=\"size-10 rounded-full object-cover\" />\n          <div className=\"min-w-0\">\n            <p className=\"truncate font-heading font-semibold\">{name}</p>\n            {other && other.interests && (other.interests as string[]).length > 0 ? (\n              <p className=\"truncate text-xs text-muted-foreground\">\n                Into {(other.interests as string[]).slice(0, 3).join(', ')}\n              </p>\n            ) : null}\n          </div>\n        </div>\n      }\n    />\n  );\n}\n"
+          }
+        ],
+        "summary": "Built the chat: live conversation for every match with a pinned message bar"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\nsrc/pages/Chat.tsx:25:11: Property 'record' does not exist on type 'Matches'."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Chat.tsx",
+            "content": "import { Link, useAction, useAuth, useLiveQuery, useRecord, useRouteParams } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport { ArrowLeft, Heart } from 'lucide-react';\nimport { NAV } from '../app/nav';\nimport AppShell from '../components/app/AppShell';\nimport ChatThread from '../components/app/ChatThread';\nimport EmptyState from '../components/app/EmptyState';\n\nexport default function Chat() {\n  const { id } = useRouteParams();\n  const { user, loading } = useAuth();\n  const send = useAction('sendMessage');\n  const { records: messages, loading: messagesLoading } = useLiveQuery('messages', {\n    where: { matchId: id },\n    limit: 100,\n    sort: 'createdAt',\n  });\n  const match = useRecord('matches');\n  const ownerId = user ? user.id : '';\n\n  if (loading) return null;\n\n  const otherId = match ? (match.userAId === ownerId ? match.userBId : match.userAId) : null;\n\n  return (\n    <AppShell nav={NAV} fill>\n      <div className=\"flex min-h-0 flex-1 flex-col\">\n        {!match ? (\n          <EmptyState icon={Heart} title=\"Match not found\" description=\"This conversation is not available.\" />\n        ) : (\n          <MatchChat\n            matchId={match.id}\n            senderId={ownerId}\n            otherId={otherId || ''}\n            send={send}\n            messages={messages}\n            loading={messagesLoading}\n          />\n        )}\n      </div>\n    </AppShell>\n  );\n}\n\nfunction MatchChat({\n  matchId,\n  senderId,\n  otherId,\n  send,\n  messages,\n  loading,\n}: {\n  matchId: string;\n  senderId: string;\n  otherId: string;\n  send: ReturnType<typeof useAction>;\n  messages: RecordOf<'messages'>[];\n  loading: boolean;\n}) {\n  const { records: people } = useLiveQuery('profiles', { limit: 100 });\n  const other = people.find((person) => person.ownerId === otherId);\n  const photo =\n    other && other.photos && other.photos.length > 0\n      ? other.photos[0]\n      : 'https://images.pexels.com/photos/6833567/pexels-photo-6833567.jpeg?auto=compress&cs=tinysrgb&w=800';\n  const name = other ? other.name : 'Your match';\n\n  const onSend = async (body: string) => {\n    await send.run({ matchId, body }, senderId + ':' + matchId + ':' + body);\n  };\n\n  return (\n    <ChatThread\n      loading={loading}\n      messages={messages.map((message) => ({\n        id: message.id,\n        body: message.body,\n        mine: message.senderId === senderId,\n      }))}\n      onSend={onSend}\n      placeholder={'Say something to ' + name}\n      empty={'No pressure. Just say hi.'}\n      header={\n        <div className=\"flex items-center gap-3\">\n          <Link\n            to=\"/matches\"\n            aria-label=\"Back to matches\"\n            className=\"rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground\"\n          >\n            <ArrowLeft className=\"size-5\" />\n          </Link>\n          <img src={photo} alt={name} className=\"size-10 rounded-full object-cover\" />\n          <div className=\"min-w-0\">\n            <p className=\"truncate font-heading font-semibold\">{name}</p>\n            {other && other.interests && (other.interests as string[]).length > 0 ? (\n              <p className=\"truncate text-xs text-muted-foreground\">\n                Into {(other.interests as string[]).slice(0, 3).join(', ')}\n              </p>\n            ) : null}\n          </div>\n        </div>\n      }\n    />\n  );\n}\n"
+          }
+        ],
+        "summary": "Built the chat: live conversation for every match with a pinned message bar"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\nsrc/pages/Chat.tsx: Page /chat/:id crashed while rendering: useRecord() only works on a record page (from \"pages\" in app/schema.json), not on /chat/:id"
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "newText": "import { Link, useAction, useAuth, useLiveQuery, useRouteParams } from '@orngpages/site-kit';",
+            "oldText": "import { Link, useAction, useAuth, useLiveQuery, useRecord, useRouteParams } from '@orngpages/site-kit';"
+          },
+          {
+            "newText": "  const { records: myMatches } = useLiveQuery('matches', { limit: 100 });\n  const match = myMatches.find((entry) => entry.id === id) ?? null;\n  const ownerId = user ? user.id : '';",
+            "oldText": "  const match = useRecord('matches');\n  const ownerId = user ? user.id : '';"
+          }
+        ],
+        "summary": "Fixed the chat screen so it opens for each match"
+      },
+      "before": {
+        "ok": false,
+        "code": "EDIT_FAILED",
+        "message": "An edit has no path, and its oldText is in no file."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "import { Link, useAction, useAuth, useLiveQuery, useRouteParams } from '@orngpages/site-kit';",
+            "oldText": "import { Link, useAction, useAuth, useLiveQuery, useRecord, useRouteParams } from '@orngpages/site-kit';"
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "  const { records: myMatches } = useLiveQuery('matches', { limit: 100 });\n  const match = myMatches.find((entry) => entry.id === id) ?? null;\n  const ownerId = user ? user.id : '';",
+            "oldText": "  const match = useRecord('matches');\n  const ownerId = user ? user.id : '';"
+          }
+        ],
+        "summary": "Fixed the chat screen so it opens for each match"
+      },
+      "before": {
+        "ok": false,
+        "code": "EDIT_FAILED",
+        "message": "The text to replace wasn't found in src/pages/Chat.tsx."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "import {\n  Link,\n  useAction,\n  useAuth,\n  useLiveQuery,\n  useRouteParams,\n} from '@orngpages/site-kit';",
+            "oldText": "import {\n  Link,\n  useAction,\n  useAuth,\n  useLiveQuery,\n  useRecord,\n  useRouteParams,\n} from '@orngpages/site-kit';"
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "  const { records: myMatches } = useLiveQuery('matches', { limit: 100 });\n  const match = myMatches.find((entry) => entry.id === id) ?? null;\n  const ownerId = user ? user.id : '';",
+            "oldText": "  const match = useRecord('matches');\n  const ownerId = user ? user.id : '';"
+          }
+        ],
+        "summary": "Fixed the chat screen so it opens for each match"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/pages/Matches.tsx",
+            "newText": "import EmptyState from '../components/app/EmptyState';\nimport PageHeader from '../components/app/PageHeader';",
+            "oldText": "import EmptyState from '../components/app/EmptyState';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';"
+          },
+          {
+            "path": "src/pages/Matches.tsx",
+            "newText": "      )}\n    </AppShell>\n  );\n}",
+            "oldText": "      )}\n      <div className=\"sr-only\">\n        <LoadingList rows={0} />\n      </div>\n    </AppShell>\n  );\n}"
+          }
+        ],
+        "summary": "Cleaned up the matches screen"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/components/app/Discover.tsx",
+            "newText": "  const { records: people, loading } = useRecords('profiles', { limit: 100, sort: '-createdAt' });",
+            "oldText": "  const { records: people, loading } = useRecords('profiles', { limit: 100, sort: 'createdAt' });"
+          }
+        ],
+        "summary": "Made Discover show the newest members first"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/pages/Matches.tsx",
+            "newText": "  const { user, loading: authLoading } = useAuth();\n  const ownerId = user ? user.id : '';\n  const { records: matches, loading } = useLiveQuery('matches', { limit: 100 });",
+            "oldText": "  const { user, loading: authLoading } = useAuth();\n  if (authLoading) return null;\n  const ownerId = user ? user.id : '';\n  const { records: matches, loading } = useLiveQuery('matches', { limit: 100 });"
+          },
+          {
+            "path": "src/pages/Profile.tsx",
+            "newText": "  const { user, loading } = useAuth();\n  if (loading || !user) return null;\n  return <ProfilePage ownerId={user.id} />;\n}\n\nfunction ProfilePage({ ownerId }: { ownerId: string }) {",
+            "oldText": "  const { user, loading } = useAuth();\n  if (loading || !user) return null;\n  return <ProfilePage ownerId={user.id} />;\n}\n\nfunction ProfilePage({ ownerId }: { ownerId: string }) {\n  const { records, loading } = useRecords('profiles', { where: { ownerId }, limit: 1 });\n  const profile: RecordOf<'profiles'> | undefined = records[0];"
+          }
+        ],
+        "summary": "Fixed the crash on the matches and profile screens"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\nsrc/pages/Profile.tsx:19:10: Cannot find name 'loading'.\nsrc/pages/Profile.tsx:19:27: Cannot find name 'profile'. Did you mean 'Profile'?\nsrc/pages/Profile.tsx:20:33: Cannot find name 'profile'. Did you mean 'Profile'?"
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Profile.tsx",
+            "content": "import { useAuth, useRecords } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport AppShell from '../components/app/AppShell';\nimport PageHeader from '../components/app/PageHeader';\nimport ProfileForm from '../components/app/ProfileForm';\nimport { NAV } from '../app/nav';\n\nexport default function Profile() {\n  const { user } = useAuth();\n  const ownerId = user ? user.id : '';\n  const { records, loading } = useRecords('profiles', { where: { ownerId }, limit: 1 });\n  const profile: RecordOf<'profiles'> | undefined = records[0];\n  return (\n    <AppShell nav={NAV}>\n      <div className=\"mx-auto w-full max-w-lg\">\n        <PageHeader title=\"Your profile\" description=\"This is what other members see.\" />\n        {!loading && profile ? (\n          <ProfileForm initial={profile} ownerId={ownerId} submitLabel=\"Save changes\" />\n        ) : !loading && !ownerId ? (\n          <p className=\"text-sm text-muted-foreground\">Sign in to edit your profile.</p>\n        ) : !loading ? (\n          <p className=\"text-sm text-muted-foreground\">\n            Your profile is not set up yet. Head to Discover to finish it.\n          </p>\n        ) : null}\n      </div>\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "src/pages/Home.tsx",
+            "content": "import { useAuth, useRecords } from '@orngpages/site-kit';\nimport type { RecordOf } from '@orngpages/site-kit';\nimport SignInCard from '../components/app/SignInCard';\nimport Onboarding from '../components/app/Onboarding';\nimport Discover from '../components/app/Discover';\n\nexport default function Home() {\n  const { user, loading } = useAuth();\n  if (loading) return null;\n  if (!user) {\n    return (\n      <SignInCard\n        title=\"Someone's waiting to meet you.\"\n        description=\"Enter your email to sign in or create an account. No pressure, just say hi.\"\n      />\n    );\n  }\n  const { records, loading: profilesLoading } = useRecords('profiles', {\n    where: { ownerId: user.id },\n    limit: 1,\n  });\n  if (profilesLoading) return null;\n  const profile = records[0];\n  if (!profile) return <Onboarding ownerId={user.id} />;\n  return <Discover profile={profile} ownerId={user.id} />;\n}\n"
+          }
+        ],
+        "summary": "Fixed the crash on the profile and home screens"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/pages/Home.tsx",
+            "newText": "export default function Home() {\n  const { user, loading } = useAuth();\n  const { records, loading: profilesLoading } = useRecords('profiles', {\n    where: { ownerId: user ? user.id : '' },\n    limit: 1,\n  });\n  if (loading || profilesLoading) return null;\n  if (!user) {\n    return (\n      <SignInCard\n        title=\"Someone's waiting to meet you.\"\n        description=\"Enter your email to sign in or create an account. No pressure, just say hi.\"\n      />\n    );\n  }\n  const profile = records[0];\n  if (!profile) return <Onboarding ownerId={user.id} />;\n  return <Discover profile={profile} ownerId={user.id} />;\n}\n",
+            "oldText": "export default function Home() {\n  const { user, loading } = useAuth();\n  if (loading) return null;\n  if (!user) {\n    return (\n      <SignInCard\n        title=\"Someone's waiting to meet you.\"\n        description=\"Enter your email to sign in or create an account. No pressure, just say hi.\"\n      />\n    );\n  }\n  const { records, loading: profilesLoading } = useRecords('profiles', {\n    where: { ownerId: user.id },\n    limit: 1,\n  });\n  if (profilesLoading) return null;\n  const profile = records[0];\n  if (!profile) return <Onboarding ownerId={user.id} />;\n  return <Discover profile={profile} ownerId={user.id} />;\n}\n"
+          }
+        ],
+        "summary": "Fixed the home screen so it cannot crash after sign-in"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "app/schema.json",
+            "newText": "      \"actionAccess\": { \"create\": [] },\n      \"rules\": {\n        \"list\": \"exists('matches','id',matchId,'userAId',auth.id) || exists('matches','id',matchId,'userBId',auth.id)\",\n        \"view\": \"exists('matches','id',matchId,'userAId',auth.id) || exists('matches','id',matchId,'userBId',auth.id)\",\n        \"create\": \"signedIn && (exists('matches','id',data.matchId,'userAId',auth.id) || exists('matches','id',data.matchId,'userBId',auth.id))\",",
+            "oldText": "      \"actionAccess\": { \"create\": [\"sendMessage\"] },\n      \"rules\": {\n        \"list\": \"exists('matches','id',matchId,'userAId',auth.id) || exists('matches','id',matchId,'userBId',auth.id)\",\n        \"view\": \"exists('matches','id',matchId,'userAId',auth.id) || exists('matches','id',matchId,'userBId',auth.id)\",\n        \"create\": \"owner\","
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "import { Link, useAuth, useLiveQuery, useMutation, useRouteParams } from '@orngpages/site-kit';",
+            "oldText": "import { Link, useAction, useAuth, useLiveQuery, useRouteParams } from '@orngpages/site-kit';"
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "  const send = useMutation('messages');",
+            "oldText": "  const send = useAction('sendMessage');"
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "  send: ReturnType<typeof useMutation>;\n  messages: RecordOf<'messages'>[];\n  loading: boolean;\n}) {",
+            "oldText": "  send: ReturnType<typeof useAction>;\n  messages: RecordOf<'messages'>[];\n  loading: boolean;\n}) {"
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "  const onSend = async (body: string) => {\n    await send.create({ matchId, senderId, body });\n  };",
+            "oldText": "  const onSend = async (body: string) => {\n    await send.run({ matchId, body }, senderId + ':' + matchId + ':' + body);\n  };"
+          }
+        ],
+        "summary": "Fixed sending chat messages so both people in a match can write"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\nsrc/pages/Chat.tsx:74:25: Object literal may only specify known properties, and 'matchId' does not exist in type 'RecordInput<keyof AppCollections>'."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "import type { RecordOf, RecordInput } from '@orngpages/site-kit';",
+            "oldText": "import type { RecordOf } from '@orngpages/site-kit';"
+          },
+          {
+            "path": "src/pages/Chat.tsx",
+            "newText": "  send: { create: (values: RecordInput<'messages'>) => Promise<unknown> };\n  messages: RecordOf<'messages'>[];\n  loading: boolean;\n}) {",
+            "oldText": "  send: ReturnType<typeof useMutation>;\n  messages: RecordOf<'messages'>[];\n  loading: boolean;\n}) {"
+          }
+        ],
+        "summary": "Fixed the chat screen's message save typing"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    }
+  ]
+}

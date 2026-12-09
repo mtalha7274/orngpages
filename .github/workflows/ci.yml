@@ -1,0 +1,121 @@
+name: CI
+
+# Every pull request and every push to main. This workflow holds no secrets and needs none: the checks run on the
+# example env files, and no AI or other paid service is ever called. It runs on `pull_request`, never
+# `pull_request_target`, so a fork's code never runs with this repository's token beyond reading it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Fails only on a high or critical advisory in a live component that has a fix.
+      - name: Dependency audit
+        run: pnpm check:audit
+      - name: Example env files
+        run: cp .env.example .env.dev && cp backend/.env.example backend/.env.dev && cp frontend/.env.example frontend/.env.dev
+      - name: Every env key documented
+        run: pnpm check:env-examples
+      - name: Build the shared packages (the apps import their dist)
+        run: pnpm turbo run build --filter='./packages/*'
+      - name: Chromium for the browser tests
+        run: pnpm --filter @repo/backend exec playwright install --with-deps chromium
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  # Every design pack and block opened in a real browser, on desktop and a phone, against real Postgres and Redis in
+  # containers.
+  browser-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Example env files
+        run: cp .env.example .env.dev && cp backend/.env.example backend/.env.dev && cp frontend/.env.example frontend/.env.dev
+      - name: Build the shared packages and the backend
+        run: pnpm turbo run build --filter='./packages/*' && pnpm --filter @repo/backend build
+      - name: Chromium
+        run: pnpm --filter @repo/backend exec playwright install --with-deps chromium
+      - name: Design packs, blocks and the shared controls in the browser
+        run: pnpm --filter @repo/backend exec vitest run --config vitest.integration.config.ts test/integration/design-packs.test.ts test/integration/ui-components.test.ts
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks
+        env:
+          GITLEAKS_VERSION: 8.30.1
+        run: |
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
+            | tar -xz gitleaks
+          if [ "${{ github.event_name }}" = pull_request ]; then
+            # Only the pull request's own commits.
+            ./gitleaks git --no-banner --redact --log-opts "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}"
+          else
+            ./gitleaks dir . --no-banner --redact
+          fi
+
+  # Developer Certificate of Origin (CONTRIBUTING.md): every commit in a pull request is signed off by its author.
+  dco:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Every commit signed off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          missing=0
+          for commit in $(git rev-list --no-merges "$BASE..$HEAD"); do
+            author="$(git log -1 --format='%an <%ae>' "$commit")"
+            if ! git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$commit" | grep -qiF "$author"; then
+              echo "::error::$(git log -1 --format='%h %s' "$commit") has no 'Signed-off-by: $author'"
+              missing=1
+            fi
+          done
+          if [ "$missing" = 1 ]; then
+            echo "Sign your commits: git rebase --signoff $(git rev-parse --short "$BASE") && git push --force-with-lease"
+            exit 1
+          fi

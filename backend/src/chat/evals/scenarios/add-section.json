@@ -1,0 +1,68 @@
+{
+  "id": "add-section",
+  "description": "\"add some reviews under the services\" -> write_files adds a testimonials file and places it on the home page",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "services"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "add a reviews section under the services",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "write_files",
+              "arguments": {
+                "files": [
+                  {
+                    "path": "src/sections/Testimonials.tsx",
+                    "content": "export default function Testimonials() {\n  return (\n    <section id=\"testimonials\" data-section-id=\"testimonials\" className=\"section\">\n      <div className=\"container\">\n        <h2>What customers say</h2>\n        <blockquote data-placeholder>Add a real review from a customer here.</blockquote>\n      </div>\n    </section>\n  );\n}\n"
+                  },
+                  {
+                    "path": "src/pages/Home.tsx",
+                    "content": "import Hero from '../sections/Hero';\nimport Services from '../sections/Services';\nimport Testimonials from '../sections/Testimonials';\n\nexport default function Home() {\n  return (\n    <>\n      <Hero />\n      <Services />\n      <Testimonials />\n    </>\n  );\n}\n"
+                  }
+                ],
+                "summary": "Added customer reviews",
+                "reason": "owner asked for reviews"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Added a reviews section. Want me to put in your real reviews?"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["write_files"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "src/pages/Home.tsx",
+            "text": "<Testimonials />"
+          },
+          {
+            "path": "src/sections/Testimonials.tsx",
+            "text": "data-section-id"
+          }
+        ],
+        "realToolsAnyOf": ["write_files", "edit_files"]
+      }
+    }
+  ]
+}

@@ -1,0 +1,440 @@
+{
+  "name": "datingpp-2026-10-18a",
+  "about": "\"Datingpp\", 2026-10-18",
+  "pack": "soft-neutral",
+  "type": "Dating",
+  "source": "dev database agent_messages (tool inputs, read only), 2026-11-10",
+  "writes": [
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "app/schema.json",
+            "content": "{\n  \"version\": 1,\n  \"collections\": {\n    \"profiles\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Profiles\",\n      \"fields\": {\n        \"ownerId\": { \"type\": \"text\", \"hidden\": true },\n        \"name\": { \"type\": \"text\", \"required\": true, \"max\": 60 },\n        \"age\": { \"type\": \"integer\", \"required\": true },\n        \"city\": { \"type\": \"text\", \"max\": 80 },\n        \"bio\": { \"type\": \"longText\", \"max\": 500 },\n        \"photoUrl\": { \"type\": \"url\" }\n      },\n      \"rules\": {\n        \"list\": \"signedIn\",\n        \"view\": \"signedIn\",\n        \"create\": \"signedIn && data.ownerId == auth.id\",\n        \"update\": \"ownerId == auth.id && data.ownerId == auth.id\",\n        \"delete\": \"ownerId == auth.id\"\n      }\n    },\n    \"likes\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Likes\",\n      \"fields\": {\n        \"fromId\": { \"type\": \"text\", \"required\": true },\n        \"toId\": { \"type\": \"text\", \"required\": true },\n        \"status\": { \"type\": \"select\", \"required\": true, \"options\": [\"like\", \"pass\"] }\n      },\n      \"rules\": {\n        \"list\": \"fromId == auth.id\",\n        \"view\": \"fromId == auth.id\",\n        \"create\": \"signedIn && data.fromId == auth.id\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"matches\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Matches\",\n      \"fields\": {\n        \"memberAId\": { \"type\": \"text\", \"required\": true },\n        \"memberBId\": { \"type\": \"text\", \"required\": true }\n      },\n      \"rules\": {\n        \"list\": \"memberAId == auth.id || memberBId == auth.id\",\n        \"view\": \"memberAId == auth.id || memberBId == auth.id\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      },\n      \"actionAccess\": { \"create\": [\"recordDecision\"] }\n    },\n    \"messages\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Messages\",\n      \"fields\": {\n        \"matchId\": { \"type\": \"text\", \"required\": true },\n        \"senderId\": { \"type\": \"text\", \"required\": true },\n        \"body\": { \"type\": \"text\", \"required\": true, \"max\": 1000 }\n      },\n      \"rules\": {\n        \"list\": \"exists('matches', 'matchId', matchId, 'memberAId', auth.id) || exists('matches', 'matchId', matchId, 'memberBId', auth.id)\",\n        \"view\": \"exists('matches', 'matchId', matchId, 'memberAId', auth.id) || exists('matches', 'matchId', matchId, 'memberBId', auth.id)\",\n        \"create\": \"signedIn && data.senderId == auth.id && (exists('matches', 'matchId', data.matchId, 'memberAId', auth.id) || exists('matches', 'matchId', data.matchId, 'memberBId', auth.id))\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    }\n  }\n}\n"
+          },
+          {
+            "path": "app/auth.json",
+            "content": "{\n  \"version\": 1,\n  \"signup\": \"open\",\n  \"roles\": [\"member\"],\n  \"defaultRole\": \"member\"\n}\n"
+          },
+          {
+            "path": "app/actions.json",
+            "content": "{\n  \"version\": 1,\n  \"actions\": {\n    \"recordDecision\": {\n      \"input\": { \"targetId\": \"string\", \"status\": \"string\" },\n      \"roles\": [\"member\"],\n      \"steps\": {\n        \"saveLike\": {\n          \"op\": \"create\",\n          \"collection\": \"likes\",\n          \"value\": {\n            \"fromId\": { \"$ref\": \"auth.id\" },\n            \"toId\": { \"$ref\": \"input.targetId\" },\n            \"status\": { \"$ref\": \"input.status\" }\n          },\n          \"as\": \"like\"\n        },\n        \"reverseLike\": { \"op\": \"query\", \"collection\": \"likes\", \"where\": { \"fromId\": { \"$ref\": \"input.targetId\" }, \"toId\": { \"$ref\": \"auth.id\" }, \"status\": \"like\" } },\n        \"matchA\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"memberAId\": { \"$ref\": \"auth.id\" }, \"memberBId\": { \"$ref\": \"input.targetId\" } } },\n        \"matchB\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"memberAId\": { \"$ref\": \"input.targetId\" }, \"memberBId\": { \"$ref\": \"auth.id\" } } },\n        \"maybeMatch\": {\n          \"if\": {\n            \"$op\": \"and\",\n            \"args\": [\n              { \"$op\": \"eq\", \"args\": [{ \"$ref\": \"input.status\" }, \"like\"] },\n              { \"$op\": \"gt\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"reverseLike\" }] }, 0] },\n              { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchA\" }] }, 0] },\n              { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchB\" }] }, 0] }\n            ]\n          },\n          \"then\": [\"createMatch\"]\n        },\n        \"createMatch\": {\n          \"op\": \"create\",\n          \"collection\": \"matches\",\n          \"value\": {\n            \"memberAId\": { \"$ref\": \"auth.id\" },\n            \"memberBId\": { \"$ref\": \"input.targetId\" }\n          },\n          \"as\": \"match\"\n        }\n      },\n      \"run\": [\"saveLike\", \"reverseLike\", \"matchA\", \"matchB\", \"maybeMatch\"],\n      \"result\": { \"$ref\": \"like\" }\n    }\n  }\n}\n"
+          },
+          {
+            "path": "app/settings.json",
+            "content": "{\n  \"currency\": \"USD\",\n  \"timezone\": \"Asia/Karachi\"\n}\n"
+          }
+        ],
+        "summary": "Set up the app's data, accounts and the mutual-like match action"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\napp/schema.json: collections.profiles.rules.create: Rules can't use \"ownerId\": it's hidden or personal, and a rule on it would let visitors learn its values\napp/schema.json: collections.profiles.rules.update: Rules can't use \"ownerId\": it's hidden or personal, and a rule on it would let visitors learn its values\napp/schema.json: collections.profiles.rules.delete: Rules can't use \"ownerId\": it's hidden or personal, and a rule on it would let visitors learn its values\napp/schema.json: collections.messages.rules: Related rule cannot use matches.matchId: in exists('matches', field, value, …) each field is one of id, memberAId, memberBId"
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "app/schema.json",
+            "content": "{\n  \"version\": 1,\n  \"collections\": {\n    \"profiles\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Profiles\",\n      \"fields\": {\n        \"ownerId\": { \"type\": \"text\", \"required\": true },\n        \"name\": { \"type\": \"text\", \"required\": true, \"max\": 60 },\n        \"age\": { \"type\": \"integer\", \"required\": true },\n        \"city\": { \"type\": \"text\", \"max\": 80 },\n        \"bio\": { \"type\": \"longText\", \"max\": 500 },\n        \"photoUrl\": { \"type\": \"url\" }\n      },\n      \"rules\": {\n        \"list\": \"signedIn\",\n        \"view\": \"signedIn\",\n        \"create\": \"signedIn && data.ownerId == auth.id\",\n        \"update\": \"ownerId == auth.id && data.ownerId == auth.id\",\n        \"delete\": \"ownerId == auth.id\"\n      }\n    },\n    \"likes\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Likes\",\n      \"fields\": {\n        \"fromId\": { \"type\": \"text\", \"required\": true },\n        \"toId\": { \"type\": \"text\", \"required\": true },\n        \"status\": { \"type\": \"select\", \"required\": true, \"options\": [\"like\", \"pass\"] }\n      },\n      \"rules\": {\n        \"list\": \"fromId == auth.id\",\n        \"view\": \"fromId == auth.id\",\n        \"create\": \"signedIn && data.fromId == auth.id\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"matches\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Matches\",\n      \"fields\": {\n        \"memberAId\": { \"type\": \"text\", \"required\": true },\n        \"memberBId\": { \"type\": \"text\", \"required\": true }\n      },\n      \"rules\": {\n        \"list\": \"memberAId == auth.id || memberBId == auth.id\",\n        \"view\": \"memberAId == auth.id || memberBId == auth.id\",\n        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      },\n      \"actionAccess\": { \"create\": [\"recordDecision\"] }\n    },\n    \"messages\": {\n      \"kind\": \"user-data\",\n      \"label\": \"Messages\",\n      \"fields\": {\n        \"matchId\": { \"type\": \"text\", \"required\": true },\n        \"senderId\": { \"type\": \"text\", \"required\": true },\n        \"body\": { \"type\": \"text\", \"required\": true, \"max\": 1000 }\n      },\n      \"rules\": {\n        \"list\": \"exists('matches', 'id', matchId, 'memberAId', auth.id) || exists('matches', 'id', matchId, 'memberBId', auth.id)\",\n        \"view\": \"exists('matches', 'id', matchId, 'memberAId', auth.id) || exists('matches', 'id', matchId, 'memberBId', auth.id)\",\n        \"create\": \"signedIn && data.senderId == auth.id && (exists('matches', 'id', data.matchId, 'memberAId', auth.id) || exists('matches', 'id', data.matchId, 'memberBId', auth.id))\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    }\n  }\n}\n"
+          },
+          {
+            "path": "app/auth.json",
+            "content": "{\n  \"version\": 1,\n  \"signup\": \"open\",\n  \"roles\": [\"member\"],\n  \"defaultRole\": \"member\"\n}\n"
+          },
+          {
+            "path": "app/actions.json",
+            "content": "{\n  \"version\": 1,\n  \"actions\": {\n    \"recordDecision\": {\n      \"input\": { \"targetId\": \"string\", \"status\": \"string\" },\n      \"roles\": [\"member\"],\n      \"steps\": {\n        \"saveLike\": {\n          \"op\": \"create\",\n          \"collection\": \"likes\",\n          \"value\": {\n            \"fromId\": { \"$ref\": \"auth.id\" },\n            \"toId\": { \"$ref\": \"input.targetId\" },\n            \"status\": { \"$ref\": \"input.status\" }\n          },\n          \"as\": \"like\"\n        },\n        \"reverseLike\": { \"op\": \"query\", \"collection\": \"likes\", \"where\": { \"fromId\": { \"$ref\": \"input.targetId\" }, \"toId\": { \"$ref\": \"auth.id\" }, \"status\": \"like\" } },\n        \"matchA\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"memberAId\": { \"$ref\": \"auth.id\" }, \"memberBId\": { \"$ref\": \"input.targetId\" } } },\n        \"matchB\": { \"op\": \"query\", \"collection\": \"matches\", \"where\": { \"memberAId\": { \"$ref\": \"input.targetId\" }, \"memberBId\": { \"$ref\": \"auth.id\" } } },\n        \"maybeMatch\": {\n          \"if\": {\n            \"$op\": \"and\",\n            \"args\": [\n              { \"$op\": \"eq\", \"args\": [{ \"$ref\": \"input.status\" }, \"like\"] },\n              { \"$op\": \"gt\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"reverseLike\" }] }, 0] },\n              { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchA\" }] }, 0] },\n              { \"$op\": \"eq\", \"args\": [{ \"$op\": \"length\", \"args\": [{ \"$ref\": \"matchB\" }] }, 0] }\n            ]\n          },\n          \"then\": [\"createMatch\"]\n        },\n        \"createMatch\": {\n          \"op\": \"create\",\n          \"collection\": \"matches\",\n          \"value\": {\n            \"memberAId\": { \"$ref\": \"auth.id\" },\n            \"memberBId\": { \"$ref\": \"input.targetId\" }\n          },\n          \"as\": \"match\"\n        }\n      },\n      \"run\": [\"saveLike\", \"reverseLike\", \"matchA\", \"matchB\", \"maybeMatch\"],\n      \"result\": { \"$ref\": \"like\" }\n    }\n  }\n}\n"
+          },
+          {
+            "path": "app/settings.json",
+            "content": "{\n  \"currency\": \"USD\",\n  \"timezone\": \"Asia/Karachi\"\n}\n"
+          }
+        ],
+        "summary": "Set up the app's data, accounts and the mutual-like match action"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Home.tsx",
+            "content": "import { Heart, User, Users } from 'lucide-react';\nimport { Link, useAuth, useRecords } from '@orngpages/site-kit';\nimport AppShell from '../components/app/AppShell';\nimport SignInCard from '../components/app/SignInCard';\nimport { Button } from '../components/ui/button';\nimport { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: User },\n];\n\nexport default function Home() {\n  const { user, loading } = useAuth();\n  const { records: profiles, loading: profilesLoading } = useRecords('profiles', {\n    where: { ownerId: user?.id ?? '' },\n    limit: 1,\n  });\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Someone wonderful is waiting\" description=\"Sign in with your email and start meeting people near you.\" />\n      </div>\n    );\n  }\n\n  const hasProfile = profiles.length > 0;\n\n  return (\n    <AppShell nav={NAV}>\n      {profilesLoading ? (\n        <div className=\"mx-auto mt-12 h-40 max-w-md animate-pulse rounded-xl bg-muted\" />\n      ) : hasProfile ? (\n        <Card className=\"mx-auto mt-12 max-w-md text-center\">\n          <CardHeader>\n            <CardTitle className=\"font-heading text-2xl\">You're all set</CardTitle>\n            <CardDescription>Your profile is live. Someone wonderful could be one like away.</CardDescription>\n          </CardHeader>\n          <CardContent>\n            <Button asChild className=\"w-full rounded-full\">\n              <Link to=\"/discover\">Start discovering</Link>\n            </Button>\n          </CardContent>\n        </Card>\n      ) : (\n        <Card className=\"mx-auto mt-12 max-w-md text-center\">\n          <CardHeader>\n            <CardTitle className=\"font-heading text-2xl\">Welcome in</CardTitle>\n            <CardDescription>Let's set up your profile first. It only takes a minute.</CardDescription>\n          </CardHeader>\n          <CardContent>\n            <Button asChild className=\"w-full rounded-full\">\n              <Link to=\"/profile\">Create my profile</Link>\n            </Button>\n          </CardContent>\n        </Card>\n      )}\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "src/pages/Profile.tsx",
+            "content": "import { useEffect, useRef, useState } from 'react';\nimport { useAuth, useMutation, useRecords, useSite, useUpload } from '@orngpages/site-kit';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\nimport { Button } from '../components/ui/button';\nimport { Card, CardContent } from '../components/ui/card';\nimport { Input } from '../components/ui/input';\nimport { Label } from '../components/ui/label';\nimport { Textarea } from '../components/ui/textarea';\nimport { Heart, User as UserIcon } from 'lucide-react';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nimport { Users } from 'lucide-react';\n\nexport default function Profile() {\n  const { user, loading } = useAuth();\n  const { name } = useSite();\n  const { records: mine, loading: profilesLoading, refresh } = useRecords('profiles', {\n    where: { ownerId: user?.id ?? '' },\n    limit: 1,\n  });\n  const { create, update, pending } = useMutation('profiles');\n  const upload = useUpload();\n\n  const [form, setForm] = useState({ name: '', age: '', city: '', bio: '' });\n  const [photoUrl, setPhotoUrl] = useState('');\n  const [uploading, setUploading] = useState(false);\n  const [error, setError] = useState('');\n  const [saved, setSaved] = useState(false);\n  const seeded = useRef(false);\n\n  const record = mine[0];\n\n  useEffect(() => {\n    if (record && !seeded.current) {\n      seeded.current = true;\n      setForm({ name: record.name ?? '', age: String(record.age ?? ''), city: record.city ?? '', bio: record.bio ?? '' });\n      setPhotoUrl(record.photoUrl ?? '');\n    }\n  }, [record]);\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title={'Sign in to ' + name} />\n      </div>\n    );\n  }\n\n  const onPhoto = async (file: File) => {\n    setUploading(true);\n    setError('');\n    try {\n      const result = await upload.upload(file, { collection: 'profiles', recordId: record?.id });\n      setPhotoUrl(result.url);\n    } catch {\n      setError('That photo did not upload. Try a smaller image (under 1 MB).');\n    }\n    setUploading(false);\n  };\n\n  const save = async () => {\n    setError('');\n    setSaved(false);\n    const age = parseInt(form.age, 10);\n    if (!form.name.trim() || !Number.isInteger(age) || age < 18 || age > 99) {\n      setError('Please add your name and an age between 18 and 99.');\n      return;\n    }\n    try {\n      const values = { name: form.name.trim(), age, city: form.city.trim(), bio: form.bio.trim(), photoUrl };\n      if (record) {\n        await update(record.id, values);\n      } else {\n        await create({ ...values, ownerId: user.id });\n      }\n      setSaved(true);\n      await refresh();\n    } catch {\n      setError('Saving did not work. Please try again.');\n    }\n  };\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"My profile\" description=\"This is what other members see when you appear for them.\" />\n      <div className=\"mx-auto max-w-xl space-y-6\">\n        <Card>\n          <CardContent className=\"space-y-5 pt-6\">\n            <div className=\"flex items-center gap-4\">\n              <div className=\"flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted\">\n                {photoUrl ? (\n                  <img src={photoUrl} alt=\"Your photo\" className=\"size-20 object-cover\" />\n                ) : (\n                  <UserIcon className=\"size-8 text-muted-foreground\" />\n                )}\n              </div>\n              <div className=\"space-y-1\">\n                <Label htmlFor=\"photo\">Photo</Label>\n                <p className=\"text-xs text-muted-foreground\">A clear, friendly photo works best.</p>\n                <Label\n                  htmlFor=\"photo\"\n                  className=\"inline-flex cursor-pointer items-center rounded-full border border-border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted\"\n                >\n                  {uploading ? 'Uploading…' : photoUrl ? 'Change photo' : 'Choose photo'}\n                </Label>\n                <input\n                  id=\"photo\"\n                  type=\"file\"\n                  accept=\"image/*\"\n                  className=\"hidden\"\n                  onChange={(event) => {\n                    const file = event.target.files?.[0];\n                    if (file) void onPhoto(file);\n                  }}\n                />\n              </div>\n            </div>\n            <div className=\"space-y-2\">\n              <Label htmlFor=\"name\">Name</Label>\n              <Input id=\"name\" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder=\"Your first name\" />\n            </div>\n            <div className=\"grid gap-4 sm:grid-cols-2\">\n              <div className=\"space-y-2\">\n                <Label htmlFor=\"age\">Age</Label>\n                <Input id=\"age\" type=\"number\" min={18} max={99} value={form.age} onChange={(e) => setForm({ ...form, age: e.target.value })} />\n              </div>\n              <div className=\"space-y-2\">\n                <Label htmlFor=\"city\">City</Label>\n                <Input id=\"city\" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} placeholder=\"Lahore\" />\n              </div>\n            </div>\n            <div className=\"space-y-2\">\n              <Label htmlFor=\"bio\">Bio</Label>\n              <Textarea id=\"bio\" rows={4} maxLength={500} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder=\"A line or two about you. What do you love doing?\" />\n            </div>\n            {error ? <p className=\"text-sm text-destructive\">{error}</p> : null}\n            {saved ? <p className=\"text-sm text-primary\">Profile saved.</p> : null}\n            <Button onClick={() => void save()} disabled={pending || uploading || profilesLoading} className=\"w-full rounded-full\">\n              {pending ? 'Saving…' : record ? 'Save changes' : 'Save profile'}\n            </Button>\n          </CardContent>\n        </Card>\n        {!record && !profilesLoading ? (\n          <EmptyState\n            icon={Heart}\n            title=\"No one can see you yet\"\n            description=\"Save your profile and you'll start appearing for others, and they for you.\"\n          />\n        ) : null}\n      </div>\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"A warm, small dating community. Like someone, match, and start a conversation.\",\n      \"inNav\": true,\n      \"navLabel\": \"Home\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"My profile\",\n      \"description\": \"Your dating profile.\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    }\n  ]\n}\n"
+          }
+        ],
+        "summary": "Built the sign-in entry and the profile editor with photo upload"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Discover.tsx",
+            "content": "import { useEffect, useState } from 'react';\nimport { useAction, useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';\nimport { Check, Heart, HeartCrack, User as UserIcon, Users } from 'lucide-react';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\nimport { Button } from '../components/ui/button';\nimport { Card, CardContent } from '../components/ui/card';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nexport default function Discover() {\n  const { user, loading } = useAuth();\n  const { run: decide, pending } = useAction('recordDecision');\n  const [celebrating, setCelebrating] = useState<string | null>(null);\n  const [decided, setDecided] = useState<Record<string, string>>({});\n\n  const { records: profiles, loading: profilesLoading } = useRecords('profiles', { limit: 100 });\n  const { records: myLikes } = useRecords('likes', { limit: 100 });\n  const { records: myMatches } = useLiveQuery('matches', { limit: 100 });\n\n  const hasProfile = profiles.some((p) => p.ownerId === user?.id);\n\n  useEffect(() => {\n    if (celebrating === null) return;\n    const timer = setTimeout(() => setCelebrating(null), 4000);\n    return () => clearTimeout(timer);\n  }, [celebrating]);\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Someone wonderful is waiting\" description=\"Sign in to start meeting people.\" />\n      </div>\n    );\n  }\n\n  const myId = user.id;\n  const likedOrPassed = new Set(myLikes.map((l) => l.toId));\n  const matchedIds = new Set(\n    myMatches.flatMap((m) => (m.memberAId === myId || m.memberBId === myId ? [m.memberAId === myId ? m.memberBId : m.memberAId] : [])),\n  );\n\n  const candidates = profiles.filter(\n    (p) => p.ownerId !== myId && !likedOrPassed.has(p.ownerId) && !matchedIds.has(p.ownerId),\n  );\n\n  const decideOn = async (targetId: string, status: 'like' | 'pass') => {\n    if (pending) return;\n    setDecided((prev) => ({ ...prev, [targetId]: status }));\n    try {\n      await decide({ targetId, status });\n    } catch {\n      setDecided((prev) => {\n        const next = { ...prev };\n        delete next[targetId];\n        return next;\n      });\n    }\n  };\n\n  const celebrate = (name: string) => setCelebrating(name);\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"Discover\" description=\"Someone wonderful is waiting. Take your time.\" />\n\n      {celebrating ? (\n        <Card className=\"mb-6 border-primary/40 bg-primary/10\">\n          <CardContent className=\"flex items-center gap-3 pt-6\">\n            <span className=\"flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground\">\n              <Heart className=\"size-5\" />\n            </span>\n            <div>\n              <p className=\"font-heading font-semibold\">It's a match!</p>\n              <p className=\"text-sm text-muted-foreground\">You and {celebrating} liked each other. Say hello first.</p>\n            </div>\n          </CardContent>\n        </Card>\n      ) : null}\n\n      {profilesLoading ? (\n        <LoadingList rows={3} />\n      ) : !hasProfile ? (\n        <EmptyState\n          icon={UserIcon}\n          title=\"First, your profile\"\n          description=\"Other members can't see you until your profile is ready.\"\n          action={\n            <Button asChild className=\"rounded-full\">\n              <a href=\"/profile\">Create my profile</a>\n            </Button>\n          }\n        />\n      ) : candidates.length === 0 ? (\n        <EmptyState\n          icon={Users}\n          title=\"You're all caught up\"\n          description=\"No new people right now. Check back soon, new members join all the time.\"\n        />\n      ) : (\n        <div className=\"grid gap-6 sm:grid-cols-2\">\n          {candidates.map((p) => {\n            const state = decided[p.ownerId];\n            const hidden = state != null;\n            return (\n              <Card key={p.id} className={hidden ? 'opacity-40 transition-opacity' : 'transition-opacity'}>\n                <CardContent className=\"space-y-4 pt-6\">\n                  <div className=\"flex items-center gap-4\">\n                    <div className=\"flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted\">\n                      {p.photoUrl ? (\n                        <img src={p.photoUrl} alt={p.name} className=\"size-16 object-cover\" />\n                      ) : (\n                        <UserIcon className=\"size-6 text-muted-foreground\" />\n                      )}\n                    </div>\n                    <div className=\"min-w-0\">\n                      <p className=\"truncate font-heading text-lg font-semibold\">\n                        {p.name}, {p.age}\n                      </p>\n                      {p.city ? <p className=\"text-sm text-muted-foreground\">{p.city}</p> : null}\n                    </div>\n                  </div>\n                  {p.bio ? <p className=\"text-sm text-muted-foreground\">{p.bio}</p> : null}\n                  <div className=\"flex gap-3\">\n                    <Button\n                      variant=\"outline\"\n                      className=\"flex-1 rounded-full\"\n                      disabled={pending || hidden}\n                      onClick={() => void decideOn(p.ownerId, 'pass')}\n                    >\n                      <HeartCrack className=\"size-4\" /> Pass\n                    </Button>\n                    <Button\n                      className=\"flex-1 rounded-full\"\n                      disabled={pending || hidden}\n                      onClick={() => {\n                        void decideOn(p.ownerId, 'like').then(() => {\n                          const nowMatched = myMatches.some(\n                            (m) =>\n                              (m.memberAId === myId && m.memberBId === p.ownerId) ||\n                              (m.memberAId === p.ownerId && m.memberBId === myId),\n                          );\n                          if (nowMatched) celebrate(p.name);\n                        });\n                      }}\n                    >\n                      <Heart className=\"size-4\" /> Like\n                    </Button>\n                  </div>\n                  {hidden ? (\n                    <p className=\"flex items-center gap-1.5 text-xs text-muted-foreground\">\n                      <Check className=\"size-3.5\" /> {state === 'like' ? 'Liked' : 'Passed'}\n                    </p>\n                  ) : null}\n                </CardContent>\n              </Card>\n            );\n          })}\n        </div>\n      )}\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"A warm, small dating community. Like someone, match, and start a conversation.\",\n      \"inNav\": true,\n      \"navLabel\": \"Home\",\n      \"render\": \"app\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"My profile\",\n      \"description\": \"Your dating profile.\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/discover\",\n      \"file\": \"src/pages/Discover.tsx\",\n      \"title\": \"Discover\",\n      \"description\": \"Browse members and like or pass.\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    }\n  ]\n}\n"
+          }
+        ],
+        "summary": "Built Discover with Like and Pass cards and the mutual-like celebration"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Matches.tsx",
+            "content": "import { useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';\nimport { Heart, MessageCircle, User as UserIcon, Users } from 'lucide-react';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport ListItem from '../components/app/ListItem';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nexport default function Matches() {\n  const { user, loading } = useAuth();\n  const { records: profiles, loading: profilesLoading } = useRecords('profiles', { limit: 100 });\n  const { records: matches, loading: matchesLoading } = useLiveQuery('matches', { limit: 100, sort: '-createdAt' });\n  const { records: messages } = useRecords('messages', { limit: 100, sort: '-createdAt' });\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Your matches live here\" description=\"Sign in to see who liked you back.\" />\n      </div>\n    );\n  }\n\n  const myId = user.id;\n  const byId = new Map(profiles.map((p) => [p.ownerId, p]));\n  const lastByMatch = new Map<string, string>();\n  for (const m of messages) {\n    if (!lastByMatch.has(m.matchId)) lastByMatch.set(m.matchId, m.body);\n  }\n\n  const rows = matches\n    .filter((m) => m.memberAId === myId || m.memberBId === myId)\n    .map((m) => {\n      const otherId = m.memberAId === myId ? m.memberBId : m.memberAId;\n      const other = byId.get(otherId);\n      return { match: m, other, otherId, last: lastByMatch.get(m.id) };\n    })\n    .sort((a, b) => (b.match.createdAt ?? '').localeCompare(a.match.createdAt ?? ''));\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"Matches\" description=\"When you both like each other, you can talk.\" />\n      {matchesLoading || profilesLoading ? (\n        <LoadingList rows={4} />\n      ) : rows.length === 0 ? (\n        <EmptyState\n          icon={Heart}\n          title=\"No matches yet, keep exploring\"\n          description=\"Likes you send are quiet until the other person likes you back.\"\n        />\n      ) : (\n        <ul className=\"divide-y divide-border rounded-xl border border-border bg-background\">\n          {rows.map(({ match, other, otherId, last }) => (\n            <ListItem\nn              key={match.id}\n              to={`/chat/${match.id}`}\n              title={other ? `${other.name}` : 'A member'}\n              subtitle={last ?? 'Say hello first'}\n              media={\n                other?.photoUrl ? (\n                  <img src={other.photoUrl} alt={other.name} className=\"size-10 rounded-full object-cover\" />\n                ) : (\n                  <span className=\"flex size-10 items-center justify-center rounded-full bg-muted\">\n                    <UserIcon className=\"size-5 text-muted-foreground\" />\n                  </span>\n                )\n              }\n              meta={<MessageCircle className=\"size-4\" aria-label=\"Open chat\" />}\n            />\n          ))}\n        </ul>\n      )}\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "src/pages/Discover.tsx",
+            "content": "import { useEffect, useState } from 'react';\nimport { useAction, useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';\nimport { Check, Heart, HeartCrack, User as UserIcon, Users } from 'lucide-react';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\nimport { Button } from '../components/ui/button';\nimport { Card, CardContent } from '../components/ui/card';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nexport default function Discover() {\n  const { user, loading } = useAuth();\n  const { run: decide, pending } = useAction('recordDecision');\n  const [celebrating, setCelebrating] = useState<string | null>(null);\n  const [decided, setDecided] = useState<Record<string, string>>({});\n\n  const { records: profiles, loading: profilesLoading } = useRecords('profiles', { limit: 100 });\n  const { records: myLikes } = useRecords('likes', { limit: 100 });\n  const { records: myMatches, refresh: refreshMatches } = useLiveQuery('matches', { limit: 100 });\n\n  const hasProfile = profiles.some((p) => p.ownerId === user?.id);\n\n  useEffect(() => {\n    if (celebrating === null) return;\n    const timer = setTimeout(() => setCelebrating(null), 5000);\n    return () => clearTimeout(timer);\n  }, [celebrating]);\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Someone wonderful is waiting\" description=\"Sign in to start meeting people.\" />\n      </div>\n    );\n  }\n\n  const myId = user.id;\n  const likedOrPassed = new Set(myLikes.map((l) => l.toId));\n  const matchedIds = new Set(\n    myMatches.flatMap((m) =>\n      m.memberAId === myId || m.memberBId === myId ? [m.memberAId === myId ? m.memberBId : m.memberAId] : [],\n    ),\n  );\n\n  const candidates = profiles.filter(\n    (p) => p.ownerId !== myId && !likedOrPassed.has(p.ownerId) && !matchedIds.has(p.ownerId),\n  );\n\n  const decideOn = async (targetId: string, status: 'like' | 'pass') => {\n    if (pending) return;\n    setDecided((prev) => ({ ...prev, [targetId]: status }));\n    try {\n      await decide({ targetId, status });\n      if (status === 'like') await refreshMatches();\n    } catch {\n      setDecided((prev) => {\n        const next = { ...prev };\n        delete next[targetId];\n        return next;\n      });\n    }\n  };\n\n  const celebrate = (name: string) => setCelebrating(name);\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"Discover\" description=\"Someone wonderful is waiting. Take your time.\" />\n\n      {celebrating ? (\n        <Card className=\"mb-6 border-primary/40 bg-primary/10\">\n          <CardContent className=\"flex items-center gap-3 pt-6\">\n            <span className=\"flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground\">\n              <Heart className=\"size-5\" />\n            </span>\n            <div>\n              <p className=\"font-heading font-semibold\">It's a match!</p>\n              <p className=\"text-sm text-muted-foreground\">You and {celebrating} liked each other. Say hello first.</p>\n            </div>\n          </CardContent>\n        </Card>\n      ) : null}\n\n      {profilesLoading ? (\n        <LoadingList rows={3} />\n      ) : !hasProfile ? (\n        <EmptyState\n          icon={UserIcon}\n          title=\"First, your profile\"\n          description=\"Other members can't see you until your profile is ready.\"\n          action={\n            <Button asChild className=\"rounded-full\">\n              <a href=\"/profile\">Create my profile</a>\n            </Button>\n          }\n        />\n      ) : candidates.length === 0 ? (\n        <EmptyState\n          icon={Users}\n          title=\"You're all caught up\"\n          description=\"No new people right now. Check back soon, new members join all the time.\"\n        />\n      ) : (\n        <div className=\"grid gap-6 sm:grid-cols-2\">\n          {candidates.map((p) => {\n            const state = decided[p.ownerId];\n            const hidden = state != null;\n            return (\n              <Card key={p.id} className={hidden ? 'opacity-40 transition-opacity' : 'transition-opacity'}>\n                <CardContent className=\"space-y-4 pt-6\">\n                  <div className=\"flex items-center gap-4\">\n                    <div className=\"flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted\">\n                      {p.photoUrl ? (\n                        <img src={p.photoUrl} alt={p.name} className=\"size-16 object-cover\" />\n                      ) : (\n                        <UserIcon className=\"size-6 text-muted-foreground\" />\n                      )}\n                    </div>\n                    <div className=\"min-w-0\">\n                      <p className=\"truncate font-heading text-lg font-semibold\">\n                        {p.name}, {p.age}\n                      </p>\n                      {p.city ? <p className=\"text-sm text-muted-foreground\">{p.city}</p> : null}\n                    </div>\n                  </div>\n                  {p.bio ? <p className=\"text-sm text-muted-foreground\">{p.bio}</p> : null}\n                  <div className=\"flex gap-3\">\n                    <Button\n                      variant=\"outline\"\n                      className=\"flex-1 rounded-full\"\n                      disabled={pending || hidden}\n                      onClick={() => void decideOn(p.ownerId, 'pass')}\n                    >\n                      <HeartCrack className=\"size-4\" /> Pass\n                    </Button>\n                    <Button\n                      className=\"flex-1 rounded-full\"\n                      disabled={pending || hidden}\n                      onClick={() => {\n                        void decideOn(p.ownerId, 'like').then(() => {\n                          const nowMatched = myMatches.some(\n                            (m) =>\n                              (m.memberAId === myId && m.memberBId === p.ownerId) ||\n                              (m.memberAId === p.ownerId && m.memberBId === myId),\n                          );\n                          if (nowMatched) celebrate(p.name);\n                        });\n                      }}\n                    >\n                      <Heart className=\"size-4\" /> Like\n                    </Button>\n                  </div>\n                  {hidden ? (\n                    <p className=\"flex items-center gap-1.5 text-xs text-muted-foreground\">\n                      <Check className=\"size-3.5\" /> {state === 'like' ? 'Liked' : 'Passed'}\n                    </p>\n                  ) : null}\n                </CardContent>\n              </Card>\n            );\n          })}\n        </div>\n      )}\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"A warm, small dating community. Like someone, match, and start a conversation.\",\n      \"inNav\": true,\n      \"navLabel\": \"Home\",\n      \"render\": \"app\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"My profile\",\n      \"description\": \"Your dating profile.\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/discover\",\n      \"file\": \"src/pages/Discover.tsx\",\n      \"title\": \"Discover\",\n      \"description\": \"Browse members and like or pass.\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/matches\",\n      \"file\": \"src/pages/Matches.tsx\",\n      \"title\": \"Matches\",\n      \"description\": \"Your mutual matches.\",\n      \"inNav\": true,\n      \"navLabel\": \"Matches\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    }\n  ]\n}\n"
+          }
+        ],
+        "summary": "Built the Matches screen and made the match celebration reliable"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\nsrc/pages/Matches.tsx:51:30: Property 'createdAt' does not exist on type 'Matches'.\nsrc/pages/Matches.tsx:51:69: Property 'createdAt' does not exist on type 'Matches'.\nsrc/pages/Matches.tsx:68:15: Type '{ n: true; key: string; to: string; title: string; subtitle: string; media: Element; meta: Element; }' is not assignable to type 'IntrinsicAttributes & { title: ReactNode; subtitle?: ReactNode; media?: ReactNode; meta?: ReactNode; to?: string; }'."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Matches.tsx",
+            "content": "import { useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';\nimport { Heart, MessageCircle, User as UserIcon, Users } from 'lucide-react';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport ListItem from '../components/app/ListItem';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nexport default function Matches() {\n  const { user, loading } = useAuth();\n  const { records: profiles, loading: profilesLoading } = useRecords('profiles', { limit: 100 });\n  const { records: matches, loading: matchesLoading } = useLiveQuery('matches', { limit: 100 });\n  const { records: messages } = useRecords('messages', { limit: 100, sort: '-createdAt' });\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Your matches live here\" description=\"Sign in to see who liked you back.\" />\n      </div>\n    );\n  }\n\n  const myId = user.id;\n  const byId = new Map(profiles.map((p) => [p.ownerId, p]));\n  const lastByMatch = new Map<string, string>();\n  for (const m of messages) {\n    if (!lastByMatch.has(m.matchId)) lastByMatch.set(m.matchId, m.body);\n  }\n\n  const rows = matches\n    .filter((m) => m.memberAId === myId || m.memberBId === myId)\n    .map((m) => {\n      const otherId = m.memberAId === myId ? m.memberBId : m.memberAId;\n      const other = byId.get(otherId);\n      return { match: m, other, last: lastByMatch.get(m.id) };\n    });\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"Matches\" description=\"When you both like each other, you can talk.\" />\n      {matchesLoading || profilesLoading ? (\n        <LoadingList rows={4} />\n      ) : rows.length === 0 ? (\n        <EmptyState\n          icon={Heart}\n          title=\"No matches yet, keep exploring\"\n          description=\"Likes you send are quiet until the other person likes you back.\"\n        />\n      ) : (\n        <ul className=\"divide-y divide-border rounded-xl border border-border bg-background\">\n          {rows.map(({ match, other, last }) => (\n            <ListItem\nn              key={match.id}\n              to={`/chat/${match.id}`}\n              title={other ? other.name : 'A member'}\n              subtitle={last ?? 'Say hello first'}\n              media={\n                other?.photoUrl ? (\n                  <img src={other.photoUrl} alt={other.name} className=\"size-10 rounded-full object-cover\" />\n                ) : (\n                  <span className=\"flex size-10 items-center justify-center rounded-full bg-muted\">\n                    <UserIcon className=\"size-5 text-muted-foreground\" />\n                  </span>\n                )\n              }\n              meta={<MessageCircle className=\"size-4\" aria-label=\"Open chat\" />}\n            />\n          ))}\n        </ul>\n      )}\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"A warm, small dating community. Like someone, match, and start a conversation.\",\n      \"inNav\": true,\n      \"navLabel\": \"Home\",\n      \"render\": \"app\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"My profile\",\n      \"description\": \"Your dating profile.\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/discover\",\n      \"file\": \"src/pages/Discover.tsx\",\n      \"title\": \"Discover\",\n      \"description\": \"Browse members and like or pass.\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/matches\",\n      \"file\": \"src/pages/Matches.tsx\",\n      \"title\": \"Matches\",\n      \"description\": \"Your mutual matches.\",\n      \"inNav\": true,\n      \"navLabel\": \"Matches\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    }\n  ]\n}\n"
+          }
+        ],
+        "summary": "Built the Matches screen and made the match celebration reliable"
+      },
+      "before": {
+        "ok": false,
+        "code": "BUILD_FAILED",
+        "message": "The change was not saved because the site would break:\nsrc/pages/Matches.tsx:64:15: Type '{ n: true; key: string; to: string; title: string; subtitle: string; media: Element; meta: Element; }' is not assignable to type 'IntrinsicAttributes & { title: ReactNode; subtitle?: ReactNode; media?: ReactNode; meta?: ReactNode; to?: string; }'."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "src/pages/Matches.tsx",
+        "edits": [
+          {
+            "newText": "            <ListItem",
+            "oldText": "            <ListItem\nn              key={match.id}"
+          }
+        ],
+        "summary": "Fixed a stray character in the Matches list"
+      },
+      "before": {
+        "ok": false,
+        "code": "EDIT_FAILED",
+        "message": "An edit has no path, and its oldText is in no file."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Matches.tsx",
+            "content": "import { useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';\nimport { Heart, MessageCircle, User as UserIcon, Users } from 'lucide-react';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport ListItem from '../components/app/ListItem';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nexport default function Matches() {\n  const { user, loading } = useAuth();\n  const { records: profiles, loading: profilesLoading } = useRecords('profiles', { limit: 100 });\n  const { records: matches, loading: matchesLoading } = useLiveQuery('matches', { limit: 100 });\n  const { records: messages } = useRecords('messages', { limit: 100, sort: '-createdAt' });\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Your matches live here\" description=\"Sign in to see who liked you back.\" />\n      </div>\n    );\n  }\n\n  const myId = user.id;\n  const byId = new Map(profiles.map((p) => [p.ownerId, p]));\n  const lastByMatch = new Map<string, string>();\n  for (const m of messages) {\n    if (!lastByMatch.has(m.matchId)) lastByMatch.set(m.matchId, m.body);\n  }\n\n  const rows = matches\n    .filter((m) => m.memberAId === myId || m.memberBId === myId)\n    .map((m) => {\n      const otherId = m.memberAId === myId ? m.memberBId : m.memberAId;\n      const other = byId.get(otherId);\n      return { match: m, other, last: lastByMatch.get(m.id) };\n    });\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"Matches\" description=\"When you both like each other, you can talk.\" />\n      {matchesLoading || profilesLoading ? (\n        <LoadingList rows={4} />\n      ) : rows.length === 0 ? (\n        <EmptyState\n          icon={Heart}\n          title=\"No matches yet, keep exploring\"\n          description=\"Likes you send are quiet until the other person likes you back.\"\n        />\n      ) : (\n        <ul className=\"divide-y divide-border rounded-xl border border-border bg-background\">\n          {rows.map(({ match, other, last }) => (\n            <ListItem\n              key={match.id}\n              to={`/chat/${match.id}`}\n              title={other ? other.name : 'A member'}\n              subtitle={last ?? 'Say hello first'}\n              media={\n                other?.photoUrl ? (\n                  <img src={other.photoUrl} alt={other.name} className=\"size-10 rounded-full object-cover\" />\n                ) : (\n                  <span className=\"flex size-10 items-center justify-center rounded-full bg-muted\">\n                    <UserIcon className=\"size-5 text-muted-foreground\" />\n                  </span>\n                )\n              }\n              meta={<MessageCircle className=\"size-4\" aria-label=\"Open chat\" />}\n            />\n          ))}\n        </ul>\n      )}\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "src/pages/Discover.tsx",
+            "content": "import { useEffect, useState } from 'react';\nimport { useAction, useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';\nimport { Check, Heart, HeartCrack, User as UserIcon, Users } from 'lucide-react';\nimport AppShell from '../components/app/AppShell';\nimport EmptyState from '../components/app/EmptyState';\nimport LoadingList from '../components/app/LoadingList';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\nimport { Button } from '../components/ui/button';\nimport { Card, CardContent } from '../components/ui/card';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nexport default function Discover() {\n  const { user, loading } = useAuth();\n  const { run: decide, pending } = useAction('recordDecision');\n  const [celebrating, setCelebrating] = useState<string | null>(null);\n  const [decided, setDecided] = useState<Record<string, string>>({});\n\n  const { records: profiles, loading: profilesLoading } = useRecords('profiles', { limit: 100 });\n  const { records: myLikes } = useRecords('likes', { limit: 100 });\n  const { records: myMatches, refresh: refreshMatches } = useLiveQuery('matches', { limit: 100 });\n\n  const hasProfile = profiles.some((p) => p.ownerId === user?.id);\n\n  useEffect(() => {\n    if (celebrating === null) return;\n    const timer = setTimeout(() => setCelebrating(null), 5000);\n    return () => clearTimeout(timer);\n  }, [celebrating]);\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Someone wonderful is waiting\" description=\"Sign in to start meeting people.\" />\n      </div>\n    );\n  }\n\n  const myId = user.id;\n  const likedOrPassed = new Set(myLikes.map((l) => l.toId));\n  const matchedIds = new Set(\n    myMatches.flatMap((m) =>\n      m.memberAId === myId || m.memberBId === myId ? [m.memberAId === myId ? m.memberBId : m.memberAId] : [],\n    ),\n  );\n\n  const candidates = profiles.filter(\n    (p) => p.ownerId !== myId && !likedOrPassed.has(p.ownerId) && !matchedIds.has(p.ownerId),\n  );\n\n  const decideOn = async (targetId: string, status: 'like' | 'pass') => {\n    if (pending) return;\n    setDecided((prev) => ({ ...prev, [targetId]: status }));\n    try {\n      await decide({ targetId, status });\n      if (status === 'like') await refreshMatches();\n    } catch {\n      setDecided((prev) => {\n        const next = { ...prev };\n        delete next[targetId];\n        return next;\n      });\n    }\n  };\n\n  return (\n    <AppShell nav={NAV}>\n      <PageHeader title=\"Discover\" description=\"Someone wonderful is waiting. Take your time.\" />\n\n      {celebrating ? (\n        <Card className=\"mb-6 border-primary/40 bg-primary/10\">\n          <CardContent className=\"flex items-center gap-3 pt-6\">\n            <span className=\"flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground\">\n              <Heart className=\"size-5\" />\n            </span>\n            <div>\n              <p className=\"font-heading font-semibold\">It's a match!</p>\n              <p className=\"text-sm text-muted-foreground\">You and {celebrating} liked each other. Say hello first.</p>\n            </div>\n          </CardContent>\n        </Card>\n      ) : null}\n\n      {profilesLoading ? (\n        <LoadingList rows={3} />\n      ) : !hasProfile ? (\n        <EmptyState\n          icon={UserIcon}\n          title=\"First, your profile\"\n          description=\"Other members can't see you until your profile is ready.\"\n          action={\n            <Button asChild className=\"rounded-full\">\n              <a href=\"/profile\">Create my profile</a>\n            </Button>\n          }\n        />\n      ) : candidates.length === 0 ? (\n        <EmptyState\n          icon={Users}\n          title=\"You're all caught up\"\n          description=\"No new people right now. Check back soon, new members join all the time.\"\n        />\n      ) : (\n        <div className=\"grid gap-6 sm:grid-cols-2\">\n          {candidates.map((p) => {\n            const state = decided[p.ownerId];\n            const hidden = state != null;\n            return (\n              <Card key={p.id} className={hidden ? 'opacity-40 transition-opacity' : 'transition-opacity'}>\n                <CardContent className=\"space-y-4 pt-6\">\n                  <div className=\"flex items-center gap-4\">\n                    <div className=\"flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted\">\n                      {p.photoUrl ? (\n                        <img src={p.photoUrl} alt={p.name} className=\"size-16 object-cover\" />\n                      ) : (\n                        <UserIcon className=\"size-6 text-muted-foreground\" />\n                      )}\n                    </div>\n                    <div className=\"min-w-0\">\n                      <p className=\"truncate font-heading text-lg font-semibold\">\n                        {p.name}, {p.age}\n                      </p>\n                      {p.city ? <p className=\"text-sm text-muted-foreground\">{p.city}</p> : null}\n                    </div>\n                  </div>\n                  {p.bio ? <p className=\"text-sm text-muted-foreground\">{p.bio}</p> : null}\n                  <div className=\"flex gap-3\">\n                    <Button\n                      variant=\"outline\"\n                      className=\"flex-1 rounded-full\"\n                      disabled={pending || hidden}\n                      onClick={() => void decideOn(p.ownerId, 'pass')}\n                    >\n                      <HeartCrack className=\"size-4\" /> Pass\n                    </Button>\n                    <Button\n                      className=\"flex-1 rounded-full\"\n                      disabled={pending || hidden}\n                      onClick={() => {\n                        void decideOn(p.ownerId, 'like').then(() => {\n                          const nowMatched = myMatches.some(\n                            (m) =>\n                              (m.memberAId === myId && m.memberBId === p.ownerId) ||\n                              (m.memberAId === p.ownerId && m.memberBId === myId),\n                          );\n                          if (nowMatched) setCelebrating(p.name);\n                        });\n                      }}\n                    >\n                      <Heart className=\"size-4\" /> Like\n                    </Button>\n                  </div>\n                  {hidden ? (\n                    <p className=\"flex items-center gap-1.5 text-xs text-muted-foreground\">\n                      <Check className=\"size-3.5\" /> {state === 'like' ? 'Liked' : 'Passed'}\n                    </p>\n                  ) : null}\n                </CardContent>\n              </Card>\n            );\n          })}\n        </div>\n      )}\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"A warm, small dating community. Like someone, match, and start a conversation.\",\n      \"inNav\": true,\n      \"navLabel\": \"Home\",\n      \"render\": \"app\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"My profile\",\n      \"description\": \"Your dating profile.\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/discover\",\n      \"file\": \"src/pages/Discover.tsx\",\n      \"title\": \"Discover\",\n      \"description\": \"Browse members and like or pass.\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/matches\",\n      \"file\": \"src/pages/Matches.tsx\",\n      \"title\": \"Matches\",\n      \"description\": \"Your mutual matches.\",\n      \"inNav\": true,\n      \"navLabel\": \"Matches\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    }\n  ]\n}\n"
+          }
+        ],
+        "summary": "Built the Matches screen and made the match celebration reliable"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "write_files",
+      "input": {
+        "files": [
+          {
+            "path": "src/pages/Chat.tsx",
+            "content": "import { useEffect, useRef, useState } from 'react';\nimport { useAuth, useLiveQuery, useMutation, useRecords, useRouteParams } from '@orngpages/site-kit';\nimport { Heart, SendHorizonal, User as UserIcon, Users } from 'lucide-react';\nimport AppShell from '../components/app/AppShell';\nimport PageHeader from '../components/app/PageHeader';\nimport SignInCard from '../components/app/SignInCard';\nimport { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';\nimport { Button } from '../components/ui/button';\nimport { Input } from '../components/ui/input';\n\nconst NAV = [\n  { to: '/discover', label: 'Discover', icon: Users },\n  { to: '/matches', label: 'Matches', icon: Heart },\n  { to: '/profile', label: 'Profile', icon: UserIcon },\n];\n\nexport default function Chat() {\n  const { matchId } = useRouteParams();\n  const { user, loading } = useAuth();\n  const { records: matches, loading: matchesLoading } = useRecords('matches', { limit: 100 });\n  const { records: profiles } = useRecords('profiles', { limit: 100 });\n  const { records: messages, loading: messagesLoading } = useLiveQuery('messages', {\n    where: { matchId: String(matchId) },\n    limit: 100,\n    sort: 'createdAt',\n  });\n  const { create, pending } = useMutation('messages');\n  const [body, setBody] = useState('');\n  const bottomRef = useRef<HTMLDivElement>(null);\n\n  const myId = user?.id ?? '';\n  const match = matches.find((m) => m.id === matchId);\n  const allowed = match != null && (match.memberAId === myId || match.memberBId === myId);\n  const otherId = match ? (match.memberAId === myId ? match.memberBId : match.memberAId) : null;\n  const other = profiles.find((p) => p.ownerId === otherId);\n\n  useEffect(() => {\n    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });\n  }, [messages.length]);\n\n  if (loading) return <div className=\"min-h-screen bg-background\" />;\n  if (!user) {\n    return (\n      <div className=\"flex min-h-screen items-center justify-center bg-background px-4\">\n        <SignInCard title=\"Your chats live here\" description=\"Sign in to talk to your matches.\" />\n      </div>\n    );\n  }\n\n  const send = async () => {\n    const text = body.trim();\n    if (!text || pending) return;\n    setBody('');\n    try {\n      await create({ matchId: String(matchId), senderId: user.id, body: text });\n    } catch {\n      setBody(text);\n    }\n  };\n\n  if (matchesLoading) {\n    return (\n      <AppShell nav={NAV}>\n        <div className=\"mx-auto max-w-2xl\">\n          <div className=\"h-40 animate-pulse rounded-xl bg-muted\" />\n        </div>\n      </AppShell>\n    );\n  }\n\n  if (!allowed) {\n    return (\n      <AppShell nav={NAV}>\n        <p className=\"py-20 text-center text-sm text-muted-foreground\">This chat is not available.</p>\n      </AppShell>\n    );\n  }\n\n  return (\n    <AppShell nav={NAV}>\n      <div className=\"mx-auto max-w-2xl\">\n        <PageHeader\n          title={other ? other.name : 'Your match'}\n          description=\"Say hello first. A simple opener works best.\"\n        />\n        <div className=\"flex items-center gap-3 border-b border-border pb-4\">\n          <Avatar className=\"size-12\">\n            {other?.photoUrl ? <AvatarImage src={other.photoUrl} alt={other.name} /> : null}\n            <AvatarFallback>\n              <UserIcon className=\"size-5 text-muted-foreground\" />\n            </AvatarFallback>\n          </Avatar>\n          <div className=\"min-w-0\">\n            {other ? (\n              <p className=\"truncate text-sm text-muted-foreground\">\n                {other.age}\n                {other.city ? ' · ' + other.city : ''}\n              </p>\n            ) : null}\n          </div>\n        </div>\n        <div className=\"space-y-3 py-6\">\n          {messagesLoading ? (\n            <div className=\"space-y-3\">\n              {[0, 1, 2].map((i) => (\n                <div key={i} className=\"h-10 w-1/2 animate-pulse rounded-full bg-muted\" />\n              ))}\n            </div>\n          ) : messages.length === 0 ? (\n            <p className=\"py-16 text-center text-sm text-muted-foreground\">\n              No messages yet. The first one is the easiest.\n            </p>\n          ) : (\n            messages.map((m) => {\n              const mine = m.senderId === myId;\n              return (\n                <div key={m.id} className={mine ? 'flex justify-end' : 'flex justify-start'}>\n                  <p\n                    className={\n                      'max-w-[80%] rounded-2xl px-4 py-2 text-sm ' +\n                      (mine ? 'rounded-br-sm bg-primary text-primary-foreground' : 'rounded-bl-sm bg-muted text-foreground')\n                    }\n                  >\n                    {m.body}\n                  </p>\n                </div>\n              );\n            })\n          )}\n          <div ref={bottomRef} />\n        </div>\n        <form\n          className=\"sticky bottom-20 flex gap-2 border-t border-border pt-4 md:bottom-4\"\n          onSubmit={(event) => {\n            event.preventDefault();\n            void send();\n          }}\n        >\n          <Input\n            value={body}\n            onChange={(event) => setBody(event.target.value)}\n            placeholder=\"Write a message\"\n            maxLength={1000}\n            aria-label=\"Message\"\n          />\n          <Button type=\"submit\" size=\"icon\" className=\"rounded-full\" disabled={pending || !body.trim()} aria-label=\"Send\">\n            <SendHorizonal className=\"size-4\" />\n          </Button>\n        </form>\n      </div>\n    </AppShell>\n  );\n}\n"
+          },
+          {
+            "path": "site.json",
+            "content": "{\n  \"name\": \"Dating App\",\n  \"locale\": \"en\",\n  \"pages\": [\n    {\n      \"path\": \"/\",\n      \"file\": \"src/pages/Home.tsx\",\n      \"title\": \"Dating App\",\n      \"description\": \"A warm, small dating community. Like someone, match, and start a conversation.\",\n      \"inNav\": true,\n      \"navLabel\": \"Home\",\n      \"render\": \"app\"\n    },\n    {\n      \"path\": \"/profile\",\n      \"file\": \"src/pages/Profile.tsx\",\n      \"title\": \"My profile\",\n      \"description\": \"Your dating profile.\",\n      \"inNav\": true,\n      \"navLabel\": \"Profile\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/discover\",\n      \"file\": \"src/pages/Discover.tsx\",\n      \"title\": \"Discover\",\n      \"description\": \"Browse members and like or pass.\",\n      \"inNav\": true,\n      \"navLabel\": \"Discover\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/matches\",\n      \"file\": \"src/pages/Matches.tsx\",\n      \"title\": \"Matches\",\n      \"description\": \"Your mutual matches.\",\n      \"inNav\": true,\n      \"navLabel\": \"Matches\",\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    },\n    {\n      \"path\": \"/chat/:matchId\",\n      \"file\": \"src/pages/Chat.tsx\",\n      \"title\": \"Chat\",\n      \"description\": \"Talk with a match.\",\n      \"inNav\": false,\n      \"render\": \"app\",\n      \"access\": \"signed-in\"\n    }\n  ]\n}\n"
+          }
+        ],
+        "summary": "Built the live chat screen for each match"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "src/pages/Discover.tsx",
+        "edits": [
+          {
+            "newText": "                    <Button\n                      variant=\"outline\"\n                      aria-label={`Pass ${p.name}`}\n                      className=\"flex-1 rounded-full\"",
+            "oldText": "                    <Button\n                      variant=\"outline\"\n                      className=\"flex-1 rounded-full\""
+          },
+          {
+            "newText": "                    <Button\n                      aria-label={`Like ${p.name}`}\n                      className=\"flex-1 rounded-full\"",
+            "oldText": "                    <Button\n                      className=\"flex-1 rounded-full\""
+          }
+        ],
+        "summary": "Added clear labels to the Like and Pass buttons for screen readers and testing"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "app/actions.json",
+        "edits": [
+          {
+            "newText": "        \"createMatch\": {\n          \"op\": \"create\",\n          \"collection\": \"matches\",\n          \"value\": {\n            \"memberAId\": { \"$ref\": \"auth.id\" },\n            \"memberBId\": { \"$ref\": \"input.targetId\" }\n          },\n          \"as\": \"match\"\n        },\n        \"flag\": {\n          \"op\": \"set\",\n          \"value\": {\n            \"$op\": \"gt\",\n            \"args\": [\n              { \"$op\": \"length\", \"args\": [{ \"$op\": \"coalesce\", \"args\": [{ \"$ref\": \"match\" }, []] }] },\n              0\n            ]\n          },\n          \"as\": \"matched\"\n        }\n      },\n      \"run\": [\"saveLike\", \"reverseLike\", \"matchA\", \"matchB\", \"maybeMatch\", \"flag\"],\n      \"result\": { \"$ref\": \"matched\" }",
+            "oldText": "        \"createMatch\": {\n          \"op\": \"create\",\n          \"collection\": \"matches\",\n          \"value\": {\n            \"memberAId\": { \"$ref\": \"auth.id\" },\n            \"memberBId\": { \"$ref\": \"input.targetId\" }\n          },\n          \"as\": \"match\"\n        }\n      },\n      \"run\": [\"saveLike\", \"reverseLike\", \"matchA\", \"matchB\", \"maybeMatch\"],\n      \"result\": { \"$ref\": \"like\" }"
+          }
+        ],
+        "summary": "The like action now reports whether it created a match"
+      },
+      "before": {
+        "ok": false,
+        "code": "EDIT_FAILED",
+        "message": "An edit has no path, and its oldText is in no file."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "app/actions.json",
+        "edits": [
+          {
+            "newText": "      \"run\": [\n        \"saveLike\",\n        \"reverseLike\",\n        \"matchA\",\n        \"matchB\",\n        \"maybeMatch\",\n        \"flag\"\n      ],\n      \"result\": {\n        \"$ref\": \"matched\"\n      }\n    }\n  }\n}",
+            "oldText": "      \"run\": [\n        \"saveLike\",\n        \"reverseLike\",\n        \"matchA\",\n        \"matchB\",\n        \"maybeMatch\"\n      ],\n      \"result\": {\n        \"$ref\": \"like\"\n      }\n    }\n  }\n}"
+          },
+          {
+            "newText": "          \"as\": \"match\"\n        },\n        \"flag\": {\n          \"op\": \"set\",\n          \"value\": {\n            \"$op\": \"gt\",\n            \"args\": [\n              {\n                \"$op\": \"length\",\n                \"args\": [\n                  {\n                    \"$op\": \"coalesce\",\n                    \"args\": [\n                      {\n                        \"$ref\": \"match\"\n                      },\n                      []\n                    ]\n                  }\n                ]\n              },\n              0\n            ]\n          },\n          \"as\": \"matched\"\n        }\n      },",
+            "oldText": "          \"as\": \"match\"\n        }\n      },"
+          }
+        ],
+        "summary": "The like action now reports whether it created a match"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "src/pages/Discover.tsx",
+        "edits": [
+          {
+            "newText": "    try {\n      const matched = await decide({ targetId, status });\n      await refreshMatches();\n      if (status === 'like' && matched) {\n        const profile = profiles.find((p) => p.ownerId === targetId);\n        setCelebrating(profile ? profile.name : 'someone');\n      }",
+            "oldText": "    try {\n      await decide({ targetId, status });\n      if (status === 'like') await refreshMatches();"
+          },
+          {
+            "newText": "                      onClick={() => void decideOn(p.ownerId, 'like')}",
+            "oldText": "                      onClick={() => {\n                        void decideOn(p.ownerId, 'like').then(() => {\n                          const nowMatched = myMatches.some(\n                            (m) =>\n                              (m.memberAId === myId && m.memberBId === p.ownerId) ||\n                              (m.memberAId === p.ownerId && m.memberBId === myId),\n                          );\n                          if (nowMatched) setCelebrating(p.name);\n                        });\n                      }}"
+          }
+        ],
+        "summary": "The match celebration now shows straight from the like action's result"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "app/schema.json",
+        "edits": [
+          {
+            "newText": "      \"rules\": {\n        \"list\": \"fromId == auth.id || toId == auth.id\",\n        \"view\": \"fromId == auth.id || toId == auth.id\",\n        \"create\": \"signedIn && data.fromId == auth.id\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"matches\": {",
+            "oldText": "      \"rules\": {\n        \"list\": \"fromId == auth.id\",\n        \"view\": \"fromId == auth.id\",\n        \"create\": \"signedIn && data.fromId == auth.id\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },\n    \"matches\": {"
+          },
+          {
+            "newText": "        \"create\": \"signedIn && (data.memberAId == auth.id || data.memberBId == auth.id)\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      }\n    },",
+            "oldText": "        \"create\": \"owner\",\n        \"update\": \"owner\",\n        \"delete\": \"owner\"\n      },\n      \"actionAccess\": { \"create\": [\"recordDecision\"] }\n    },"
+          }
+        ],
+        "summary": "Likes are visible to both people, and a match row can be created by either of its two members"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "src/pages/Discover.tsx",
+        "edits": [
+          {
+            "newText": "import { useAuth, useLiveQuery, useMutation, useRecords } from '@orngpages/site-kit';",
+            "oldText": "import { useAction, useAuth, useLiveQuery, useRecords } from '@orngpages/site-kit';"
+          },
+          {
+            "newText": "  const { user, loading } = useAuth();\n  const { create: createLike, pending } = useMutation('likes');\n  const { create: createMatch, pending: matchPending } = useMutation('matches');",
+            "oldText": "  const { user, loading } = useAuth();\n  const { run: decide, pending } = useAction('recordDecision');"
+          },
+          {
+            "newText": "  const likedOrPassed = new Set(myLikes.filter((l) => l.fromId === myId).map((l) => l.toId));",
+            "oldText": "  const likedOrPassed = new Set(myLikes.map((l) => l.toId));"
+          },
+          {
+            "newText": "  const decideOn = async (targetId: string, status: 'like' | 'pass') => {\n    if (pending || matchPending) return;\n    setDecided((prev) => ({ ...prev, [targetId]: status }));\n    try {\n      await createLike({ fromId: myId, toId: targetId, status });\n      if (status === 'like') {\n        const theyLikeMe = myLikes.some((l) => l.fromId === targetId && l.toId === myId && l.status === 'like');\n        const alreadyMatched = myMatches.some(\n          (m) =>\n            (m.memberAId === myId && m.memberBId === targetId) ||\n            (m.memberAId === targetId && m.memberBId === myId),\n        );\n        if (theyLikeMe && !alreadyMatched) {\n          await createMatch({ memberAId: myId, memberBId: targetId });\n          const profile = profiles.find((p) => p.ownerId === targetId);\n          setCelebrating(profile ? profile.name : 'someone');\n        }\n      }\n      await refreshMatches();\n    } catch {",
+            "oldText": "  const decideOn = async (targetId: string, status: 'like' | 'pass') => {\n    if (pending) return;\n    setDecided((prev) => ({ ...prev, [targetId]: status }));\n    try {\n      const matched = await decide({ targetId, status });\n      await refreshMatches();\n      if (status === 'like' && matched) {\n        const profile = profiles.find((p) => p.ownerId === targetId);\n        setCelebrating(profile ? profile.name : 'someone');\n      }\n    } catch {"
+          },
+          {
+            "newText": "                      disabled={pending || matchPending || hidden}\n                      onClick={() => void decideOn(p.ownerId, 'pass')}",
+            "oldText": "                      disabled={pending || hidden}\n                      onClick={() => void decideOn(p.ownerId, 'pass')}"
+          },
+          {
+            "newText": "                      disabled={pending || matchPending || hidden}\n                      onClick={() => void decideOn(p.ownerId, 'like')}",
+            "oldText": "                      disabled={pending || hidden}\n                      onClick={() => void decideOn(p.ownerId, 'like')}"
+          }
+        ],
+        "summary": "Likes and mutual matches now save straight from the Discover screen"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "path": "app/actions.json",
+        "edits": [
+          {
+            "newText": "{\n  \"version\": 1,\n  \"actions\": {}\n}\n",
+            "oldText": "PLACEHOLDER"
+          }
+        ],
+        "summary": "Removed the unused server action now that likes and matches save directly"
+      },
+      "before": {
+        "ok": false,
+        "code": "EDIT_FAILED",
+        "message": "An edit has no path, and its oldText is in no file."
+      }
+    },
+    {
+      "run": 1,
+      "tool": "edit_files",
+      "input": {
+        "edits": [
+          {
+            "path": "src/components/app/AppShell.tsx",
+            "newText": "<main id=\"main\" className=\"mx-auto max-w-6xl px-4 py-6 pb-32 md:px-6 md:py-10 md:pb-10\">",
+            "oldText": "<main id=\"main\" className=\"mx-auto max-w-6xl px-4 py-6 md:px-6 md:py-10\">"
+          },
+          {
+            "path": "src/pages/Profile.tsx",
+            "newText": "                <Label\n                  htmlFor=\"photo\"\n                  className=\"inline-flex min-h-11 cursor-pointer items-center rounded-full border border-border px-4 py-2 text-sm font-medium transition-colors hover:bg-muted\"\n                >",
+            "oldText": "                <Label\n                  htmlFor=\"photo\"\n                  className=\"inline-flex cursor-pointer items-center rounded-full border border-border px-3 py-1.5 text-sm font-medium transition-colors hover:bg-muted\"\n                >"
+          },
+          {
+            "path": "src/pages/Profile.tsx",
+            "newText": "                placeholder=\"City\"",
+            "oldText": "                placeholder=\"Lahore\""
+          },
+          {
+            "path": "src/pages/Home.tsx",
+            "newText": "      <div className=\"flex min-h-[calc(100vh-10rem)] items-center justify-center\">\n      {profilesLoading ? (\n        <div className=\"h-40 w-full max-w-md animate-pulse rounded-xl bg-muted\" />\n      ) : hasProfile ? (\n        <Card className=\"w-full max-w-md text-center\">",
+            "oldText": "      {profilesLoading ? (\n        <div className=\"mx-auto mt-12 h-40 max-w-md animate-pulse rounded-xl bg-muted\" />\n      ) : hasProfile ? (\n        <Card className=\"mx-auto mt-12 max-w-md text-center\">"
+          },
+          {
+            "path": "src/pages/Home.tsx",
+            "newText": "          </CardContent>\n        </Card>\n      )}\n      </div>\n    </AppShell>",
+            "oldText": "          </CardContent>\n        </Card>\n      )}\n    </AppShell>"
+          }
+        ],
+        "summary": "Fixed phone layout: clear Save button above tab bar, larger Choose photo button, empty City field, vertically centered home card"
+      },
+      "before": {
+        "ok": true,
+        "code": null,
+        "message": ""
+      }
+    }
+  ]
+}

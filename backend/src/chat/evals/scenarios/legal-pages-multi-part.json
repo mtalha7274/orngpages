@@ -1,0 +1,78 @@
+{
+  "id": "legal-pages-multi-part",
+  "description": "FOLLOW-THROUGH-PLAN T3.4: the production message that went to the quick lane and dropped both pages. An email, a theme change and two new pages in one message -> the build lane, with every part done",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "The support email is \"support@pocketmicros.com\", can you change the theme of the app. Moreover add privacy policy and terms of use pages.",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_site_settings",
+              "arguments": {
+                "settings": {
+                  "email": "support@pocketmicros.com"
+                }
+              }
+            },
+            {
+              "name": "add_page",
+              "arguments": {
+                "path": "/privacy",
+                "title": "Privacy policy",
+                "description": "How we handle your details",
+                "inNav": false,
+                "reason": "owner asked for a privacy policy page"
+              }
+            },
+            {
+              "name": "add_page",
+              "arguments": {
+                "path": "/terms",
+                "title": "Terms of use",
+                "description": "The terms for using this site",
+                "inNav": false,
+                "reason": "owner asked for a terms of use page"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Saved your support email and added Privacy policy and Terms of use pages."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_site_settings", "add_page"],
+        "toolsNotCalled": ["switch_to_build"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "site.json",
+            "text": "\"/privacy\""
+          },
+          {
+            "path": "site.json",
+            "text": "\"/terms\""
+          }
+        ],
+        "realToolsAnyOf": ["add_page", "write_files"],
+        "realMutation": true
+      }
+    }
+  ]
+}

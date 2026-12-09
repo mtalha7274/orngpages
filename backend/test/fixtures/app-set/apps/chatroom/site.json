@@ -1,0 +1,24 @@
+{
+  "name": "The Allotment Chat",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Room.tsx",
+      "title": "Chat",
+      "description": "Talk to the other plot holders.",
+      "inNav": true,
+      "navLabel": "Chat",
+      "render": "app"
+    },
+    {
+      "path": "/people",
+      "file": "src/pages/People.tsx",
+      "title": "People",
+      "description": "Who's here.",
+      "inNav": true,
+      "navLabel": "People",
+      "render": "app"
+    }
+  ]
+}

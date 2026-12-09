@@ -1,0 +1,13 @@
+pnpm-lock.yaml
+dist
+coverage
+.turbo
+.history
+playwright-report
+test-results
+*.md
+frontend/src/components/ui
+*.generated.ts
+backend/test/fixtures/app-set
+# MCP-SERVER-PLAN MC1: byte-for-byte golden files, compared as written.
+backend/src/agent/golden/__golden__

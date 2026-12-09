@@ -1,0 +1,21 @@
+{
+  "fonts": {
+    "body": "inter",
+    "heading": "outfit"
+  },
+  "colors": {
+    "muted": "#475569",
+    "accent": "#f59e0b",
+    "border": "#e2e8f0",
+    "primary": "#0369a1",
+    "surface": "#f0f9ff",
+    "secondary": "#0e7490",
+    "background": "#ffffff",
+    "foreground": "#0f172a",
+    "primaryForeground": "#ffffff"
+  },
+  "preset": "fresh-water",
+  "radius": "lg",
+  "density": "comfortable",
+  "buttonStyle": "solid"
+}

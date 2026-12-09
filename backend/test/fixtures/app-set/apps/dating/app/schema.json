@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "collections": {
+    "profiles": {
+      "label": "Profiles",
+      "kind": "user-data",
+      "titleField": "name",
+      "fields": {
+        "ownerId": { "type": "text", "required": true },
+        "name": { "type": "text", "required": true, "max": 60 },
+        "age": { "type": "integer", "min": 18, "max": 99 },
+        "city": { "type": "text", "max": 80 },
+        "bio": { "type": "longText", "max": 500 },
+        "photos": { "type": "images", "max": 6 },
+        "interests": { "type": "json" }
+      },
+      "rules": {
+        "list": "signedIn",
+        "view": "signedIn",
+        "create": "signedIn && data.ownerId == auth.id",
+        "update": "ownerId == auth.id && data.ownerId == auth.id",
+        "delete": "ownerId == auth.id"
+      }
+    },
+    "likes": {
+      "label": "Likes",
+      "kind": "user-data",
+      "fields": {
+        "fromId": { "type": "text", "required": true },
+        "toId": { "type": "text", "required": true },
+        "liked": { "type": "boolean", "required": true }
+      },
+      "unique": [["fromId", "toId"]],
+      "access": "own"
+    },
+    "matches": {
+      "label": "Matches",
+      "kind": "user-data",
+      "fields": {
+        "aId": { "type": "text", "required": true },
+        "bId": { "type": "text", "required": true }
+      },
+      "unique": [["aId", "bId"]],
+      "actionAccess": { "create": ["swipe"] },
+      "rules": {
+        "list": "aId == auth.id || bId == auth.id",
+        "view": "aId == auth.id || bId == auth.id",
+        "create": "false",
+        "update": "owner",
+        "delete": "owner"
+      }
+    },
+    "messages": {
+      "label": "Messages",
+      "kind": "user-data",
+      "fields": {
+        "matchId": { "type": "text", "required": true },
+        "senderId": { "type": "text", "required": true },
+        "text": { "type": "longText", "required": true, "max": 2000 },
+        "sentAt": { "type": "datetime", "required": true }
+      },
+      "rules": {
+        "list": "exists('matches', 'id', matchId, 'aId', auth.id) || exists('matches', 'id', matchId, 'bId', auth.id)",
+        "view": "exists('matches', 'id', matchId, 'aId', auth.id) || exists('matches', 'id', matchId, 'bId', auth.id)",
+        "create": "signedIn && data.senderId == auth.id && (exists('matches', 'id', data.matchId, 'aId', auth.id) || exists('matches', 'id', data.matchId, 'bId', auth.id))",
+        "update": "owner",
+        "delete": "owner"
+      }
+    }
+  }
+}

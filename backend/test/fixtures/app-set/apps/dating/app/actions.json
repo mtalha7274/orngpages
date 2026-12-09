@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "actions": {
+    "swipe": {
+      "input": { "toId": "string", "liked": "boolean" },
+      "roles": ["member"],
+      "steps": {
+        "save": {
+          "op": "create",
+          "collection": "likes",
+          "value": {
+            "fromId": { "$ref": "auth.id" },
+            "toId": { "$ref": "input.toId" },
+            "liked": { "$ref": "input.liked" }
+          },
+          "as": "like"
+        },
+        "back": {
+          "op": "query",
+          "collection": "likes",
+          "where": {
+            "fromId": { "$ref": "input.toId" },
+            "toId": { "$ref": "auth.id" },
+            "liked": true
+          },
+          "as": "back"
+        },
+        "mutual": {
+          "op": "if",
+          "value": {
+            "$op": "and",
+            "args": [
+              { "$ref": "input.liked" },
+              { "$op": "gt", "args": [{ "$op": "length", "args": [{ "$ref": "back" }] }, 0] }
+            ]
+          },
+          "then": ["match"]
+        },
+        "match": {
+          "op": "create",
+          "collection": "matches",
+          "value": { "aId": { "$ref": "auth.id" }, "bId": { "$ref": "input.toId" } },
+          "as": "matched"
+        }
+      },
+      "run": ["save", "back", "mutual"],
+      "result": { "$ref": "matched" }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "Spark Dating",
+  "locale": "en",
+  "pages": [
+    {
+      "path": "/",
+      "file": "src/pages/Home.tsx",
+      "title": "Spark Dating",
+      "description": "Your space for real connections.",
+      "render": "app",
+      "access": "public",
+      "inNav": true,
+      "navLabel": "Discover"
+    }
+  ]
+}

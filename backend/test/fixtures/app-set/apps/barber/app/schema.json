@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "collections": {
+    "barbers": {
+      "label": "Barbers",
+      "kind": "content",
+      "titleField": "name",
+      "fields": {
+        "name": { "type": "text", "required": true, "max": 60 },
+        "photo": { "type": "image" },
+        "specialty": { "type": "text", "max": 80 },
+        "active": { "type": "boolean", "default": true }
+      },
+      "rules": {
+        "list": "active == true",
+        "view": "active == true",
+        "create": "owner",
+        "update": "owner",
+        "delete": "owner"
+      }
+    },
+    "services": {
+      "label": "Services",
+      "kind": "content",
+      "titleField": "name",
+      "fields": {
+        "name": { "type": "text", "required": true, "max": 60 },
+        "minutes": { "type": "integer", "required": true },
+        "price": { "type": "money", "required": true }
+      },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "owner",
+        "update": "owner",
+        "delete": "owner"
+      }
+    },
+    "bookings": {
+      "label": "Bookings",
+      "kind": "user-data",
+      "fields": {
+        "customerId": { "type": "text", "required": true },
+        "barberId": { "type": "relation", "to": "barbers", "required": true },
+        "serviceId": { "type": "relation", "to": "services", "required": true },
+        "day": { "type": "date", "required": true },
+        "time": { "type": "time", "required": true },
+        "status": {
+          "type": "select",
+          "options": ["booked", "done", "cancelled"],
+          "default": "booked"
+        }
+      },
+      "unique": [["barberId", "day", "time"]],
+      "rules": {
+        "list": "customerId == auth.id || role('staff')",
+        "view": "customerId == auth.id || role('staff')",
+        "create": "signedIn && data.customerId == auth.id",
+        "update": "role('staff') || (customerId == auth.id && data.customerId == auth.id)",
+        "delete": "role('staff')"
+      }
+    },
+    "taken": {
+      "label": "Taken slots",
+      "kind": "user-data",
+      "fields": {
+        "barberId": { "type": "text", "required": true },
+        "day": { "type": "date", "required": true },
+        "time": { "type": "time", "required": true }
+      },
+      "unique": [["barberId", "day", "time"]],
+      "actionAccess": { "create": ["book"] },
+      "rules": {
+        "list": "true",
+        "view": "true",
+        "create": "false",
+        "update": "owner",
+        "delete": "role('staff')"
+      }
+    }
+  }
+}

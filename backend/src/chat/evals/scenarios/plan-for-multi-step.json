@@ -1,0 +1,76 @@
+{
+  "id": "plan-for-multi-step",
+  "description": "a 3-part request shows a plan checklist first, then makes each change (AGENT-PLAN A4.5)",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "Give the top a new look for summer: warmer colors, a sunnier headline, and a subheadline about our opening special",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_plan",
+              "arguments": {
+                "items": [
+                  {
+                    "id": "colors",
+                    "title": "Warmer summer colors",
+                    "status": "in_progress"
+                  },
+                  {
+                    "id": "headline",
+                    "title": "Sunnier headline",
+                    "status": "pending"
+                  },
+                  {
+                    "id": "sub",
+                    "title": "Subheadline about the opening special",
+                    "status": "pending"
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_theme",
+              "arguments": {
+                "theme": {
+                  "colors": {
+                    "primary": "#ea580c",
+                    "accent": "#facc15"
+                  }
+                },
+                "reason": "warmer summer colors"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "Done, the top of your page is ready for summer."
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_plan", "update_theme"],
+        "toolsNotCalled": ["present_options"]
+      }
+    }
+  ]
+}

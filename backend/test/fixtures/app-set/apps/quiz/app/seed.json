@@ -1,0 +1,50 @@
+{
+  "questions": [
+    {
+      "prompt": "Which part of a plant cell makes food from sunlight?",
+      "choices": ["Nucleus", "Chloroplast", "Cell wall", "Vacuole"],
+      "answer": 1,
+      "topic": "Cells"
+    },
+    {
+      "prompt": "What force pulls objects towards Earth?",
+      "choices": ["Friction", "Magnetism", "Gravity", "Upthrust"],
+      "answer": 2,
+      "topic": "Forces"
+    },
+    {
+      "prompt": "Which planet is closest to the Sun?",
+      "choices": ["Venus", "Mercury", "Mars", "Earth"],
+      "answer": 1,
+      "topic": "Space"
+    },
+    {
+      "prompt": "Which of these is a good conductor of electricity?",
+      "choices": ["Wood", "Plastic", "Copper", "Glass"],
+      "answer": 2,
+      "topic": "Materials"
+    },
+    {
+      "prompt": "What do we call a push or a pull?",
+      "choices": ["A force", "A mass", "An energy", "A wave"],
+      "answer": 0,
+      "topic": "Forces"
+    }
+  ],
+  "attempts": [
+    {
+      "studentId": "$me",
+      "answers": [1, 2, 1, 2, 0],
+      "score": 5,
+      "total": 5,
+      "finishedAt": "2026-11-07T10:15:00Z"
+    },
+    {
+      "studentId": "$me",
+      "answers": [0, 2, 1, 0, 0],
+      "score": 3,
+      "total": 5,
+      "finishedAt": "2026-11-05T09:40:00Z"
+    }
+  ]
+}

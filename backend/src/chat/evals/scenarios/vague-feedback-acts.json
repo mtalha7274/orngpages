@@ -1,0 +1,56 @@
+{
+  "id": "vague-feedback-acts",
+  "description": "\"I don't like this, change it\" -> the AI picks a direction and changes it straight away, no questions first",
+  "seed": {
+    "sections": [
+      {
+        "type": "navbar"
+      },
+      {
+        "type": "hero"
+      },
+      {
+        "type": "footer"
+      }
+    ]
+  },
+  "turns": [
+    {
+      "userMessage": "I don't like this, change it",
+      "scripted": [
+        {
+          "kind": "toolCalls",
+          "calls": [
+            {
+              "name": "update_theme",
+              "arguments": {
+                "theme": {
+                  "colors": {
+                    "primary": "#2563eb"
+                  }
+                },
+                "reason": "owner wanted a change; tried a fresh blue"
+              }
+            }
+          ]
+        },
+        {
+          "kind": "text",
+          "text": "I tried a fresher blue look. Want me to go another way?"
+        }
+      ],
+      "assertions": {
+        "toolsCalled": ["update_theme"],
+        "toolsNotCalled": ["present_options"],
+        "mutation": true,
+        "fileContains": [
+          {
+            "path": "theme.json",
+            "text": "#2563eb"
+          }
+        ],
+        "realToolsAnyOf": ["edit_files", "update_theme", "write_files"]
+      }
+    }
+  ]
+}
