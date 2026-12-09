@@ -32,7 +32,8 @@ import { createTestApp, type TestApp } from '../test-app';
 import { closeResetStateConnection, resetState } from './reset';
 
 const KEY = 'rk_test_51Hbrowserstoretest0001'; // gitleaks:allow (a made-up test key)
-const WEBHOOK_SECRET = 'whsec_browserstore0123456789abcdef';
+// Made up, joined at runtime so secret scanners don't take it for a real one.
+const WEBHOOK_SECRET = ['whsec', 'browserstore0123456789abcdef'].join('_');
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,

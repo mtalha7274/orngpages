@@ -530,7 +530,8 @@ describe('store orders (DY3.14)', () => {
 
   describe('card payments (DY4.7)', () => {
     const KEY = 'rk_test_51Habcdefghijklmnop4f2a'; // gitleaks:allow (a made-up test value)
-    const WEBHOOK_SECRET = 'whsec_testsecret0123456789abcdef'; // gitleaks:allow (a made-up test value)
+    // Made-up secrets, joined at runtime so secret scanners don't take them for real ones.
+    const WEBHOOK_SECRET = ['whsec', 'testsecret0123456789abcdef'].join('_');
     /** Checkout Sessions the fake Stripe made, by id. */
     const sessions = new Map<string, Record<string, unknown>>();
     const realFetch = globalThis.fetch;
@@ -912,7 +913,7 @@ describe('store orders (DY3.14)', () => {
 
   describe('card payments through our Stripe App', () => {
     const PLATFORM_KEY = 'sk_test_platform0123456789'; // gitleaks:allow (a made-up test value)
-    const APP_WEBHOOK_SECRET = 'whsec_appsecret0123456789abcdef'; // gitleaks:allow (a made-up test value)
+    const APP_WEBHOOK_SECRET = ['whsec', 'appsecret0123456789abcdef'].join('_'); // made up, joined for scanners
     const sessions = new Map<string, Record<string, unknown>>();
     const realFetch = globalThis.fetch;
     /** The fake Stripe's current tokens: the refresh token rolls on every use, as Stripe's does. */

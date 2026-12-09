@@ -1,51 +1,89 @@
+<div align="center">
+
+<img src=".github/assets/logo.svg" width="72" alt="" />
+
 # OrngPages
 
-An AI website builder for small businesses: pool cleaners, salons, contractors. The owner builds their site by
-chatting with an AI agent that works like the freelancer they'd otherwise hire. There's no drag-and-drop editor:
-the agent writes the site as React code, and every change has to build and render before it's saved.
+**Build a website or web app by chatting with AI.**<br />
+Open source, self-hosted, made for small businesses.
 
-You can run it yourself, on your own server with your own AI key. A hosted version also exists.
+[![CI](https://github.com/mtalha7274/orngpages/actions/workflows/ci.yml/badge.svg)](https://github.com/mtalha7274/orngpages/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-## What it does
+<img src=".github/assets/site-desktop.jpg" alt="The builder: the chat on the left, the site it built on the right" />
 
-- **Build by chatting.** Describe the business; the agent builds the first version, then changes it on request.
-  Big changes start with a plan the owner approves.
-- **Edit on the page.** Click any text in the preview to change it yourself.
-- **Apps, not just pages.** A site can have a database, visitor accounts, file uploads and AI inside it, all on the
-  platform's own backend (no servers to write).
-- **Leads.** Forms of any shape send their answers to the owner's inbox and the Leads list.
-- **Analytics and SEO.** Visits for every site, and search and AI-search basics on every page.
-- **Your own AI tools.** An MCP server lets Claude Code, Cursor, ChatGPT and others edit, check and publish a
-  project.
-- **Your code.** See the code, download the project, or sync it to GitHub.
-- **Templates.** Start from a template you upload in the admin.
-- **Custom domains** connect from a project's Domain page, with certificates handled for you.
+</div>
 
-## Run it
+## How it works
 
-- **On a server:** [docs/self-hosting.md](docs/self-hosting.md). A Docker Compose stack, one setup script, and a
-  single-owner install: one account (yours) with no plans or limits. Optional services (AI, email, photos, Google
-  sign-in, GitHub) are set up on the dashboard's Keys page.
-- **To work on the code:** [CONTRIBUTING.md](CONTRIBUTING.md) has the local setup and the checks a pull request
-  runs.
-
-## How it fits together
-
-```
-backend/                  NestJS: the api, the sites host, the visitors' app API and the worker
-frontend/                 the owner's dashboard (React, Vite, Tailwind CSS, shadcn/ui)
-admin/                    the install's admin (AI settings, templates, logs)
-packages/shared/          zod schemas and types every app shares
-packages/site-components/ the site kit (`@orngpages/site-kit`) generated sites are built with
-self-hosting/             the Docker Compose stack and its setup script
+```mermaid
+flowchart LR
+  A["Describe your business"] --> B["AI writes the site<br/>as React code"]
+  B --> C{"Builds and<br/>renders?"}
+  C -- yes --> D["Saved: preview it"]
+  C -- no --> B
+  D --> E["Publish on<br/>your domain"]
 ```
 
-How the agent works, in plain words: [docs/how-the-ai-works.md](docs/how-the-ai-works.md). Its chats, runs, tools and
-streaming: [docs/agent-harness.md](docs/agent-harness.md).
+Every change is checked before it's saved, so the site never breaks. Every change can be undone.
+
+## Features
+
+- **Build by chatting.** Describe the business; the AI builds it, then changes it when you ask.
+- **Apps, not just pages.** Database, visitor accounts, file uploads and AI, with no servers to write.
+- **Edit on the page.** Click any text in the preview to change it.
+- **Your own AI tools.** Connect Claude Code, Cursor or ChatGPT through the built-in MCP server.
+- **Your code.** See it, download it, or sync it to GitHub.
+- **Leads, analytics and SEO** for every site.
+- **Custom domains**, with certificates handled for you.
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/assets/code-desktop.jpg" alt="The code view" /><p align="center">The code, always yours</p></td>
+    <td width="50%"><img src=".github/assets/db-desktop.jpg" alt="The database view" /><p align="center">A database for every app</p></td>
+  </tr>
+</table>
+
+### On your phone too
+
+<p align="center">
+  <img src=".github/assets/site-mobile.jpg" width="30%" alt="The preview on a phone" />
+  &nbsp;
+  <img src=".github/assets/code-mobile.jpg" width="30%" alt="The files on a phone" />
+  &nbsp;
+  <img src=".github/assets/db-mobile.jpg" width="30%" alt="The database on a phone" />
+</p>
+
+## Quick start
+
+On a Linux server with Docker:
+
+```sh
+git clone https://github.com/mtalha7274/orngpages.git
+cd orngpages/self-hosting
+./setup.sh                  # asks for your domains, writes the settings
+docker compose up -d --build
+```
+
+Then open your dashboard and add your AI key on the Keys page. The full guide, DNS included:
+[docs/self-hosting.md](docs/self-hosting.md).
+
+## Contributing
+
+Local setup and the checks a pull request runs: [CONTRIBUTING.md](CONTRIBUTING.md). How the AI works, in plain
+words: [docs/how-the-ai-works.md](docs/how-the-ai-works.md).
+
+```
+backend/                  NestJS: the API, the sites host and the worker
+frontend/                 the owner's dashboard (React, Vite, Tailwind CSS)
+admin/                    the install's admin
+packages/shared/          schemas and types every app shares
+packages/site-components/ the site kit generated sites are built with
+self-hosting/             the Docker Compose stack
+```
 
 ## License
 
-Apache License 2.0: see [LICENSE](LICENSE) and [NOTICE](NOTICE). The product's name and logo are trademarks the license
-doesn't cover: see [TRADEMARKS.md](TRADEMARKS.md) for what you may do with them.
-
-Found a security problem? Please report it privately: [SECURITY.md](SECURITY.md).
+[Apache 2.0](LICENSE). The name and logo are trademarks: see [TRADEMARKS.md](TRADEMARKS.md). Found a security
+problem? Report it privately: [SECURITY.md](SECURITY.md).
