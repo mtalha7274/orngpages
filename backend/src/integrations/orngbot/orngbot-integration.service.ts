@@ -174,6 +174,7 @@ export class OrngBotIntegrationService {
     const picking = row.status === 'pick_bot' || !row.botId;
     let bot: PublicBot | null = null;
     let bots: PublicBot[] = [];
+    let suspended = false;
     try {
       if (picking) bots = await client.bots();
       else bot = await client.bot(row.botId!);
@@ -186,6 +187,10 @@ export class OrngBotIntegrationService {
       } else if (error instanceof OrngBotApiError && error.status === 404 && !picking) {
         await this.markBotGone(project);
         row.status = 'bot_gone';
+      } else if (error instanceof OrngBotApiError && error.code === 'account_suspended') {
+        // OC2.12: our team stopped the OrngBot account. The popup is already off (OrngBot refuses it); the tab says
+        // why instead of "connected". Not stored: it clears by itself once the account is back.
+        suspended = true;
       }
     }
     return {
@@ -195,7 +200,7 @@ export class OrngBotIntegrationService {
       botName: picking ? null : (bot?.name ?? row.botName),
       showPopup: optionsOf(row).showPopup,
       botStatus: bot && bot.status !== 'on' ? bot.status : null,
-      status: row.status,
+      status: suspended ? 'suspended' : row.status,
       lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
       lastError: row.lastError,
       openUrl: picking ? `${this.appUrl()}/bots` : `${this.appUrl()}/bots/${row.botId}`,

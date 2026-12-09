@@ -29,7 +29,6 @@ x-backend: &backend
     - .env
   # Derived from .env, so they can't disagree with each other.
   environment: &backend-env
-    ORNGPAGES_EDITION: self-hosted
     APP_ENV: prod
     APP_URL: ${APP_SCHEME:-https}://${APP_DOMAIN:?run ./setup.sh first}
     API_URL: ${APP_SCHEME:-https}://${APP_DOMAIN}

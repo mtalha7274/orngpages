@@ -14,11 +14,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm fetch
 COPY . .
 RUN pnpm install --frozen-lockfile --prefer-offline
-# The dashboard bakes in the sites domain (the addresses it shows and frames). The core dashboard, whatever the
-# checkout holds.
+# The dashboard bakes in the sites domain (the addresses it shows and frames).
 ARG ROOT_DOMAIN
 ENV ROOT_DOMAIN=${ROOT_DOMAIN} \
-    ORNGPAGES_EDITION=self-hosted \
     VITE_APP_ENV=production
 RUN test -n "$ROOT_DOMAIN" || (echo 'ROOT_DOMAIN is missing: run ./setup.sh first' && exit 1)
 RUN pnpm turbo run build --filter=@repo/frontend --filter=@repo/admin

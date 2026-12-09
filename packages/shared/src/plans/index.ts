@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * OPEN-SOURCE-PLAN OS0.16: what the core needs to know about plans and credits: the credit units and how they're
  * shown, the plan ids, and the limits the core enforces (live sites, projects, app data, emails). Prices, packs,
- * welcome credits and OrngBot's plans are the hosted product's (`@repo/shared/billing`, which re-exports this).
+ * welcome credits and OrngBot's plans are the hosted product's (`@repo/billing`, which re-exports this).
  * A self-hosted install has no plan and no limits (OS1.4); these numbers apply where a plan does.
  */
 

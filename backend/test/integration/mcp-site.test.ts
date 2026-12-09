@@ -15,17 +15,6 @@ import { closeResetStateConnection, resetState } from './reset';
 const code = (answer: Awaited<ReturnType<typeof callTool>>) =>
   (answer.body.error as { code?: string } | undefined)?.code;
 
-async function withMcp<T>(start: () => Promise<T>): Promise<T> {
-  const previous = process.env.MCP_SERVER_ENABLED;
-  process.env.MCP_SERVER_ENABLED = 'true';
-  try {
-    return await start();
-  } finally {
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
-  }
-}
-
 /** MCP-SERVER-PLAN MC8: the check, previews, screenshots (the worker's Chromium, in-process here) and publishing. */
 describe('MCP check, preview, screenshot and publish (MCP-SERVER-PLAN MC8)', () => {
   let testApp: TestApp;
@@ -33,9 +22,10 @@ describe('MCP check, preview, screenshot and publish (MCP-SERVER-PLAN MC8)', () 
   const clients: Client[] = [];
 
   beforeAll(async () => {
-    testApp = await withMcp(() =>
-      createTestApp({ imports: [McpProcessingModule, PublishProcessingModule] }),
-    );
+    testApp = await createTestApp({
+      imports: [McpProcessingModule, PublishProcessingModule],
+      env: { MCP_SERVER_ENABLED: 'true' },
+    });
     dataSource = new DataSource({
       type: 'postgres',
       url: process.env.DATABASE_URL,
@@ -136,19 +126,18 @@ describe('MCP check, preview, screenshot and publish (MCP-SERVER-PLAN MC8)', () 
   });
 
   it("keeps the plan's live-project limit (Free beyond its one live project)", async () => {
-    const limited = await withMcp(() =>
-      createTestApp({
-        overrides: [
-          [
-            EntitlementService,
-            {
-              currentPlan: () => Promise.resolve(null),
-              canPublish: () => Promise.resolve({ allowed: false, graceEndsAt: null }),
-            },
-          ],
+    const limited = await createTestApp({
+      overrides: [
+        [
+          EntitlementService,
+          {
+            currentPlan: () => Promise.resolve(null),
+            canPublish: () => Promise.resolve({ allowed: false, graceEndsAt: null }),
+          },
         ],
-      }),
-    );
+      ],
+      env: { MCP_SERVER_ENABLED: 'true' },
+    });
     try {
       const { project, client } = await setup(limited);
       const refused = await callTool(client, 'publish_project', {

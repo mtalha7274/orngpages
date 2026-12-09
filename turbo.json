@@ -7,7 +7,7 @@
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
       "outputs": ["dist/**"],
-      "env": ["VITE_*", "SENTRY_RELEASE", "GITHUB_SHA", "ORNGPAGES_EDITION", "ROOT_DOMAIN"]
+      "env": ["VITE_*", "SENTRY_RELEASE", "GITHUB_SHA", "ROOT_DOMAIN"]
     },
     "dev": {
       "cache": false,
@@ -17,10 +17,6 @@
     "typecheck": {},
     "test": {
       "outputs": []
-    },
-    "test:e2e": {
-      "dependsOn": ["^build"],
-      "cache": false
     },
     "start": {
       "dependsOn": ["build"],

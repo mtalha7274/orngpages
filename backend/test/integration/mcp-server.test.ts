@@ -23,26 +23,15 @@ const MCP_ROUTES: [method: 'get' | 'post' | 'delete', path: string][] = [
   ['delete', '/api/v1/mcp-connections/0190a000-0000-7000-8000-000000000000'],
 ];
 
-async function withFlag<T>(value: string | undefined, start: () => Promise<T>): Promise<T> {
-  const previous = process.env.MCP_SERVER_ENABLED;
-  if (value === undefined) delete process.env.MCP_SERVER_ENABLED;
-  else process.env.MCP_SERVER_ENABLED = value;
-  try {
-    return await start();
-  } finally {
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
-  }
-}
-
 describe('MCP server (MCP-SERVER-PLAN MC2)', () => {
   let off: TestApp;
   let on: TestApp;
   let dataSource: DataSource;
 
   beforeAll(async () => {
-    off = await withFlag(undefined, () => createTestApp());
-    on = await withFlag('true', () => createTestApp());
+    // Pinned per app: `.env.dev` may turn the flag on, and `process.env` is shared by both apps (O39).
+    off = await createTestApp({ env: { MCP_SERVER_ENABLED: 'false' } });
+    on = await createTestApp({ env: { MCP_SERVER_ENABLED: 'true' } });
     dataSource = new DataSource({
       type: 'postgres',
       url: process.env.DATABASE_URL,

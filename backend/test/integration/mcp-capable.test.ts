@@ -64,14 +64,13 @@ describe('MCP tools as capable as our chat (MCP-FIRST-PLAN MF6, MF8)', () => {
   const clients: Client[] = [];
 
   beforeAll(async () => {
-    const previous = process.env.MCP_SERVER_ENABLED;
     previousApps = process.env.INTERACTIVE_APPS_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
     process.env.INTERACTIVE_APPS_ENABLED = 'true';
     // The worker's `mcp` queue consumer, for test_app.
-    testApp = await createTestApp({ imports: [McpProcessingModule] });
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
+    testApp = await createTestApp({
+      imports: [McpProcessingModule],
+      env: { MCP_SERVER_ENABLED: 'true' },
+    });
     bus = testApp.app.get(EventBus);
     dataSource = new DataSource({
       type: 'postgres',

@@ -39,11 +39,10 @@ describe('MCP effects live in the dashboard (MCP-FIRST-PLAN MF5)', () => {
   const clients: Client[] = [];
 
   beforeAll(async () => {
-    const previous = process.env.MCP_SERVER_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
-    testApp = await createTestApp({ imports: [PublishProcessingModule] });
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
+    testApp = await createTestApp({
+      imports: [PublishProcessingModule],
+      env: { MCP_SERVER_ENABLED: 'true' },
+    });
     bus = testApp.app.get(EventBus);
     dataSource = new DataSource({
       type: 'postgres',

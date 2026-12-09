@@ -3,10 +3,7 @@ import { defineConfig } from 'tsdown';
 // This package has no Node types (it ships to browsers); the config reaches Node through `globalThis`.
 const node = (
   globalThis as {
-    process?: {
-      argv: string[];
-      getBuiltinModule(id: 'node:fs'): { existsSync(path: string): boolean };
-    };
+    process?: { argv: string[] };
   }
 ).process;
 
@@ -22,7 +19,6 @@ export default defineConfig({
     'src/publish/index.ts',
     'src/domains/index.ts',
     'src/plans/index.ts',
-    'src/billing/index.ts',
     'src/admin/index.ts',
     'src/app/index.ts',
     'src/theme/presets.ts',
@@ -30,8 +26,7 @@ export default defineConfig({
     'src/intake/labels.ts',
     'src/tools/index.ts',
     'src/mcp/index.ts',
-    // OPEN-SOURCE-PLAN OS3.7.3: `billing` is the hosted product's, absent from the public repo.
-  ].filter((entry) => node?.getBuiltinModule('node:fs').existsSync(entry) ?? true),
+  ],
   format: ['esm', 'cjs'],
   dts: true,
   // In watch mode (`./run.sh dev`) cleaning raced the two formats and could leave `dist` without its `.cjs`

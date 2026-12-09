@@ -66,6 +66,8 @@ export function Component() {
         />
       ) : !state.connected ? (
         <Connect />
+      ) : state.status === 'suspended' ? (
+        <Suspended />
       ) : state.status === 'key_invalid' || state.status === 'bot_gone' ? (
         <Reconnect state={state} />
       ) : state.status === 'pick_bot' || !state.botId ? (
@@ -199,6 +201,18 @@ function Reconnect({ state }: { state: ProjectChatbot }) {
           <DisconnectButton />
         </div>
       }
+    />
+  );
+}
+
+/** OC2.12: OrngBot stopped the account. Nothing to reconnect: it comes back with the account, or the owner lets go. */
+function Suspended() {
+  return (
+    <PanelEmpty
+      capability="chatbot"
+      title={`Your ${ASSISTANT_PRODUCT_NAME} account is suspended`}
+      description={`The chat is off your site while it is. It comes back by itself once ${ASSISTANT_PRODUCT_NAME} opens the account again.`}
+      action={<DisconnectButton />}
     />
   );
 }

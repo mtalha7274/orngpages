@@ -52,9 +52,8 @@ export interface MarketingSlots {
 }
 
 /**
- * OPEN-SOURCE-PLAN OS1.3.7: what an edition adds to the core's dashboard. `@edition` resolves to the hosted edition
- * (`cloud/edition.tsx`) when `src/cloud/` is there, else to `edition/self-hosted.ts` (`ORNGPAGES_EDITION=self-hosted`
- * forces it). `main.tsx` registers it (`setEdition`) before anything renders; core code reads `edition()` and never
+ * OPEN-SOURCE-PLAN OS1.3.7: what an edition adds to the core's dashboard. `@edition` resolves to
+ * `edition/self-hosted.ts`, or to the module an edition package passes to `dashboardConfig` (`vite.config.ts`). `main.tsx` registers it (`setEdition`) before anything renders; core code reads `edition()` and never
  * imports `@edition` itself, so hosted pages can use core components without an import cycle.
  */
 export interface DashboardEdition {

@@ -503,7 +503,7 @@ export type EnvGroupName = keyof typeof envGroups;
  * OPEN-SOURCE-PLAN OS1.3.8: keys an edition adds to the core's groups (the hosted product's Paddle, sign-up guard,
  * reminder email, OrngBot and scam-check keys, `cloud/config/cloud-env.ts`), by declaration merging:
  * `declare module '…/config/env.schema' { interface EnvGroupExtensions { billing: { PADDLE_API_KEY?: string } } }`.
- * The core never reads them, so a public build without `src/cloud/` has none.
+ * The core never reads them, so a public build has none.
  */
 // oxlint-disable-next-line typescript/no-empty-object-type -- filled in by declaration merging
 export interface EnvGroupExtensions {}

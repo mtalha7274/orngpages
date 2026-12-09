@@ -59,11 +59,7 @@ describe('MCP write tools (MCP-SERVER-PLAN MC7)', () => {
   const clients: Client[] = [];
 
   beforeAll(async () => {
-    const previous = process.env.MCP_SERVER_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
-    testApp = await createTestApp();
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
+    testApp = await createTestApp({ env: { MCP_SERVER_ENABLED: 'true' } });
     dataSource = new DataSource({
       type: 'postgres',
       url: process.env.DATABASE_URL,
@@ -477,9 +473,8 @@ describe('MCP write tools (MCP-SERVER-PLAN MC7)', () => {
 
   it('writes on Free through its AI while the Code view stays paid (MF8.1), and read-only connections cannot write', async () => {
     // With billing on, an account without an active plan: the Code view's own check (`currentPlan` null).
-    const previous = process.env.MCP_SERVER_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
     const noPlanApp = await createTestApp({
+      env: { MCP_SERVER_ENABLED: 'true' },
       overrides: [
         [
           EntitlementService,
@@ -490,7 +485,6 @@ describe('MCP write tools (MCP-SERVER-PLAN MC7)', () => {
         ],
       ],
     });
-    process.env.MCP_SERVER_ENABLED = previous;
     const free = await setup({ app: noPlanApp });
     // MF0.2: Free builds through its own AI (no AI credits are used).
     const written = await callTool(free.client, 'write_file', {

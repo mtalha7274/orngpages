@@ -159,6 +159,15 @@ export class OrngBotConnectClient {
       where: { id: pending.projectId, userId },
     });
     if (!project || project.deletedAt) throw new NotFoundException();
+    // OC2.12: RFC 9207. OrngBot names itself in every answer; one that doesn't, or names another server, isn't from the
+    // OrngBot this request went to (a mix-up), so its code is never sent anywhere.
+    if (input.iss !== this.integration.appUrl()) {
+      this.logger.warn(`orngbot.connect_issuer_mismatch projectId=${project.id}`);
+      throw new BadRequestException({
+        code: 'CONNECT_FAILED',
+        message: "That answer didn't come from OrngBot. Connect again.",
+      });
+    }
     if (input.error || !input.code) return { projectId: project.id, connected: false };
 
     const res = await this.post('token', {

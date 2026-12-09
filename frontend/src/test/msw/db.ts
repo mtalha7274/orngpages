@@ -5,7 +5,7 @@ import type { Notification } from '@repo/shared/contacts';
 import type { DomainConnection } from '@repo/shared/domains';
 import type { Deployment } from '@repo/shared/publish';
 
-/** The mock of the hosted `GET /billing/subscription` (its schema is the hosted product's, `@repo/shared/billing`). */
+/** The mock of the hosted `GET /billing/subscription` (its schema is the hosted product's, `@repo/billing`). */
 interface MockSubscription {
   status: 'none' | 'active' | 'trialing' | 'past_due' | 'canceled';
   entitled: boolean;

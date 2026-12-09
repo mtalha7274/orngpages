@@ -227,6 +227,8 @@ export const OrngBotIntegrationStatusSchema = z.enum([
   'bot_gone',
   'error',
   'pick_bot',
+  /** ORNGBOT-CONNECT-PLAN OC2.12: the OrngBot account is suspended. Read from OrngBot each time, never stored. */
+  'suspended',
 ]);
 export type OrngBotIntegrationStatus = z.infer<typeof OrngBotIntegrationStatusSchema>;
 
@@ -273,6 +275,8 @@ export const ChatbotConnectFinishSchema = z.object({
   code: z.string().min(1).max(200).optional(),
   state: z.string().min(1).max(200),
   error: z.string().max(100).optional(),
+  /** OC2.12: who sent the answer (RFC 9207); it must be OrngBot's issuer. */
+  iss: z.string().max(500).optional(),
 });
 export type ChatbotConnectFinish = z.infer<typeof ChatbotConnectFinishSchema>;
 export const ChatbotConnectResultSchema = z.object({

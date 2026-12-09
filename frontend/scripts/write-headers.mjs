@@ -28,7 +28,7 @@ const imgSrc = [
 const baseCsp = [
   `default-src 'self'`,
   // challenges.cloudflare.com: the signup form's Turnstile (SIGNUP-ABUSE-PLAN S5.4).
-  // 'sha256-…': the home page's signed-in check (BOOT_SCRIPT in src/cloud/prerender/render.tsx).
+  // 'sha256-…': the home page's signed-in check (the hosted edition's BOOT_SCRIPT, written by its prerender).
   // cdn.paddle.com, *.paddle.com: Paddle.js and its checkout on /checkout (PADDLE-PLAN).
   `script-src 'self' 'sha256-r0kw+DqFsR0NUlPeRqzuQekQ2lvAu7VdCkrqtgtiFoU=' https://challenges.cloudflare.com https://cdn.paddle.com`,
   `connect-src 'self' https://*.paddle.com`,

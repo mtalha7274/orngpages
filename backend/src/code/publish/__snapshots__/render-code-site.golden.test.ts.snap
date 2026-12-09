@@ -4,18 +4,18 @@ exports[`published site output (golden, ORNGBOT-PLAN OB10.4) > is unchanged for 
 {
   "cspHashes": {
     "scripts": [
-      "'sha256-b8RtMal0YpUYTRmE34XI0WgXJ9U0khXjAR2qS54IKzQ='",
+      "'sha256-42d5dbHmM6csicLfMoKrb5bPqMr3udn4WpCYF/CZq0A='",
     ],
     "styles": [
       "'sha256-Qu4InDwBXTIbDIgZen3wYpoXVZmF3nF7O5h4MW6CkC0='",
     ],
   },
   "files": {
-    "404.html": "0dc46effc1b3229f",
-    "index.html": "333349a4ce7d5e2c",
+    "404.html": "44433d35d5260935",
+    "index.html": "5f048e8766a2e755",
     "robots.txt": "2d5ba0e26d5f6161",
     "sitemap.xml": "fd4067d8b5209cc5",
-    "thank-you.html": "7c41c63133594217",
+    "thank-you.html": "206e09a6b28a1223",
   },
   "forms": [
     {
@@ -58,18 +58,18 @@ exports[`published site output (golden, ORNGBOT-PLAN OB10.4) > is unchanged for 
 {
   "cspHashes": {
     "scripts": [
-      "'sha256-b8RtMal0YpUYTRmE34XI0WgXJ9U0khXjAR2qS54IKzQ='",
+      "'sha256-42d5dbHmM6csicLfMoKrb5bPqMr3udn4WpCYF/CZq0A='",
     ],
     "styles": [
       "'sha256-Qu4InDwBXTIbDIgZen3wYpoXVZmF3nF7O5h4MW6CkC0='",
     ],
   },
   "files": {
-    "404.html": "0dc46effc1b3229f",
-    "index.html": "640fdcfcdf01fc95",
+    "404.html": "44433d35d5260935",
+    "index.html": "98ec93355974761f",
     "robots.txt": "2d5ba0e26d5f6161",
     "sitemap.xml": "fd4067d8b5209cc5",
-    "thank-you.html": "7c41c63133594217",
+    "thank-you.html": "206e09a6b28a1223",
   },
   "forms": [
     {

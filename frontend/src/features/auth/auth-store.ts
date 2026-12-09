@@ -46,7 +46,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
 }));
 
 /**
- * A hint for `BOOT_SCRIPT` (src/cloud/prerender/render.tsx), not a credential: a visitor who was signed in last time sees the app's loading screen on
+ * A hint for the hosted edition's prerendered `BOOT_SCRIPT`, not a credential: a visitor who was signed in last time sees the app's loading screen on
  * `/` instead of the prerendered landing page, while the app checks the session and opens their projects. Kept in step
  * with the session; a wrong hint only shows the logo until the app knows.
  */

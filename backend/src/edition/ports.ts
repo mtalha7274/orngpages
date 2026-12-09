@@ -179,7 +179,7 @@ export interface Paywall {
 
 /**
  * OPEN-SOURCE-PLAN OS0.16: the hosted product's prices, where the core shows them (hosted:
- * `cloud/billing/plan-pricing.ts`, from `@repo/shared/billing`). Self-hosted nothing is for sale: the agent says so,
+ * `cloud/billing/plan-pricing.ts`, from `@repo/billing`). Self-hosted nothing is for sale: the agent says so,
  * there's no paywall, and the admin's reports count no revenue.
  */
 export abstract class PlanPricing {

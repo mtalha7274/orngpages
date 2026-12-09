@@ -40,11 +40,10 @@ describe('MCP OAuth (MCP-SERVER-PLAN MC4)', () => {
   let dataSource: DataSource;
 
   beforeAll(async () => {
-    const previous = process.env.MCP_SERVER_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
-    testApp = await createTestApp({ overrides: [[CIMD_FETCHER, cimdFetcher]] });
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
+    testApp = await createTestApp({
+      overrides: [[CIMD_FETCHER, cimdFetcher]],
+      env: { MCP_SERVER_ENABLED: 'true' },
+    });
     dataSource = new DataSource({
       type: 'postgres',
       url: process.env.DATABASE_URL,

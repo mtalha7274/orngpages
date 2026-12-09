@@ -42,11 +42,7 @@ describe('the builder AI chat switch (MCP-FIRST-PLAN MF1)', () => {
   let admin: AdminFeaturesController;
 
   beforeAll(async () => {
-    const previous = process.env.MCP_SERVER_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
-    testApp = await createTestApp();
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
+    testApp = await createTestApp({ env: { MCP_SERVER_ENABLED: 'true' } });
     admin = testApp.app.get(AdminFeaturesController);
     dataSource = new DataSource({
       type: 'postgres',

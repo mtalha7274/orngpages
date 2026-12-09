@@ -1,6 +1,6 @@
 /**
  * MARKETING-SEO-PLAN MS2.6: a public page first paints its prerendered HTML (`#prerendered`, built by
- * `src/cloud/prerender`), before any script loads. The app renders hidden behind it (`#prerendered + #root` in index.html)
+ * the hosted edition's prerender), before any script loads. The app renders hidden behind it (`#prerendered + #root` in index.html)
  * and takes over in one frame once its first screen is ready (`PrerenderHandoff`). These helpers keep that swap
  * invisible: nothing typed is lost, the scroll stays put and entrances that already played don't replay.
  */

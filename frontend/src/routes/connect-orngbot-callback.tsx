@@ -20,6 +20,8 @@ function takeParams(): ChatbotConnectFinish | null {
     state: state.slice(0, 200),
     code: params.get('code')?.slice(0, 200) || undefined,
     error: params.get('error')?.slice(0, 100) || undefined,
+    // ORNGBOT-CONNECT-PLAN OC2.12: the server checks it's OrngBot's (RFC 9207).
+    iss: params.get('iss')?.slice(0, 500) || undefined,
   };
 }
 

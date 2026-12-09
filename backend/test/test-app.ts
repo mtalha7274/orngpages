@@ -7,6 +7,7 @@ import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AgentWorkerModule } from '../src/agent/agent-worker.module';
 import { ApiModule } from '../src/api.module';
+import { AppConfigService } from '../src/config/app-config.service';
 import { ModelFactory } from '../src/ai/model.factory';
 import { LLM_PROVIDER } from '../src/ai/types';
 import { applyHttpHardening } from '../src/common/http-hardening';
@@ -32,11 +33,32 @@ export interface TestApp {
 }
 
 /**
+ * `process.env` with `pinned` laid over it, read live like the real one. `AppConfigService` keeps a reference to
+ * `process.env` and parses a group again whenever the admin's settings change (any app in the process can do that), so
+ * a value set in `process.env` only while one app boots is gone, or another app's, by the time that app reads it. And
+ * `ConfigModule.forRoot` puts a deleted key back from `.env.dev` while the app is built (O39).
+ */
+function pinnedEnv(pinned: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
+  const has = (key: string | symbol): key is string =>
+    typeof key === 'string' && Object.hasOwn(pinned, key);
+  return new Proxy(process.env, {
+    get: (target, key) => (has(key) ? pinned[key] : Reflect.get(target, key)),
+    has: (target, key) => has(key) || Reflect.has(target, key),
+    ownKeys: (target) => [...new Set([...Reflect.ownKeys(target), ...Object.keys(pinned)])],
+    getOwnPropertyDescriptor: (target, key) =>
+      has(key)
+        ? { value: pinned[key], writable: true, enumerable: true, configurable: true }
+        : Reflect.getOwnPropertyDescriptor(target, key),
+  });
+}
+
+/**
  * Boots the api (the hosted product where this checkout has it, else the core alone: `test/edition.ts`) for integration
  * tests with real Postgres/Redis (from `test/integration/setup.ts`) but fake mail, storage and LLM calls (B1.8.3). Mirrors `main.ts`'s bootstrap (global prefix, cookie-parser,
  * hardening) — skipping any of that here would make auth (which needs `req.cookies`) silently behave
  * differently under test than in production. DNS is faked too, and payments where the hosted product is;
- * `overrides` swaps any other provider (token → value) for one test file.
+ * `overrides` swaps any other provider (token → value) for one test file, and `env` pins config values for this app
+ * alone.
  */
 export async function createTestApp(
   options: {
@@ -48,6 +70,9 @@ export async function createTestApp(
     /** OPEN-SOURCE-PLAN OS1.3: the core alone (`SELF_HOSTED`), as a self-hosted install runs, even where the hosted
      * product is here. */
     edition?: 'cloud' | 'self-hosted';
+    /** Env values this app's config always sees, whatever `process.env` or the env files say (a flag on or off for
+     * one app, like `MCP_SERVER_ENABLED`). Setting `process.env` around `createTestApp` doesn't do that (O39). */
+    env?: Readonly<Record<string, string>>;
   } = {},
 ): Promise<TestApp> {
   const mail = new InMemoryMailTransport();
@@ -79,6 +104,11 @@ export async function createTestApp(
       .useValue(models);
   }
   builder = builder.overrideProvider(DNS_RESOLVER).useValue(dns);
+  if (options.env) {
+    builder = builder
+      .overrideProvider(AppConfigService)
+      .useValue(new AppConfigService(pinnedEnv(options.env)));
+  }
   for (const [token, value] of [...(hosted?.overrides() ?? []), ...(options.overrides ?? [])]) {
     builder = builder.overrideProvider(token as never).useValue(value);
   }

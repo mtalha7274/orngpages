@@ -8,7 +8,6 @@ import {
   McpGrantEntity,
   McpTokenEntity,
 } from '../../src/database/entities';
-import { AppConfigService } from '../../src/config/app-config.service';
 import { hashToken, newToken } from '../../src/mcp/oauth/tokens';
 import { TOKENS_PER_GRANT_MINUTE } from '../../src/mcp/oauth/oauth.service';
 import { authedAgent, userFactory } from '../factories';
@@ -46,11 +45,10 @@ describe('MCP going live (MCP-SERVER-PLAN MC12)', () => {
   let dataSource: DataSource;
 
   beforeAll(async () => {
-    const previous = process.env.MCP_SERVER_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
-    testApp = await createTestApp({ overrides: [[CIMD_FETCHER, cimdFetcher]] });
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
+    testApp = await createTestApp({
+      overrides: [[CIMD_FETCHER, cimdFetcher]],
+      env: { MCP_SERVER_ENABLED: 'true' },
+    });
     dataSource = new DataSource({
       type: 'postgres',
       url: process.env.DATABASE_URL,
@@ -232,16 +230,7 @@ describe('MCP going live (MCP-SERVER-PLAN MC12)', () => {
 
   it('publishes the HTTPS issuer and resource exactly, as on orngpages.com', async () => {
     const live = await createTestApp({
-      overrides: [
-        [
-          AppConfigService,
-          new AppConfigService({
-            ...process.env,
-            MCP_SERVER_ENABLED: 'true',
-            APP_URL: 'https://app.example.test',
-          }),
-        ],
-      ],
+      env: { MCP_SERVER_ENABLED: 'true', APP_URL: 'https://app.example.test' },
     });
     try {
       const server = live.app.getHttpServer();
@@ -273,16 +262,7 @@ describe('MCP going live (MCP-SERVER-PLAN MC12)', () => {
     );
     expect(missing.status).toBe(404);
     const live = await createTestApp({
-      overrides: [
-        [
-          AppConfigService,
-          new AppConfigService({
-            ...process.env,
-            MCP_SERVER_ENABLED: 'true',
-            OPENAI_APPS_CHALLENGE: 'token-from-openai',
-          }),
-        ],
-      ],
+      env: { MCP_SERVER_ENABLED: 'true', OPENAI_APPS_CHALLENGE: 'token-from-openai' },
     });
     try {
       const answer = await request(live.app.getHttpServer()).get(

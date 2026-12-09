@@ -37,10 +37,20 @@ secret() { # secret <bytes>: hex, safe in URLs
 
 domain_ok() { [[ $1 =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+$ ]]; }
 
+# A domain is needed: certificates are issued for names, not IP addresses. Without one, try it on this computer.
+check_domain() { # check_domain <name>
+  if [[ $1 =~ ^[0-9.]+$ || $1 == *:* ]]; then
+    echo "\"$1\" is an IP address, but a server needs a domain name (certificates are issued for names)."
+    echo "No domain yet? Try it on your own computer first: see \"Trying it on your computer\" in docs/self-hosting.md."
+    exit 1
+  fi
+  domain_ok "$1" || { echo "\"$1\" isn't a domain name."; exit 1; }
+}
+
 echo "Your dashboard's address, for example app.example.com (point its DNS A record at this server)."
 ask APP_DOMAIN "Dashboard domain"
 APP_DOMAIN=$(printf '%s' "$APP_DOMAIN" | tr '[:upper:]' '[:lower:]')
-domain_ok "$APP_DOMAIN" || { echo "\"$APP_DOMAIN\" isn't a domain name."; exit 1; }
+check_domain "$APP_DOMAIN"
 
 echo
 echo "Sites live at <site>.<sites domain>. Press Enter to use the dashboard's domain (<site>.$APP_DOMAIN), or give a"
@@ -48,7 +58,7 @@ echo "second domain you own: safer, because sites then can't share the dashboard
 echo "wildcard DNS record *.<sites domain> pointing at this server."
 ask SITES_DOMAIN "Sites domain" "$APP_DOMAIN"
 SITES_DOMAIN=$(printf '%s' "$SITES_DOMAIN" | tr '[:upper:]' '[:lower:]')
-domain_ok "$SITES_DOMAIN" || { echo "\"$SITES_DOMAIN\" isn't a domain name."; exit 1; }
+check_domain "$SITES_DOMAIN"
 
 # A trial on this computer: *.localhost names need no DNS and get Caddy's local certificates.
 local_trial=false

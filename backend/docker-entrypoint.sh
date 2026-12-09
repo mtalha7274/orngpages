@@ -3,12 +3,7 @@
 # Dockerfile's CMD). Migrations are run as a separate release step (B15.3.1), never automatically here.
 set -eu
 
-# OPEN-SOURCE-PLAN OS2.1: the hosted entries when the image has them (dist/cloud), else the core's. A self-hosted
-# install built from this repo forces the core's with ORNGPAGES_EDITION=self-hosted, as the dashboard's build does.
 entries=dist
-if [ -f dist/cloud/main.js ] && [ "${ORNGPAGES_EDITION:-}" != "self-hosted" ]; then
-  entries=dist/cloud
-fi
 
 case "${1:-api}" in
   api)

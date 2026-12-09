@@ -1,19 +1,34 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin, searchForWorkspaceRoot, type UserConfig } from 'vite';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 const fromHere = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-/** OPEN-SOURCE-PLAN OS1.3.7: the hosted dashboard when `src/cloud/` is there, else the core's
- * (`ORNGPAGES_EDITION=self-hosted` forces it, to try a self-hosted dashboard from this repo). */
-function editionEntry(): string {
-  const cloud = fromHere('./src/cloud/edition.tsx');
-  return existsSync(cloud) && process.env.ORNGPAGES_EDITION !== 'self-hosted'
-    ? cloud
-    : fromHere('./src/edition/self-hosted.ts');
+/**
+ * OPEN-SOURCE-PLAN OS3.6.1: an edition that lives outside this package. Its own Vite config calls `dashboardConfig`
+ * with it; this package's config is the self-hosted dashboard.
+ */
+export interface EditionOptions {
+  /** The edition module `@edition` resolves to (an absolute path); its folder is served and scanned for Tailwind
+   * classes, and resolves React and the router from here, so there is one copy of each. */
+  entry: string;
+  /** Where the build goes (an absolute path). */
+  outDir: string;
+}
+
+/** Tailwind scans this package; the edition's folder is added with `@source` on the stylesheet. */
+function editionSources(folder: string): Plugin {
+  const stylesheet = fromHere('./src/styles/globals.css');
+  return {
+    name: 'edition-sources',
+    enforce: 'pre',
+    transform: (code, id) =>
+      id.split('?')[0] === stylesheet ? `${code}\n@source ${JSON.stringify(folder)};\n` : undefined,
+  };
 }
 
 function portFromOrigin(origin: string | undefined, fallback: number): number {
@@ -63,7 +78,8 @@ function appManifest(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => {
+export function dashboardConfig(mode: string, edition?: EditionOptions): UserConfig {
+  const editionFolder = edition && dirname(edition.entry);
   // Mode is `dev` or `prod`, so this reads the shared root .env.<mode>. Only whitelisted keys reach the bundle.
   const rootEnv = loadEnv(mode, repoRoot, '');
   const appPort = portFromOrigin(rootEnv.APP_URL, 5173);
@@ -78,9 +94,19 @@ export default defineConfig(({ mode }) => {
   };
 
   return {
-    plugins: [react(), tailwindcss(), appManifest()],
+    root: fromHere('.'),
+    plugins: [
+      ...(editionFolder ? [editionSources(editionFolder)] : []),
+      react(),
+      tailwindcss(),
+      appManifest(),
+    ],
     resolve: {
-      alias: { '@edition': editionEntry(), '@': fromHere('./src') },
+      alias: {
+        '@edition': edition?.entry ?? fromHere('./src/edition/self-hosted.ts'),
+        '@': fromHere('./src'),
+      },
+      dedupe: ['react', 'react-dom', 'react-router', '@tanstack/react-query'],
     },
     define: {
       'import.meta.env.VITE_ROOT_DOMAIN': JSON.stringify(rootEnv.ROOT_DOMAIN ?? ''),
@@ -94,13 +120,24 @@ export default defineConfig(({ mode }) => {
         process.env.SENTRY_RELEASE ?? process.env.GITHUB_SHA ?? 'dev',
       ),
     },
-    server: { port: appPort, strictPort: true, proxy },
+    server: {
+      port: appPort,
+      strictPort: true,
+      proxy,
+      ...(editionFolder && {
+        fs: { allow: [searchForWorkspaceRoot(editionFolder), fromHere('..')] },
+      }),
+    },
     preview: { port: appPort, strictPort: true, proxy },
     build: {
       sourcemap: 'hidden',
+      outDir: edition?.outDir ?? fromHere('./dist'),
+      emptyOutDir: true,
       rolldownOptions: {
         input: { main: fromHere('./index.html') },
       },
     },
   };
-});
+}
+
+export default defineConfig(({ mode }) => dashboardConfig(mode));

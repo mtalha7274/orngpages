@@ -8,7 +8,7 @@
     "customConditions": ["development"],
     "paths": {
       "@/*": ["./src/*"],
-      "@edition": ["./src/cloud/edition.tsx", "./src/edition/self-hosted.ts"]
+      "@edition": ["./src/edition/self-hosted.ts"]
     }
   },
   "include": ["src"]

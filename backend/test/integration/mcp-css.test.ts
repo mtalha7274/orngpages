@@ -34,11 +34,7 @@ describe('plain CSS from an outside AI (MCP-FIRST-PLAN MF7.2)', () => {
   const clients: Client[] = [];
 
   beforeAll(async () => {
-    const previous = process.env.MCP_SERVER_ENABLED;
-    process.env.MCP_SERVER_ENABLED = 'true';
-    testApp = await createTestApp();
-    if (previous === undefined) delete process.env.MCP_SERVER_ENABLED;
-    else process.env.MCP_SERVER_ENABLED = previous;
+    testApp = await createTestApp({ env: { MCP_SERVER_ENABLED: 'true' } });
     dataSource = new DataSource({
       type: 'postgres',
       url: process.env.DATABASE_URL,

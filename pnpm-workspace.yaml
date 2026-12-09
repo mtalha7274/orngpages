@@ -1,6 +1,5 @@
 packages:
   - admin
-  - assistant-app
   - backend
   - frontend
   - packages/*

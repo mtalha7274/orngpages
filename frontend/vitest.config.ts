@@ -12,11 +12,7 @@ export default defineConfig((configEnv) =>
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
-      // OPEN-SOURCE-PLAN OS1.3.7: a self-hosted run is the public repo's: the hosted pages' tests aren't in it.
-      exclude:
-        process.env.ORNGPAGES_EDITION === 'self-hosted'
-          ? ['**/node_modules/**', 'src/cloud/**']
-          : ['**/node_modules/**'],
+      exclude: ['**/node_modules/**'],
       restoreMocks: true,
       // `pnpm test` runs every package's tests at once; under that load a lazy route or a 200-row table can take a
       // few seconds, which isn't a failure.

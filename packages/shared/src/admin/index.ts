@@ -317,7 +317,7 @@ export interface AdminSubscription {
 
 /** ORNGBOT-AUTH-PLAN BS3.9: an OrngBot account's plan as the admin shows it. */
 export interface AdminBotPlan {
-  /** An OrngBot plan id (`BotPlanId`, hosted only: `@repo/shared/billing`). */
+  /** An OrngBot plan id (`BotPlanId`, hosted only: `@repo/billing`). */
   plan: string;
   source: SubscriptionSource;
   status: string;
