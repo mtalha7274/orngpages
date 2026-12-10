@@ -11,6 +11,9 @@ Open source, self-hosted, made for small businesses.
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
+**[Try it live at orngpages.com](https://orngpages.com)** · [Run it yourself](#run-it-yourself) ·
+[Contributing](CONTRIBUTING.md)
+
 <img src=".github/assets/site-desktop.jpg" alt="The builder: the chat on the left, the site it built on the right" />
 <p><sub><b>Build by chatting.</b> The chat on the left, your site on the right.</sub></p>
 <br />
