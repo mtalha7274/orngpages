@@ -1,5 +1,6 @@
+import { useMemo } from 'react';
 import { EDITION as SELF_HOSTED } from './self-hosted';
-import type { BillingSlots, DashboardEdition } from './types';
+import type { BillingSlots, DashboardEdition, StartChoice } from './types';
 
 let current: DashboardEdition = SELF_HOSTED;
 
@@ -11,6 +12,17 @@ export function setEdition(next: DashboardEdition): void {
 /** The running edition (OPEN-SOURCE-PLAN OS1.3.7). Read it while rendering or in a handler, never at import time. */
 export function edition(): DashboardEdition {
   return current;
+}
+
+/** The edition's other ways to start a project that this owner sees (none self-hosted). */
+export function useStartChoices(): StartChoice[] {
+  const choices = current.startChoices;
+  // The edition is set before the first render and never changes, so the same hooks run every render.
+  const shown = choices.map((choice) => choice.useShown());
+  // The same array while the answers stay the same, so it can be a memo's dependency.
+  const key = shown.join();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for `shown`
+  return useMemo(() => choices.filter((_, index) => shown[index]), [choices, key]);
 }
 
 /** Without billing (self-hosted): every owner may publish, nothing is metered, the one owner has no plan. */

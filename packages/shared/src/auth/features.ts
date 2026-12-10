@@ -7,10 +7,10 @@ import { z } from 'zod';
  * "on" list do. The most important first.
  */
 export const ACCOUNT_FEATURES = {
-  /** MCP-FIRST-PLAN MF0.1: the builder's own AI chat (and templates). Off: owners build with their own AI. */
+  /** MCP-FIRST-PLAN MF0.1: the builder's own AI chat (and, hosted, templates). Off: owners build with their own AI. */
   builderChat: {
     name: 'Builder AI chat',
-    description: "The builder's own AI chat and templates. Off: owners build with their own AI.",
+    description: "The builder's own AI chat. Off: owners build with their own AI.",
     defaultForEveryone: true,
   },
   /** MCP-SERVER-PLAN MC2: connect the owner's own AI apps (ChatGPT, Claude, Gemini, Cursor...) over MCP. */

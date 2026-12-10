@@ -3,7 +3,6 @@ import {
   BarChart3,
   Bot,
   Gauge,
-  LayoutTemplate,
   ScrollText,
   Server,
   ToggleRight,
@@ -13,7 +12,6 @@ import type { NavItem } from './types';
 /** The core admin's pages (OPEN-SOURCE-PLAN OS1.3), for an edition's nav. */
 export const CORE_NAV = {
   aiSettings: { to: '/ai-settings', label: 'AI settings', icon: Bot },
-  templates: { to: '/templates', label: 'Templates', icon: LayoutTemplate },
   features: { to: '/features', label: 'Features', icon: ToggleRight },
   usage: { to: '/usage', label: 'AI usage', icon: BarChart3 },
   quality: { to: '/quality', label: 'AI quality', icon: Gauge },

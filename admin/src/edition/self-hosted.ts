@@ -6,7 +6,7 @@ export const EDITION: AdminEdition = {
   nav: {
     pages: {
       home: '/ai-settings',
-      main: [CORE_NAV.aiSettings, CORE_NAV.templates, CORE_NAV.features, CORE_NAV.usage],
+      main: [CORE_NAV.aiSettings, CORE_NAV.features, CORE_NAV.usage],
       more: [CORE_NAV.quality, CORE_NAV.runs, CORE_NAV.audit, CORE_NAV.system],
     },
   },

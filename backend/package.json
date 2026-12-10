@@ -41,7 +41,6 @@
     "ops:storage-orphans": "pnpm build && node --env-file-if-exists=../.env.${APP_ENV:-dev} --env-file-if-exists=.env.${APP_ENV:-dev} dist/scripts/ops-storage-orphans.js",
     "ops:eval-cases": "pnpm build && node --env-file-if-exists=../.env.${APP_ENV:-dev} --env-file-if-exists=.env.${APP_ENV:-dev} dist/scripts/ops-eval-cases.js",
     "ops:delete-library-images": "pnpm build && node --env-file-if-exists=../.env.${APP_ENV:-dev} --env-file-if-exists=.env.${APP_ENV:-dev} dist/scripts/ops-delete-library-images.js",
-    "ops:import-templates": "pnpm build && node --env-file-if-exists=../.env.${APP_ENV:-dev} --env-file-if-exists=.env.${APP_ENV:-dev} dist/scripts/ops-import-templates.js",
     "ops:app-db-role": "pnpm build && node --env-file-if-exists=../.env.${APP_ENV:-dev} --env-file-if-exists=.env.${APP_ENV:-dev} dist/scripts/ops-app-db-role.js",
     "ops:owner-password": "pnpm build && node --env-file-if-exists=../.env.${APP_ENV:-dev} --env-file-if-exists=.env.${APP_ENV:-dev} dist/scripts/ops-owner-password.js",
     "ops:rotate-site-secrets": "pnpm build && node --env-file-if-exists=../.env.${APP_ENV:-dev} --env-file-if-exists=.env.${APP_ENV:-dev} --env-file-if-exists=.site-secrets.${APP_ENV:-dev} dist/scripts/ops-rotate-site-secrets.js",

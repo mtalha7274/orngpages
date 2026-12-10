@@ -32,25 +32,12 @@ export function startOnboardingLoader(queryClient: QueryClient) {
 }
 
 /**
- * MULTI-PROJECT M3.1 / PLAN-MODE-PLAN PM6: `/onboarding/new` and `/onboarding/templates` start a new project without
- * creating one: it's created when the first message is sent (or a template is used), so opening the page and leaving
- * leaves nothing behind. At the limit, "Your projects" explains it straight away. Old `?then=templates` links land
- * on the templates page.
+ * MULTI-PROJECT M3.1 / PLAN-MODE-PLAN PM6: `/onboarding/new` (and an edition's start pages under `/onboarding`) start
+ * a new project without creating one: it's created when the first message is sent (or the start page's choice is
+ * made), so opening the page and leaving leaves nothing behind. At the limit, "Your projects" explains it straight
+ * away.
  */
 export function newProjectLoader(queryClient: QueryClient) {
-  return async ({ request }: LoaderFunctionArgs) => {
-    const params = new URL(request.url).searchParams;
-    if (params.get('then') === 'templates') {
-      const template = params.get('template');
-      return redirect(
-        `/onboarding/templates${template ? `?template=${encodeURIComponent(template)}` : ''}`,
-      );
-    }
-    return atLimit(queryClient);
-  };
-}
-
-export function newTemplatesLoader(queryClient: QueryClient) {
   return () => atLimit(queryClient);
 }
 
@@ -61,7 +48,7 @@ async function atLimit(queryClient: QueryClient) {
     : null;
 }
 
-/** PM6: the new project, made when its first message is sent or a template is used. */
+/** PM6: the new project, made when its first message is sent or a start page's choice is made. */
 export async function createNewProject(queryClient: QueryClient): Promise<Project> {
   const project = await createProject();
   queryClient.setQueryData(queryKeys.project(project.id), project);

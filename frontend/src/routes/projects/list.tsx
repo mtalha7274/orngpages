@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   EllipsisVertical,
   ExternalLink,
-  LayoutTemplate,
   Plus,
   RotateCcw,
   Search,
@@ -32,7 +31,7 @@ import {
   renameProject,
   restoreProject,
 } from '@/features/projects/api';
-import { edition } from '@/edition/registry';
+import { edition, useStartChoices } from '@/edition/registry';
 import { projectHomePath } from '@/features/projects/home-redirect';
 import { forgetProject } from '@/features/projects/last-project';
 import { editedAgo, SITE_STATUS_LABEL, siteStatus } from '@/features/projects/site-status';
@@ -275,8 +274,9 @@ function RecentlyDeleted({
 export function Component() {
   // OS1.3.7: re-engagement's "pick up where you left off" (hosted).
   const ProjectsNudge = edition().ProjectsNudge;
-  // MCP-FIRST-PLAN MF2.2: no templates while the AI chat is off for this account.
-  const templates = useBuilderChat();
+  const builderChat = useBuilderChat();
+  // The edition's other ways to start (hosted: Templates; MCP-FIRST-PLAN MF2.2: not while the AI chat is off).
+  const startChoices = useStartChoices();
   // MF9.3: with the AI chat off, New project asks the owner's AI to make it (a popup).
   const newProject = useNewProjectClick();
   const ownAi = useHasFeature('mcp');
@@ -337,11 +337,15 @@ export function Component() {
         actions={
           none ? null : (
             <>
-              {templates && (
-                <Link to="/onboarding/templates" className={buttonVariants({ variant: 'outline' })}>
-                  <LayoutTemplate aria-hidden /> Templates
+              {startChoices.map((choice) => (
+                <Link
+                  key={choice.id}
+                  to={choice.href(null)}
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  <choice.icon aria-hidden /> {choice.label}
                 </Link>
-              )}
+              ))}
               {atLimit ? (
                 <Button disabled title={`You can have up to ${maxProjects} projects`}>
                   <Plus aria-hidden /> New project
@@ -404,7 +408,7 @@ export function Component() {
           className="min-h-[60vh] justify-center"
           title="No projects yet"
           description={
-            !templates
+            !builderChat
               ? 'Connect your AI and ask it to make your first project.'
               : ownAi
                 ? 'Ask your own AI to make one, or describe your business in our chat.'
@@ -415,11 +419,15 @@ export function Component() {
               <Link to="/onboarding/new" onClick={newProject} className={buttonVariants()}>
                 <Plus aria-hidden /> New project
               </Link>
-              {templates && (
-                <Link to="/onboarding/templates" className={buttonVariants({ variant: 'outline' })}>
-                  <LayoutTemplate aria-hidden /> Start from a template
+              {startChoices.map((choice) => (
+                <Link
+                  key={choice.id}
+                  to={choice.href(null)}
+                  className={buttonVariants({ variant: 'outline' })}
+                >
+                  <choice.icon aria-hidden /> {choice.listLabel}
                 </Link>
-              )}
+              ))}
             </div>
           }
         />

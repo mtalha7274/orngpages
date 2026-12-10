@@ -130,7 +130,7 @@ function Describe() {
       <div className="relative flex min-h-0 flex-1 flex-col" {...drop.handlers}>
         {drop.dragging && <DropOverlay />}
         <StartEmptyState
-          templatesHref="/onboarding/templates"
+          projectId={null}
           clone={
             canClone
               ? { onClick: () => void openWith('clone'), pending: opening === 'clone' }

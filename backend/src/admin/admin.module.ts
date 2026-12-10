@@ -4,9 +4,8 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AgentStoreModule } from '../agent/agent-store.module';
 import { AuthModule } from '../auth/auth.module';
-import { SiteTemplateEntity, UserEntity } from '../database/entities';
+import { UserEntity } from '../database/entities';
 import { QUEUE_NAMES } from '../queue/queue-names';
-import { TemplatesModule } from '../templates/templates.module';
 import { AdminAiSettingsController } from './admin-ai-settings.controller';
 import { AdminAuditModule } from './admin-audit.module';
 import { AdminAuthController } from './admin-auth.controller';
@@ -16,30 +15,27 @@ import { AdminReportsController } from './admin-reports.controller';
 import { AdminReportsService } from './admin-reports.service';
 import { AdminRunsService } from './admin-runs.service';
 import { AdminSessionService } from './admin-session.service';
-import { AdminTemplatesController } from './admin-templates.controller';
 import { AdminGuard } from './admin.guard';
 
 /**
  * ADMIN-PLAN: the operator dashboard's API (`/api/v1/admin/*`) on the api process, behind the admin login
- * (`AdminGuard`). The core's admin (OPEN-SOURCE-PLAN OS1.3): sign-in, AI settings, templates, features, AI usage and
- * quality, agent runs, the audit log and system health. The hosted product adds its operator pages (accounts, sites,
- * plans, re-engagement, the overview and credit ledger) in `cloud/admin/cloud-admin.module.ts`.
+ * (`AdminGuard`). The core's admin (OPEN-SOURCE-PLAN OS1.3): sign-in, AI settings, features, AI usage and quality,
+ * agent runs, the audit log and system health. The hosted product adds its operator pages (accounts, sites, plans,
+ * templates, re-engagement, the overview and credit ledger) in its own admin module.
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([UserEntity, SiteTemplateEntity]),
+    TypeOrmModule.forFeature([UserEntity]),
     JwtModule.register({}),
     // The system page's queue counts.
     BullModule.registerQueue(...Object.values(QUEUE_NAMES).map((name) => ({ name }))),
     AdminAuditModule,
     AuthModule,
     AgentStoreModule,
-    TemplatesModule,
   ],
   controllers: [
     AdminAuthController,
     AdminReportsController,
-    AdminTemplatesController,
     AdminFeaturesController,
     AdminAiSettingsController,
   ],

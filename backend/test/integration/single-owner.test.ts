@@ -154,6 +154,7 @@ describe('single-owner install', () => {
       'projects',
       'engagement/report',
       'held-sites',
+      'templates',
     ]) {
       // eslint-disable-next-line no-await-in-loop -- one signed-in agent, one request at a time
       hosted.push([path, (await get(path)).status]);
@@ -163,13 +164,14 @@ describe('single-owner install', () => {
     expect(features.map((feature) => feature.id)).toEqual(['builderChat', 'mcp']);
   });
 
-  it('has no hosted routes: billing, credits, OrngBot', async () => {
-    // Hosted, these answer 401 (they exist and want a sign-in); the core alone doesn't have them.
+  it('has no hosted routes: billing, credits, OrngBot, templates', async () => {
+    // Hosted, these answer 401 or 200 (they exist); the core alone doesn't have them.
     const statuses: [string, number][] = [];
     for (const path of [
       '/api/v1/billing/subscription',
       '/api/v1/billing/usage',
       '/api/v1/assistant/models',
+      '/api/v1/templates',
     ]) {
       // eslint-disable-next-line no-await-in-loop -- a handful of requests, one at a time
       statuses.push([path, (await http().get(path)).status]);

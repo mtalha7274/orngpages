@@ -15,10 +15,6 @@ import {
   SITE_RERENDER_JOB,
 } from './project-jobs';
 import { ProjectLifecycleService, type StoragePurgeJob } from './project-lifecycle.service';
-import {
-  TEMPLATE_THUMBNAIL_JOB,
-  TemplateThumbnailsService,
-} from '../templates/template-thumbnails.service';
 
 /** Consumes the `publishing` queue (B10.2.2, B10.2.6). Registered only in `PublishProcessingModule` — never
  * in the api process. Concurrency comes from `PUBLISH_WORKER_CONCURRENCY`. */
@@ -29,7 +25,6 @@ export class PublishProcessor extends WorkerHost implements OnApplicationBootstr
   constructor(
     private readonly deployments: DeploymentsService,
     private readonly lifecycle: ProjectLifecycleService,
-    private readonly templateThumbnails: TemplateThumbnailsService,
     private readonly config: AppConfigService,
     @InjectQueue(QUEUE_NAMES.publishing) private readonly queue: Queue,
   ) {
@@ -89,10 +84,6 @@ export class PublishProcessor extends WorkerHost implements OnApplicationBootstr
     }
     if (job.name === PROJECT_THUMBNAIL_JOB) {
       await this.lifecycle.captureThumbnail((job.data as { projectId: string }).projectId);
-      return;
-    }
-    if (job.name === TEMPLATE_THUMBNAIL_JOB) {
-      await this.templateThumbnails.capture((job.data as { templateId: string }).templateId);
       return;
     }
     if (job.name === PROJECT_STORAGE_PURGE_JOB) {

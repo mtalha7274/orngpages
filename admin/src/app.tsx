@@ -15,7 +15,6 @@ import { Login } from '@/pages/login';
 import { QualityPage } from '@/pages/quality';
 import { RunsPage } from '@/pages/runs';
 import { SystemPage } from '@/pages/system';
-import { TemplatesPage } from '@/pages/templates';
 import { UsagePage } from '@/pages/usage';
 
 const ME_KEY = ['me'];
@@ -89,7 +88,6 @@ export const router = createBrowserRouter([
       ...(EDITION.routes.some((route) => route.index)
         ? []
         : [{ index: true, element: <Navigate replace to={EDITION.nav.pages.home} /> }]),
-      { path: 'templates', Component: TemplatesPage },
       { path: 'features', Component: FeaturesPage },
       { path: 'ai-settings', Component: AiSettingsPage },
       { path: 'usage', Component: UsagePage },

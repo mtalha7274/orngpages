@@ -320,7 +320,7 @@ function switchConfig(row: AdminFeatureRow, enabled: boolean): ActionConfig {
     title: `${enabled ? 'Switch on' : 'Switch off'} ${row.name}${EDITION.perAccountFeatures ? ' for everyone' : ''}`,
     description: [
       chat && !enabled
-        ? 'Owners build with their own AI instead: templates hide, and AI chat runs still waiting are cancelled (nothing was charged for them).'
+        ? 'Owners build with their own AI instead: AI chat runs still waiting are cancelled (nothing was charged for them).'
         : null,
       kept > 0
         ? `${count(kept)} account${kept === 1 ? '' : 's'} on its "${enabled ? 'off' : 'on'}" list ${kept === 1 ? 'keeps' : 'keep'} ${enabled ? 'it off' : 'it'}.`

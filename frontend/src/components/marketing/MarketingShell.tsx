@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 const PAPER = '#fbfaf8';
 
 /**
- * The public pages' wrapper (landing, pricing, sign-in, templates, legal). Their look is fixed and light whatever the
+ * The public pages' wrapper (sign-in, help, and an edition's public pages). Their look is fixed and light whatever the
  * app's theme is (`.marketing` in globals.css), and while one is open the browser chrome (scrollbars, the address
  * bar tint) follows it too.
  */

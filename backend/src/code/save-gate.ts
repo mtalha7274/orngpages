@@ -34,7 +34,8 @@ export interface SaveGateInput {
   next: ReadonlyMap<string, string>;
   /** Files of the write that still don't parse (syntax-check.ts). */
   syntaxProblems?: readonly CodeDiagnostic[];
-  /** A model's write: follow the schema and save what builds. Off, the gate is all or nothing (owners, templates). */
+  /** A model's write: follow the schema and save what builds. Off, the gate is all or nothing (owners, whole-site
+   * writes). */
   forgiving: boolean;
   isLocked?: (path: string) => boolean;
   /** A model's write: the hosts published sites load images from. New images on any other host hold their file. */

@@ -8,7 +8,7 @@ import { discardHeldPrompt, landingAfterSignup } from '@/features/onboarding/sta
 
 /**
  * ANALYTICS-SEO-PLAN AS8.4: where Google sign-in lands. The API already set the session cookie, so the app's usual
- * refresh on load signs this tab in. A new account starts the description or template held from the landing page
+ * refresh on load signs this tab in. A new account starts the description or page held from the landing page
  * (kept in this tab across the trip to Google); an existing one goes where it was headed, as log-in does.
  */
 export function Component() {

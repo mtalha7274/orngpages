@@ -3,9 +3,9 @@ import { BaseEntity } from '../base.entity';
 import { microsColumn } from '../micros-column';
 
 /**
- * A site template (packages/shared `templates`): a finished code site an owner can start from instead of a first AI
- * build. Uploaded in the admin dashboard (or by `ops:import-templates`); the price and `published` are set there and
- * kept when a new design is uploaded for the same slug.
+ * A site template: a finished code site an owner can start from instead of a first AI build. Only an edition that
+ * offers templates uses this table (the hosted product, OPEN-SOURCE-PLAN OS2.5); it stays here with the core's
+ * migrations. The price and `published` are kept when a new design is uploaded for the same slug.
  */
 @Entity('site_templates')
 export class SiteTemplateEntity extends BaseEntity {
