@@ -76,17 +76,6 @@ function report(
 }
 
 const backendKeys = extractKeys(join(ROOT, 'backend/src/config/env.schema.ts'), SCHEMA_KEY_PATTERN);
-// OPEN-SOURCE-PLAN OS1.3.8: the hosted product's keys have their own schema and example, checked apart, so neither
-// carries the other's.
-const CLOUD_SCHEMA = join(ROOT, 'backend/src/cloud/config/cloud-env.ts');
-if (existsSync(CLOUD_SCHEMA)) {
-  // OS2.2.1: a core key the hosted product only makes stricter (`RESEND_API_KEY` required there) lives in the core's
-  // example, not here.
-  const hostedOnly = new Set(
-    [...extractKeys(CLOUD_SCHEMA, SCHEMA_KEY_PATTERN)].filter((key) => !backendKeys.has(key)),
-  );
-  report('backend (hosted)', hostedOnly, join(ROOT, 'backend/.env.cloud.example'));
-}
 // DY4.1: the site-secrets master key has its own file (kept out of the env files the `apps` container gets).
 report('backend', backendKeys, join(ROOT, 'backend/.env.example'), [
   join(ROOT, '.env.example'),
@@ -127,14 +116,6 @@ const frontendKeys = new Set(
   ),
 );
 report('frontend', frontendKeys, join(ROOT, 'frontend/.env.example'));
-const CLOUD_FRONTEND_SCHEMA = join(ROOT, 'frontend/src/cloud/lib/env.ts');
-if (existsSync(CLOUD_FRONTEND_SCHEMA)) {
-  report(
-    'frontend (hosted)',
-    extractKeys(CLOUD_FRONTEND_SCHEMA, SCHEMA_KEY_PATTERN),
-    join(ROOT, 'frontend/.env.cloud.example'),
-  );
-}
 
 if (failed) {
   console.error('\nEnv example drift detected — see above.');
