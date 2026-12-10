@@ -38,6 +38,7 @@ describe('redirect URIs (MCP-SERVER-PLAN 4.2)', () => {
     'http://localhost:8787/callback',
     'http://127.0.0.1:33418',
     'http://[::1]:5000/cb',
+    'http://orngpages.localhost/connect/orngbot/callback',
     'cursor://anysphere.cursor-mcp/oauth/callback',
     'com.example.app:/oauth',
   ])('lets an app register %s', (uri) => {
@@ -47,6 +48,7 @@ describe('redirect URIs (MCP-SERVER-PLAN 4.2)', () => {
   it.each([
     'http://evil.example/callback',
     'http://localhost.evil.example/cb',
+    'http://evil.localhost.example/cb',
     'https://claude.ai/cb#frag',
     'https://user:pass@claude.ai/cb',
     'javascript:alert(1)',

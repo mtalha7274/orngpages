@@ -104,6 +104,9 @@ export const PublicBotSchema = z.object({
   position: z.enum(['right', 'left']),
   paused: z.boolean(),
   logoUrl: z.string().nullable(),
+  /** The websites the popup may run on (a domain also allows its subdomains); `allowedDomains` in `PATCH /bots/{id}`.
+   * Older OrngBot servers leave it out. */
+  allowedDomains: z.array(z.string()).optional(),
   /** BA22: the model it answers with (`GET /models` lists the choices). */
   model: AssistantModelSchema,
   /** SECURITY-FIXES-PLAN SF8.3: answers a popup visitor who passed the human check may get, a minute and a day. */

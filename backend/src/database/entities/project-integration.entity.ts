@@ -10,6 +10,11 @@ export interface OrngBotIntegrationOptions {
   scopes?: ApiKeyScope[];
   /** OC2.3: the key reaches every bot of the account (false: limited to chosen ones). */
   allBots?: boolean;
+  /**
+   * OPEN-SOURCE-PLAN OS0.7: with another server's OrngBot (`ORNGBOT_URL`), the popup's script there (the bot's own
+   * embed snippet) and the origins the site's CSP lets it use (its widget host and the logo's host).
+   */
+  widget?: { script: string; origins: string[] };
 }
 
 /**

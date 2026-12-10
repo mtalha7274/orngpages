@@ -24,6 +24,8 @@ export interface DeploymentManifest {
     frames?: string[];
     /** CLONE-ORIGINAL-PLAN CO6.1: a cloned site's original addresses. */
     origins?: CloneOrigins;
+    /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot popup (its script, calls and logo). */
+    widget?: string[];
   };
   formKeys: string[];
   contentVersion: number;
@@ -50,7 +52,7 @@ export interface RenderDeploymentInput {
   /** AS1: search settings, structured-data facts, icons and the last render's stamps. */
   seo?: SiteSeoInput;
   /** ORNGBOT-PLAN OB10.3: the chat assistant's popup, when the project has it (SF8.5: and its widget host). */
-  assistant?: { publicId: string; frameOrigin?: string };
+  assistant?: { publicId: string; frameOrigin?: string; script?: string; origins?: string[] };
   /** SECURITY-FIXES-PLAN SF2.1: the "Report abuse" link, when reports are on. */
   reportLink?: { url: string; everyPage: boolean };
   /** K4: an app published on sample data: a demo, with its sample data in its pages. */

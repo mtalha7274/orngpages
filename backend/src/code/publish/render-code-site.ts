@@ -113,8 +113,10 @@ export interface RenderCodeSiteInput {
   seo?: SiteSeoInput;
   /** ORNGBOT-PLAN OB10.3: the project's chat assistant, on a live render only. Without it the output is unchanged
    * (the golden test); with it every page loads the popup from the site's own `/_bot/v1.js`. `frameOrigin`
-   * (SECURITY-FIXES-PLAN SF8.5): the widget host the popup frames its human check from, added to `frame-src`. */
-  assistant?: { publicId: string; frameOrigin?: string };
+   * (SECURITY-FIXES-PLAN SF8.5): the widget host the popup frames its human check from, added to `frame-src`.
+   * `script` (OPEN-SOURCE-PLAN OS0.7): the popup is another server's OrngBot's, loaded from there instead of the site's
+   * own `/_bot/v1.js`; `origins` are what it uses there (its widget host, the logo's host), added to the page's CSP. */
+  assistant?: { publicId: string; frameOrigin?: string; script?: string; origins?: string[] };
   /** SECURITY-FIXES-PLAN SF2.1: the "Report abuse" link, on a live render only, when reports are on. `everyPage` for
    * free sites; otherwise only store pages get it. Without it the output is unchanged (the golden test). */
   reportLink?: { url: string; everyPage: boolean };
@@ -434,7 +436,9 @@ export async function renderCodeSite(
       : undefined;
   const common = {
     assistantScript: assistant
-      ? `<script src="/_bot/v1.js" defer data-orngpages-bot="${escapeHtml(assistant.publicId)}"></script>`
+      ? assistant.script
+        ? `<script src="${escapeHtml(assistant.script)}" defer data-bot="${escapeHtml(assistant.publicId)}"></script>`
+        : `<script src="/_bot/v1.js" defer data-orngpages-bot="${escapeHtml(assistant.publicId)}"></script>`
       : undefined,
     lang: manifest.locale,
     siteName: manifest.name,
@@ -619,9 +623,11 @@ export async function renderCodeSite(
       scripts: [cspHash(script)],
       styles: [cspHash(css)],
       // OB10.3: the popup is a file on the site's own origin, like the islands.
-      ...(hasIslands || hasApp || assistant ? { self: true } : {}),
+      ...(hasIslands || hasApp || (assistant && !assistant.script) ? { self: true } : {}),
       // SF8.5: and frames its human check from the widget host.
       ...(assistant?.frameOrigin ? { frames: [assistant.frameOrigin] } : {}),
+      // OS0.7: another server's popup loads, calls and shows its logo from there.
+      ...(assistant?.script && assistant.origins?.length ? { widget: assistant.origins } : {}),
       // CO6.1: a clone (its kept original CSS) loads from and sends to the original's addresses.
       ...(usesOriginalCss(input.files)
         ? {

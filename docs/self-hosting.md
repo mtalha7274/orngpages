@@ -88,6 +88,17 @@ codex mcp login orngpages
 Use your own dashboard's address (`http://orngpages.localhost/mcp` when trying it on your computer). You can see and
 disconnect them in Account, Connected apps. `MCP_SERVER_ENABLED=false` in `.env` turns the server off.
 
+## The Chatbot
+
+A project's Chatbot tab puts an OrngBot chat popup on the site, answering visitors from the site's own pages. It
+connects to the live OrngBot at [bot.orngpages.com](https://bot.orngpages.com): press **Connect with OrngBot**, sign in
+or sign up there, and approve. The bot is yours on OrngBot, with its own plans and credits; this server only keeps
+the key you approved, sends the published pages to the bot's memory, copies its leads into the project's Leads and
+adds the popup to the site (its address is added to the bot's allowed websites by itself).
+
+The way back from OrngBot must be `https://`, or `http://` on this computer (`localhost` or `*.localhost`), so a trial
+on another machine over plain `http://` can't connect. `ORNGBOT_URL=` (empty) in `.env` turns the Chatbot off.
+
 ## The terminal
 
 The builder can open a terminal in each project's folder, so you build with the AI you already pay for: run

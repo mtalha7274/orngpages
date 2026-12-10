@@ -342,6 +342,13 @@ export const envGroups = {
       (value) => (value === '' ? undefined : value),
       z.url().optional(),
     ),
+    /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot that projects connect to (self-hosted: the live one,
+     * `https://bot.orngpages.com`): "Connect with OrngBot", its public API and its popup all go there, and the bots are
+     * paid on the owners' OrngBot plans. Empty: this server's own OrngBot (`ASSISTANT_ENABLED`). */
+    ORNGBOT_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url({ protocol: /^https?$/ }).optional(),
+    ),
     /** OB0.8: the host outside sites load the popup from (`<label>.ROOT_DOMAIN`, a reserved label). */
     ASSISTANT_WIDGET_LABEL: z
       .string()

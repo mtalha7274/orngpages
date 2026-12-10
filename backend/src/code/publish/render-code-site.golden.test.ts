@@ -99,6 +99,41 @@ describe('published site output (golden, ORNGBOT-PLAN OB10.4)', () => {
     expect(preview.files.some((file) => file.body.includes('/_bot/v1.js'))).toBe(false);
   }, 60_000);
 
+  it("loads another server's popup from there, with its origins in the CSP (OPEN-SOURCE-PLAN OS0.7)", async () => {
+    const input = {
+      files: await fixtureFiles(),
+      siteUrl: 'https://example.test',
+      publishedAt: new Date('2026-09-26T00:00:00Z'),
+      formEndpoint: '/_forms/contact',
+      siteSettings: FIXTURE_SETTINGS,
+      assets: FIXTURE_ASSETS,
+    };
+    const builder = new SiteBuildService();
+    const without = await renderCodeSite(builder, input);
+    const withBot = await renderCodeSite(builder, {
+      ...input,
+      assistant: {
+        publicId: 'b_7KQ2M9xxab',
+        frameOrigin: 'https://widget.bot.test',
+        script: 'https://widget.bot.test/_bot/v1.js',
+        origins: ['https://widget.bot.test', 'https://api.bot.test'],
+      },
+    });
+    const tag =
+      '<script src="https://widget.bot.test/_bot/v1.js" defer data-bot="b_7KQ2M9xxab"></script>';
+    expect(withBot.cspHashes).toEqual({
+      ...without.cspHashes,
+      frames: ['https://widget.bot.test'],
+      widget: ['https://widget.bot.test', 'https://api.bot.test'],
+    });
+    const home = withBot.files.find((file) => file.path === 'index.html')!;
+    expect(home.body).toBe(
+      without.files
+        .find((file) => file.path === 'index.html')!
+        .body.replace('</body></html>', `${tag}</body></html>`),
+    );
+  }, 60_000);
+
   it('adds only the report link, at the end of every page of a free site (SECURITY-FIXES-PLAN SF2.1)', async () => {
     const input = {
       files: await fixtureFiles(),
