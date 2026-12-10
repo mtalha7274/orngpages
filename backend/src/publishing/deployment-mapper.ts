@@ -5,6 +5,7 @@ import type {
   DeploymentStatus as DbDeploymentStatus,
 } from '../database/entities';
 import type { ProjectEntity } from '../database/entities';
+import { siteOrigin } from '../projects/live-url';
 
 /**
  * The frontend never sees `SUPERSEDED` (F9.4's versions list distinguishes "current" purely by list
@@ -27,9 +28,11 @@ export function toDeploymentResponse(
   project: Pick<ProjectEntity, 'slug' | 'customDomain'>,
   config: AppConfigService,
 ): Deployment {
-  const { ROOT_DOMAIN } = config.get('core');
+  const core = config.get('core');
   const isLive = deployment.status === 'LIVE' || deployment.status === 'SUPERSEDED';
-  const url = isLive ? `https://${project.customDomain ?? `${project.slug}.${ROOT_DOMAIN}`}` : null;
+  const url = isLive
+    ? siteOrigin(project.customDomain ?? `${project.slug}.${core.ROOT_DOMAIN}`, core)
+    : null;
 
   return {
     id: deployment.id,

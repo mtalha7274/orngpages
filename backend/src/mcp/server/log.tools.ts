@@ -218,7 +218,7 @@ export class McpLogTools {
           project: {
             name: project.name,
             status: project.status,
-            liveUrl: computeLiveUrl(project, this.config.get('core').ROOT_DOMAIN),
+            liveUrl: computeLiveUrl(project, this.config.get('core')),
             pages: siteListing(files).pages.map((page) => `${page.path} (${page.file})`),
             warnings: [
               ...checked.problems,

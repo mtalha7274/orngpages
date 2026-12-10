@@ -10,7 +10,6 @@ export function toProjectResponse(
   liveContentVersion: number | null,
   config: AppConfigService,
 ): Project {
-  const { ROOT_DOMAIN } = config.get('core');
   return {
     id: project.id,
     name: project.name,
@@ -21,7 +20,7 @@ export function toProjectResponse(
     intakeCompletedAt: project.intakeCompletedAt?.toISOString() ?? null,
     contentVersion: project.contentVersion,
     liveContentVersion,
-    liveUrl: computeLiveUrl(project, ROOT_DOMAIN),
+    liveUrl: computeLiveUrl(project, config.get('core')),
     customDomain: project.customDomain,
     publishedAt: project.publishedAt?.toISOString() ?? null,
     createdAt: project.createdAt.toISOString(),

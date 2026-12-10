@@ -46,8 +46,8 @@ Open source, self-hosted, made for small businesses.
 
 ## Run it yourself
 
-You need [Git](https://git-scm.com/downloads) and Docker. On your computer it runs at `https://orngpages.localhost`
-and needs ports 80 and 443 free; on a server, at your own domains.
+You need [Git](https://git-scm.com/downloads) and Docker. On your computer it runs at `http://orngpages.localhost`
+and needs port 80 free, with no certificate to set up; on a server, at your own domains over HTTPS.
 
 <details>
 <summary><b>macOS</b></summary>
@@ -62,12 +62,7 @@ and needs ports 80 and 443 free; on a server, at your own domains.
    docker compose up -d --build
    ```
 
-3. Trust the local certificate, so the browser stops warning:
-
-   ```sh
-   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
-   sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain root.crt
-   ```
+3. Open `http://orngpages.localhost`.
 
 </details>
 
@@ -85,15 +80,7 @@ and needs ports 80 and 443 free; on a server, at your own domains.
    docker compose up -d --build
    ```
 
-4. Trust the local certificate, so the browser stops warning:
-
-   ```sh
-   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
-   explorer.exe .
-   ```
-
-   Double-click `root.crt`, then **Install Certificate** → **Local Machine** → **Place all certificates in the
-   following store** → **Trusted Root Certification Authorities**.
+4. Open `http://orngpages.localhost` in your Windows browser.
 
 </details>
 
@@ -110,13 +97,7 @@ and needs ports 80 and 443 free; on a server, at your own domains.
    docker compose up -d --build
    ```
 
-3. Trust the local certificate, so the browser stops warning (Debian and Ubuntu; Firefox and Chrome may also need it
-   imported in their own certificate settings):
-
-   ```sh
-   docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .
-   sudo cp root.crt /usr/local/share/ca-certificates/orngpages.crt && sudo update-ca-certificates
-   ```
+3. Open `http://orngpages.localhost`.
 
 </details>
 

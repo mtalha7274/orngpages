@@ -222,8 +222,8 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
   const status = siteStatus(project);
   const changeCount = changesSincePublish(project);
   const upToDate = !isFirstPublish && status !== 'offline' && changeCount === 0;
-  const liveUrl =
-    project.customDomain && project.liveUrl ? `https://${project.customDomain}` : project.liveUrl;
+  // Already the custom domain once one is connected, on the scheme the site is served on.
+  const liveUrl = project.liveUrl;
 
   if (step === 'progress') {
     return (

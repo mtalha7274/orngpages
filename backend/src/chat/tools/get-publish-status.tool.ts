@@ -4,7 +4,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../../config/app-config.service';
 import { DeploymentEntity } from '../../database/entities';
-import { computeLiveUrl } from '../../projects/live-url';
+import { computeLiveUrl, siteOrigin } from '../../projects/live-url';
 import { AgentTool } from './agent-tool.decorator';
 import type { AgentTool as IAgentTool, ToolContext, ToolResult } from './agent-tool.interface';
 
@@ -35,8 +35,10 @@ export class GetPublishStatusTool implements IAgentTool<GetPublishStatusInput> {
     return {
       ok: true,
       status: project.status,
-      liveUrl: computeLiveUrl(project, this.config.get('core').ROOT_DOMAIN),
-      customDomainUrl: project.customDomain ? `https://${project.customDomain}` : null,
+      liveUrl: computeLiveUrl(project, this.config.get('core')),
+      customDomainUrl: project.customDomain
+        ? siteOrigin(project.customDomain, this.config.get('core'))
+        : null,
       unpublishedChangeCount: Math.max(project.contentVersion - (live?.contentVersion ?? 0), 0),
       lastPublishedAt: project.publishedAt?.toISOString() ?? null,
     };

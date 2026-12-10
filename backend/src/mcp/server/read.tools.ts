@@ -117,7 +117,7 @@ export class McpReadTools {
         ),
       }),
       run: async (ctx) => {
-        const rootDomain = this.config.get('core').ROOT_DOMAIN;
+        const core = this.config.get('core');
         const [user, plan] = await Promise.all([
           this.users.findOne({
             where: { id: ctx.auth.userId },
@@ -137,7 +137,7 @@ export class McpReadTools {
               id: project.id,
               name: project.name,
               status: project.status,
-              liveUrl: computeLiveUrl(project, rootDomain),
+              liveUrl: computeLiveUrl(project, core),
               updatedAt: project.updatedAt.toISOString(),
               unreadMessages: unread.get(project.id) ?? 0,
             }));
@@ -249,7 +249,7 @@ export class McpReadTools {
           capabilities: project.capabilities ?? [],
           publish: {
             status: project.status,
-            liveUrl: computeLiveUrl(project, this.config.get('core').ROOT_DOMAIN),
+            liveUrl: computeLiveUrl(project, this.config.get('core')),
             latest: deployment
               ? {
                   deploymentId: deployment.id,

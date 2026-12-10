@@ -5,8 +5,8 @@ import { toDeploymentResponse } from './deployment-mapper';
 
 const config = new AppConfigService({
   ROOT_DOMAIN: 'lvh.me',
-  APP_URL: 'http://localhost:5173',
-  API_URL: 'http://localhost:3000',
+  APP_URL: 'https://app.lvh.me',
+  API_URL: 'https://app.lvh.me',
 });
 
 function deployment(overrides: Partial<DeploymentEntity>): DeploymentEntity {
@@ -53,6 +53,16 @@ describe('toDeploymentResponse (B10.5.1)', () => {
       config,
     );
     expect(response.url).toBe('https://acme.com');
+  });
+
+  it("serves the site on the dashboard's scheme: http on a trial on this computer", () => {
+    const local = new AppConfigService({
+      ROOT_DOMAIN: 'orngpages.localhost',
+      APP_URL: 'http://orngpages.localhost',
+      API_URL: 'http://orngpages.localhost',
+    });
+    const response = toDeploymentResponse(deployment({ status: 'LIVE' }), project, local);
+    expect(response.url).toBe('http://acme.orngpages.localhost');
   });
 
   it('reports a null url for a deployment that never went live', () => {
