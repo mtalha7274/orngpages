@@ -1,13 +1,6 @@
 import type { DeletedProject, Project } from '@repo/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  EllipsisVertical,
-  ExternalLink,
-  Plus,
-  RotateCcw,
-  Search,
-  FolderPlus,
-} from 'lucide-react';
+import { EllipsisVertical, ExternalLink, Plus, RotateCcw, Search, FolderPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from '@/lib/toast';

@@ -1,12 +1,4 @@
-import {
-  Activity,
-  BarChart3,
-  Bot,
-  Gauge,
-  ScrollText,
-  Server,
-  ToggleRight,
-} from 'lucide-react';
+import { Activity, BarChart3, Bot, Gauge, ScrollText, Server, ToggleRight } from 'lucide-react';
 import type { NavItem } from './types';
 
 /** The core admin's pages (OPEN-SOURCE-PLAN OS1.3), for an edition's nav. */
