@@ -98,7 +98,13 @@ services:
   api:
     <<: [*with-master, *backend]
     command: ['api']
+    # With the Terminal on (OS5, TERMINAL_ENABLED), Claude Code or Codex runs in here too: give it 2g or more
+    # (docs/self-hosting.md, "The terminal").
     mem_limit: 768m
+    # OS5.3: the Terminal's project folders and its shell's HOME (Claude Code's and Codex's sign-in), kept across
+    # updates. Unused while the Terminal is off.
+    volumes:
+      - terminal-data:/data/terminal
     healthcheck:
       test:
         - CMD
@@ -252,3 +258,4 @@ volumes:
   s3-data:
   caddy-data:
   caddy-config:
+  terminal-data:
