@@ -46,15 +46,23 @@ export function Component() {
   // Every tab of the project panel (router: the builder's children) shows the panel; the bare builder shows the preview.
   const tab = useMatch({ path: '/projects/:projectId/:tab', end: false })?.params.tab;
   const view: BuilderView =
-    tab === 'code' ? 'code' : tab && PANEL_TABS.has(tab) ? 'manage' : 'preview';
+    tab === 'code'
+      ? 'code'
+      : tab === 'terminal'
+        ? 'terminal'
+        : tab && PANEL_TABS.has(tab)
+          ? 'manage'
+          : 'preview';
   const navigate = useNavigate();
   // CODE-EXPORT-PLAN CE9.2: the server can turn the Code view off; its address then opens the preview.
   const codeView = project.codeView !== false;
+  // OS5: the same for the Terminal on an install without it.
+  const terminal = project.terminal === true;
   useEffect(() => {
-    if (!codeView && view === 'code') {
+    if ((!codeView && view === 'code') || (!terminal && view === 'terminal')) {
       void navigate(`/projects/${project.id}`, { replace: true });
     }
-  }, [codeView, view, navigate, project.id]);
+  }, [codeView, terminal, view, navigate, project.id]);
 
   // ?welcome=1 (set by F5.4.2 on applying a design): the welcome message is already the newest, so the
   // message list's default stick-to-bottom behavior scrolls to it. Drop the param once we've used it (F6.5.1).

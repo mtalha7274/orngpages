@@ -228,7 +228,12 @@ export function TopBar({
         {/* Preview | Site first, right at the chat's edge. Its side and the actions' side share the room
          * equally, so the address between them sits centered over the preview. */}
         <div className="flex min-w-max flex-1 basis-0 items-center">
-          <ViewToggle projectId={project.id} view={view} showCode={project.codeView !== false} />
+          <ViewToggle
+            projectId={project.id}
+            view={view}
+            showCode={project.codeView !== false}
+            showTerminal={project.terminal === true}
+          />
         </div>
         {view === 'code' ? (
           // CE1.2: in the Code view, the device and address give way to Download and GitHub.

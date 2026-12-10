@@ -57,6 +57,29 @@ export const envGroups = {
       (value) => (value === '' ? undefined : value),
       z.coerce.number().positive().optional(),
     ),
+    /** OPEN-SOURCE-PLAN OS5: the builder's Terminal (ttyd in the project's folder, behind the owner's sign-in). Only a
+     * self-hosted single-owner install can turn it on; the hosted edition never loads it. */
+    TERMINAL_ENABLED: z.stringbool().default(false),
+    /** OS5.1: where each project's folder is written (`<dir>/<projectId>`). Empty: `~/orngpages-projects`. */
+    TERMINAL_PROJECTS_DIR: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    /** OS5.2: the ttyd program (a name on PATH, or a full path). */
+    TERMINAL_TTYD_PATH: z.string().min(1).default('ttyd'),
+    /** OS5.2: the shell ttyd starts. Empty: `$SHELL`, else /bin/bash. */
+    TERMINAL_SHELL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    /** OS5.3: the shell's HOME, where Claude Code and Codex keep their sign-in. Empty: the app's own HOME (natively,
+     * yours, so the login you already have is shared). The Docker setup points it at a volume. */
+    TERMINAL_HOME: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    /** OS5.2: a terminal with no traffic for this long is stopped (its folder stays). */
+    TERMINAL_IDLE_MINUTES: positiveInt.default(30),
   }),
   db: z.object({
     DATABASE_URL: z.url(),

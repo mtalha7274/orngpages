@@ -86,7 +86,8 @@ export function dashboardConfig(mode: string, edition?: EditionOptions): UserCon
   // Same-origin API keeps the refresh cookie first-party. No buffering, so SSE streams pass through.
   const api = rootEnv.API_URL || 'http://localhost:3000';
   const proxy = {
-    '/api': { target: api, changeOrigin: true },
+    // OPEN-SOURCE-PLAN OS5: `ws` for the Terminal's WebSocket (`/api/v1/projects/:id/terminal/tty/ws`).
+    '/api': { target: api, changeOrigin: true, ws: true },
     // MCP-SERVER-PLAN 4.1: the MCP endpoint and its discovery documents live on the app's own address (as in production,
     // where Caddy sends them to the api). Origin is kept, so the MCP endpoint's Origin check sees the browser's.
     '/mcp': { target: api },

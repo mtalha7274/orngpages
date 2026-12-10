@@ -1,0 +1,365 @@
+import { randomBytes } from 'node:crypto';
+import { createServer, connect } from 'node:net';
+import type { Readable } from 'node:stream';
+import type { ProjectFolderSync, SyncStatus } from './folder-sync';
+
+/** The bit of a child process the sessions use (a fake in tests). */
+export interface SpawnedProcess {
+  readonly pid?: number;
+  readonly stderr?: Readable | null;
+  kill(signal?: NodeJS.Signals): boolean;
+  once(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): this;
+  once(event: 'error', listener: (error: Error) => void): this;
+  on(event: 'error', listener: (error: Error) => void): this;
+}
+
+export type Spawner = (
+  command: string,
+  args: string[],
+  options: { cwd: string; env: Record<string, string> },
+) => SpawnedProcess;
+
+export interface TerminalSessionsConfig {
+  ttydPath: string;
+  shell: string;
+  /** The shell's HOME. */
+  home: string;
+  /** Whether HOME is our own (the Docker volume): then npm's global installs go there too. */
+  ownHome: boolean;
+  idleMs: number;
+  /** The proxy's path for a project: ttyd serves under it (`--base-path`). */
+  basePath: (projectId: string) => string;
+}
+
+export interface TerminalSessionsDeps {
+  spawn: Spawner;
+  config: TerminalSessionsConfig;
+  /** Writes the folder (and the rules files) and starts its watcher. */
+  openFolder: (projectId: string) => Promise<ProjectFolderSync>;
+  /** The project's current code version, polled to pull other writers' saves into the folder. */
+  head: (projectId: string) => Promise<string | null>;
+  findPort?: () => Promise<number>;
+  waitForPort?: (port: number, child: SpawnedProcess, timeoutMs: number) => Promise<void>;
+  now?: () => number;
+  log?: (message: string) => void;
+  /** How often other writers' saves are looked for (ms). */
+  pollMs?: number;
+  /** The process env the shell's allowlist is taken from. */
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface TerminalSession {
+  projectId: string;
+  userId: string;
+  port: number;
+  /** ttyd's basic-auth credential, `user:password` in base64: only our proxy sends it. */
+  authorization: string;
+  folder: string;
+  startedAt: number;
+  lastActivity: number;
+  sync: ProjectFolderSync;
+}
+
+interface Running extends TerminalSession {
+  child: SpawnedProcess;
+  poll: NodeJS.Timeout | null;
+  head: string | null;
+  stopping: boolean;
+}
+
+/** Why a terminal couldn't start, with what to tell the owner. */
+export class TerminalStartError extends Error {
+  constructor(
+    readonly code: 'TTYD_MISSING' | 'TTYD_FAILED' | 'TOO_MANY',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** At most this many terminals run at once (one owner; each holds a shell and, often, an AI CLI). */
+export const MAX_SESSIONS = 5;
+const START_TIMEOUT_MS = 8000;
+
+/** Variables the shell may see from the app's environment; everything else (database URLs, keys, secrets) stays out. */
+const ENV_ALLOWLIST = [
+  'PATH',
+  'USER',
+  'LOGNAME',
+  'LANG',
+  'LANGUAGE',
+  'TZ',
+  'TMPDIR',
+  'SSH_AUTH_SOCK',
+  'XDG_CONFIG_HOME',
+  'XDG_DATA_HOME',
+  'XDG_CACHE_HOME',
+  'XDG_STATE_HOME',
+  'XDG_RUNTIME_DIR',
+];
+
+/** OS5.2: the shell's environment: an allowlist of the app's, never its secrets. */
+export function shellEnv(
+  source: NodeJS.ProcessEnv,
+  config: Pick<TerminalSessionsConfig, 'home' | 'shell' | 'ownHome'>,
+  projectId: string,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const key of ENV_ALLOWLIST) {
+    const value = source[key];
+    if (typeof value === 'string') env[key] = value;
+  }
+  for (const [key, value] of Object.entries(source)) {
+    if (/^LC_[A-Z]+$/.test(key) && typeof value === 'string') env[key] = value;
+  }
+  env.HOME = config.home;
+  env.SHELL = config.shell;
+  env.TERM = 'xterm-256color';
+  env.COLORTERM = 'truecolor';
+  env.ORNGPAGES_PROJECT_ID = projectId;
+  if (config.ownHome) {
+    // OS5.3: in Docker, `npm i -g @anthropic-ai/claude-code` goes to the volume and survives updates.
+    env.NPM_CONFIG_PREFIX = `${config.home}/.npm-global`;
+    env.PATH = `${config.home}/.npm-global/bin:${config.home}/.local/bin:${env.PATH ?? '/usr/local/bin:/usr/bin:/bin'}`;
+  }
+  return env;
+}
+
+/** ttyd's command line: loopback only, its own credential, writable, served under our proxy's path. */
+export function ttydArgs(options: {
+  port: number;
+  credential: string;
+  basePath: string;
+  shell: string;
+}): string[] {
+  return [
+    '--interface',
+    '127.0.0.1',
+    '--port',
+    String(options.port),
+    '--base-path',
+    options.basePath,
+    '--credential',
+    options.credential,
+    '--writable',
+    '--ping-interval',
+    '30',
+    '--client-option',
+    'disableLeaveAlert=true',
+    '--client-option',
+    'titleFixed=Terminal',
+    options.shell,
+    '-l',
+  ];
+}
+
+/** A free loopback port (asked of the OS, then released for ttyd to take). */
+export function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.unref();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close(() => (port ? resolve(port) : reject(new Error('No free port.'))));
+    });
+  });
+}
+
+/** Resolves once something accepts connections on the port; rejects if the child exits first or time runs out. */
+export function waitForPort(port: number, child: SpawnedProcess, timeoutMs: number): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const finish = (error?: Error) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => finish(new Error('ttyd did not start in time.')), timeoutMs);
+    child.once('exit', (code) => finish(new Error(`ttyd stopped (exit ${code ?? 'signal'}).`)));
+    child.once('error', (error) => finish(error));
+    const attempt = () => {
+      if (done) return;
+      const socket = connect({ host: '127.0.0.1', port });
+      socket.once('connect', () => {
+        socket.destroy();
+        finish();
+      });
+      socket.once('error', () => {
+        socket.destroy();
+        setTimeout(attempt, 100);
+      });
+    };
+    attempt();
+  });
+}
+
+/**
+ * OPEN-SOURCE-PLAN OS5.2: one ttyd per project, started in its folder on loopback with a random port and its own
+ * credential, reachable only through our proxy (`TerminalProxy`). Stopped when idle for `idleMs` (no traffic either
+ * way), on Stop, and when the app shuts down. The folder's sync runs while the terminal does.
+ */
+export class TerminalSessions {
+  private readonly sessions = new Map<string, Running>();
+  private readonly starting = new Map<string, Promise<TerminalSession>>();
+
+  constructor(private readonly deps: TerminalSessionsDeps) {}
+
+  private now(): number {
+    return this.deps.now?.() ?? Date.now();
+  }
+
+  get(projectId: string): TerminalSession | null {
+    return this.sessions.get(projectId) ?? null;
+  }
+
+  /** Any traffic through the proxy keeps the terminal alive. */
+  touch(projectId: string): void {
+    const session = this.sessions.get(projectId);
+    if (session) session.lastActivity = this.now();
+  }
+
+  status(projectId: string): SyncStatus | null {
+    return this.sessions.get(projectId)?.sync.status ?? null;
+  }
+
+  /** The running terminal, or a new one. Concurrent calls for a project share one start. */
+  start(projectId: string, userId: string): Promise<TerminalSession> {
+    const running = this.sessions.get(projectId);
+    if (running && !running.stopping) {
+      running.lastActivity = this.now();
+      return Promise.resolve(running);
+    }
+    const pending = this.starting.get(projectId);
+    if (pending) return pending;
+    const started = this.launch(projectId, userId).finally(() => this.starting.delete(projectId));
+    this.starting.set(projectId, started);
+    return started;
+  }
+
+  private async launch(projectId: string, userId: string): Promise<TerminalSession> {
+    if (this.sessions.size + this.starting.size >= MAX_SESSIONS) {
+      throw new TerminalStartError(
+        'TOO_MANY',
+        `${MAX_SESSIONS} terminals are open already. Close one (or wait for an idle one to stop) and try again.`,
+      );
+    }
+    const { config } = this.deps;
+    const sync = await this.deps.openFolder(projectId);
+    const port = await (this.deps.findPort ?? freePort)();
+    const credential = `terminal:${randomBytes(24).toString('base64url')}`;
+    let child: SpawnedProcess;
+    try {
+      child = this.deps.spawn(
+        config.ttydPath,
+        ttydArgs({ port, credential, basePath: config.basePath(projectId), shell: config.shell }),
+        { cwd: sync.folder, env: shellEnv(this.deps.env ?? process.env, config, projectId) },
+      );
+    } catch (error) {
+      await sync.close();
+      throw startError(error);
+    }
+    // A child's 'error' with no listener would take the app down; `waitForPort` hears the first one.
+    child.on('error', (error) =>
+      this.deps.log?.(`terminal.error projectId=${projectId}: ${error.message}`),
+    );
+    try {
+      await (this.deps.waitForPort ?? waitForPort)(port, child, START_TIMEOUT_MS);
+    } catch (error) {
+      child.kill('SIGTERM');
+      await sync.close();
+      throw startError(error);
+    }
+    const now = this.now();
+    const session: Running = {
+      projectId,
+      userId,
+      port,
+      authorization: `Basic ${Buffer.from(credential).toString('base64')}`,
+      folder: sync.folder,
+      startedAt: now,
+      lastActivity: now,
+      sync,
+      child,
+      poll: null,
+      head: await this.deps.head(projectId).catch(() => null),
+      stopping: false,
+    };
+    child.once('exit', (code, signal) => {
+      this.deps.log?.(
+        `terminal.exit projectId=${projectId} code=${code ?? '-'} signal=${signal ?? '-'}`,
+      );
+      void this.cleanUp(session);
+    });
+    session.poll = setInterval(() => void this.pollHead(session), this.deps.pollMs ?? 2000);
+    session.poll.unref?.();
+    this.sessions.set(projectId, session);
+    this.deps.log?.(`terminal.start projectId=${projectId} port=${port}`);
+    return session;
+  }
+
+  private async pollHead(session: Running): Promise<void> {
+    if (session.stopping) return;
+    const head = await this.deps.head(session.projectId).catch(() => session.head);
+    if (head !== session.head) {
+      session.head = head;
+      await session.sync.pull();
+    }
+  }
+
+  /** Stops a project's terminal (its folder stays). */
+  async stop(projectId: string, reason = 'stop'): Promise<boolean> {
+    const session = this.sessions.get(projectId);
+    if (!session) return false;
+    this.deps.log?.(`terminal.stop projectId=${projectId} reason=${reason}`);
+    session.stopping = true;
+    session.child.kill('SIGTERM');
+    // ttyd hangs up its shell on SIGTERM; one that doesn't stop is killed.
+    const force = setTimeout(() => session.child.kill('SIGKILL'), 3000);
+    force.unref?.();
+    session.child.once('exit', () => clearTimeout(force));
+    await this.cleanUp(session);
+    return true;
+  }
+
+  /** Stops every terminal idle for longer than `idleMs`. Returns the projects stopped. */
+  async sweep(): Promise<string[]> {
+    const cutoff = this.now() - this.deps.config.idleMs;
+    const idle = [...this.sessions.values()].filter((session) => session.lastActivity < cutoff);
+    await Promise.all(idle.map((session) => this.stop(session.projectId, 'idle')));
+    return idle.map((session) => session.projectId);
+  }
+
+  async stopAll(): Promise<void> {
+    await Promise.all(
+      [...this.sessions.keys()].map((projectId) => this.stop(projectId, 'shutdown')),
+    );
+  }
+
+  private async cleanUp(session: Running): Promise<void> {
+    session.stopping = true;
+    if (session.poll) clearInterval(session.poll);
+    session.poll = null;
+    if (this.sessions.get(session.projectId) === session) this.sessions.delete(session.projectId);
+    // Saves what was written just before it stopped.
+    await session.sync.scanNow().catch(() => undefined);
+    await session.sync.close();
+  }
+}
+
+function startError(error: unknown): TerminalStartError {
+  const code = (error as NodeJS.ErrnoException | undefined)?.code;
+  if (code === 'ENOENT') {
+    return new TerminalStartError(
+      'TTYD_MISSING',
+      "ttyd isn't installed on the machine the app runs on (brew install ttyd, or apt install ttyd).",
+    );
+  }
+  return new TerminalStartError(
+    'TTYD_FAILED',
+    `The terminal didn't start: ${error instanceof Error ? error.message : String(error)}`,
+  );
+}

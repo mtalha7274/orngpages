@@ -333,3 +333,4 @@ export * from './locks';
 export * from './form-origins';
 export * from './data-export';
 export * from './tree-contract';
+export * from './terminal';

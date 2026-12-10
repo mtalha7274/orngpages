@@ -51,6 +51,8 @@ export const ProjectSchema = z.object({
   /** CODE-EXPORT-PLAN CE9.2: the server offers the Code view and the download (`CODE_EXPORT_ENABLED`). Missing means
    * on. */
   codeView: z.boolean().optional(),
+  /** OPEN-SOURCE-PLAN OS5: the builder offers the Terminal (self-hosted only). Missing means off. */
+  terminal: z.boolean().optional(),
 });
 
 export type Project = z.infer<typeof ProjectSchema>;
