@@ -50,7 +50,7 @@ interface MobileLayoutProps {
 export function MobileLayout({ project, sessions, select, view }: MobileLayoutProps) {
   const navigate = useNavigate();
   // With the "Your AI" and "AI chat" tabs, the chat's tools sit under the tabs instead.
-  const chatTabs = useChatTabs(project.id);
+  const chatTabs = useChatTabs();
   const [hashTab, setHashTab] = useTabHash();
   // OS5: phones have no Terminal tab; its address shows it where the Code tab's content goes.
   const tab: MobileTab =
