@@ -162,6 +162,12 @@ describe('TerminalSessions (OS5.2)', () => {
     expect(syncs.get(P1)!.close).toHaveBeenCalled();
   });
 
+  it('gives the shell a UTF-8 locale when it has none, and keeps the one it has', () => {
+    const config = { home: '/home/o', shell: '/bin/bash', ownHome: false };
+    expect(shellEnv({ PATH: '/usr/bin' }, config, P1).LANG).toBe('C.UTF-8');
+    expect(shellEnv({ LANG: 'de_DE.UTF-8' }, config, P1).LANG).toBe('de_DE.UTF-8');
+  });
+
   it('runs the shell in the project tmux session when tmux is installed', () => {
     expect(terminalCommand('/bin/bash', '/data/p/petal-field', P1, null)).toEqual([
       '/bin/bash',
@@ -173,6 +179,7 @@ describe('TerminalSessions (OS5.2)', () => {
     });
     expect(command).toEqual([
       '/usr/bin/tmux',
+      '-u',
       '-L',
       tmuxSocket(P1),
       '-f',

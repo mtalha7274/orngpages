@@ -151,6 +151,10 @@ export function shellEnv(
   for (const [key, value] of Object.entries(source)) {
     if (/^LC_[A-Z]+$/.test(key) && typeof value === 'string') env[key] = value;
   }
+  // A UTF-8 locale when none is set (the Docker image has none): programs print symbols, not `?` or `_`.
+  if (![env.LC_ALL, env.LC_CTYPE, env.LANG].some((value) => /utf-?8/i.test(value ?? ''))) {
+    env.LANG = 'C.UTF-8';
+  }
   env.HOME = config.home;
   env.SHELL = config.shell;
   env.TERM = 'xterm-256color';
@@ -214,6 +218,8 @@ export function terminalCommand(
   if (!tmux) return [shell, '-l'];
   return [
     tmux.path,
+    // UTF-8 whatever the locale: without it, tmux shows every non-ASCII character (Claude Code's ⏺ ⎿ ❯) as `_`.
+    '-u',
     '-L',
     tmuxSocket(projectId),
     '-f',
