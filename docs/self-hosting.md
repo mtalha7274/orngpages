@@ -96,7 +96,7 @@ what they change is saved to your site. It's off until you turn it on, and only 
 Run the app natively, next to your terminal tools, and the terminal shares the sign-in you already have (on a Mac,
 Claude Code keeps it in the Keychain, which Docker can't see; Codex keeps a file in your home folder).
 
-1. Install ttyd: `brew install ttyd` (macOS) or `sudo apt install ttyd` (Debian, Ubuntu).
+1. Install ttyd: `brew install ttyd` (macOS) or `sudo apt install ttyd` (Ubuntu, Debian 13). Elsewhere, take the binary from [its releases](https://github.com/tsl0922/ttyd/releases).
 2. In `backend/.env.dev` (or `.env.prod`), set `SINGLE_OWNER=true` (the terminal is on with it). Optional:
    `TERMINAL_PROJECTS_DIR` (default `~/orngpages-projects`), `TERMINAL_SHELL` (default your `$SHELL`).
 3. Start the app (`pnpm dev`), open a project and pick **Terminal** next to Preview and Code. Run `claude` or
