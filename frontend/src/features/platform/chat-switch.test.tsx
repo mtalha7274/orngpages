@@ -23,24 +23,23 @@ function signIn(builderChat: boolean, features: AuthSession['user']['features'] 
   seedPage(project);
 }
 
-describe('the dashboard follows the AI chat switch (MCP-FIRST-PLAN MF2.2)', () => {
-  it('on: Templates in the sidebar and the projects page', async () => {
+describe('no templates in the open-source dashboard (OPEN-SOURCE-PLAN OS2.5)', () => {
+  it('no Templates entry anywhere, and the old template pages are gone', async () => {
     signIn(true);
-    renderApp('/projects');
-    await screen.findByRole('heading', { name: 'Projects' }, timeout);
-    expect(screen.getAllByRole('link', { name: /Templates/ }).length).toBeGreaterThan(0);
-  });
-
-  it('off: no Templates entry, and the template pages lead to a new project or the builder', async () => {
-    signIn(false);
     renderApp('/projects');
     await screen.findByRole('heading', { name: 'Projects' }, timeout);
     expect(screen.queryByRole('link', { name: /Templates|Start from a template/ })).toBeNull();
 
-    const onboarding = renderApp('/onboarding/templates');
-    await waitFor(() => expect(onboarding.url()).toBe('/onboarding/new'), timeout);
-    const project = renderApp('/projects/project-1/templates');
-    await waitFor(() => expect(project.url()).toBe('/projects/project-1'), timeout);
+    renderApp('/onboarding/new');
+    expect(
+      await screen.findByPlaceholderText('Describe your business…', undefined, timeout),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Use a template/ })).toBeNull();
+
+    renderApp('/onboarding/templates');
+    expect(
+      await screen.findByRole('heading', { name: "We couldn't find that page" }, timeout),
+    ).toBeInTheDocument();
   });
 });
 

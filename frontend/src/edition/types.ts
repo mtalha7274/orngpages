@@ -1,5 +1,6 @@
 import type { Project } from '@repo/shared';
 import type { QueryClient } from '@tanstack/react-query';
+import type { LucideIcon } from 'lucide-react';
 import type { ComponentType } from 'react';
 import type { RouteObject } from 'react-router';
 
@@ -52,6 +53,25 @@ export interface MarketingSlots {
 }
 
 /**
+ * Another way to start a project besides describing the business (hosted: a template, OPEN-SOURCE-PLAN OS2.5). It
+ * shows in the sidebar, Search, the projects list and the new-project screen.
+ */
+export interface StartChoice {
+  id: string;
+  /** Its page's name in the sidebar, Search and the projects list's header ("Templates"). */
+  label: string;
+  /** The button on an empty projects list ("Start from a template"). */
+  listLabel: string;
+  /** The button on the new-project screen ("Use a template"). */
+  startLabel: string;
+  icon: LucideIcon;
+  /** Where it opens: before the project exists (null, its own page under `/onboarding`), or for this project. */
+  href: (projectId: string | null) => string;
+  /** Whether this owner sees it. A hook: the edition never changes, so the same hooks run every render. */
+  useShown: () => boolean;
+}
+
+/**
  * OPEN-SOURCE-PLAN OS1.3.7: what an edition adds to the core's dashboard. `@edition` resolves to
  * `edition/self-hosted.ts`, or to the module an edition package passes to `dashboardConfig` (`vite.config.ts`). `main.tsx` registers it (`setEdition`) before anything renders; core code reads `edition()` and never
  * imports `@edition` itself, so hosted pages can use core components without an import cycle.
@@ -66,7 +86,9 @@ export interface DashboardEdition {
     auth: RouteObject[];
     /** Beside the projects list, signed in. */
     app: RouteObject[];
-    /** Under `projects/:projectId`, outside the builder (Clone). */
+    /** Under `onboarding`, beside New project: a start choice's page before the project exists. */
+    onboarding: (queryClient: QueryClient) => RouteObject[];
+    /** Under `projects/:projectId`, outside the builder (Clone, a start choice's page). */
     project: RouteObject[];
     /** In the account look, signed in (Billing). */
     account: RouteObject[];
@@ -75,4 +97,6 @@ export interface DashboardEdition {
   marketing: MarketingSlots | null;
   /** The projects list's "pick up where you left off" (re-engagement, hosted). */
   ProjectsNudge: ComponentType | null;
+  /** Other ways to start a project (none self-hosted). */
+  startChoices: StartChoice[];
 }

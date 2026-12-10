@@ -101,7 +101,8 @@ export interface EditMeta {
   /** The AI may only take away the site's last `<LeadForm>` through a delete the owner approved. */
   allowLeadFormRemoval?: boolean;
   /** Runs in the edit's transaction once the build passed, just before the files are saved, with the project row
-   * locked. Throwing rolls the whole edit back (site templates charge their price here, so both happen or neither). */
+   * locked. Throwing rolls the whole edit back (a change with a fixed price charges it here, so both happen or
+   * neither). */
   beforePersist?: (manager: EntityManager, project: ProjectEntity) => Promise<void>;
   /** BUILD-REVIEW J2: a model's write tool. Fields a page uses are renamed or added to the schema, and the files that
    * build are saved when others don't (those come back as `held` and `draft`). */

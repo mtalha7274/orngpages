@@ -10,7 +10,6 @@ import {
 } from '@/features/auth/guards';
 import {
   newProjectLoader,
-  newTemplatesLoader,
   requireIntakeDoneLoader,
   startOnboardingLoader,
 } from '@/features/onboarding/loaders';
@@ -162,12 +161,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                       handle: title('Connect your AI'),
                       lazy: () => import('@/routes/projects/connect-ai'),
                     },
-                    {
-                      path: 'templates',
-                      loader: newTemplatesLoader(queryClient),
-                      handle: title('Templates'),
-                      lazy: () => import('@/routes/projects/new-templates'),
-                    },
+                    ...hosted.onboarding(queryClient),
                   ],
                 },
                 {
@@ -280,11 +274,6 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                       path: 'start',
                       handle: title('New project'),
                       lazy: () => import('@/routes/projects/start'),
-                    },
-                    {
-                      path: 'templates',
-                      handle: title('Templates'),
-                      lazy: () => import('@/routes/projects/templates'),
                     },
                     ...hosted.project,
                     ...['home', 'history', 'versions'].map((path) => ({

@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { LayoutGrid, LayoutTemplate, type LucideIcon, Search } from 'lucide-react';
+import { LayoutGrid, type LucideIcon, Search } from 'lucide-react';
 import { type MouseEvent, type ReactNode, useState } from 'react';
 import { Link, NavLink, useMatch } from 'react-router';
 import { BrandMark } from '@/components/common/BrandMark';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useStartChoices } from '@/edition/registry';
 import { AccountAvatarMenu } from '@/features/auth/components/AccountAvatarMenu';
-import { useBuilderChat } from '@/features/auth/hooks';
 import { projectsQuery } from '@/features/projects/api';
 import { projectHomePath } from '@/features/projects/home-redirect';
 import { cn } from '@/lib/utils';
@@ -49,12 +49,12 @@ function NavRow({
 
 /**
  * What the sidebar holds, beside the page on wide screens and in a drawer on narrower ones: the brand and a close
- * button, Search, Projects and Templates (New project is on the Projects page, you 2026-12-07), the recent projects, and the account at the bottom.
+ * button, Search, Projects and the edition's start choices (hosted: Templates; New project is on the Projects page,
+ * you 2026-12-07), the recent projects, and the account at the bottom.
  */
 export function SidebarContent({ inline }: { inline: boolean }) {
   const [searchOpen, setSearchOpen] = useState(false);
-  // MCP-FIRST-PLAN MF2.2: no templates while the AI chat is off for this account.
-  const templates = useBuilderChat();
+  const startChoices = useStartChoices();
   const projects = useQuery(projectsQuery());
   const current = useMatch({ path: '/projects/:projectId', end: false })?.params.projectId;
   const recents = (projects.data ?? [])
@@ -76,11 +76,11 @@ export function SidebarContent({ inline }: { inline: boolean }) {
         <NavRow to="/projects" icon={LayoutGrid} end>
           Projects
         </NavRow>
-        {templates && (
-          <NavRow to="/onboarding/templates" icon={LayoutTemplate}>
-            Templates
+        {startChoices.map((choice) => (
+          <NavRow key={choice.id} to={choice.href(null)} icon={choice.icon}>
+            {choice.label}
           </NavRow>
-        )}
+        ))}
       </nav>
 
       <section aria-labelledby="sidebar-recents" className="mt-6 flex min-h-0 flex-1 flex-col">

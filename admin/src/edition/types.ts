@@ -18,9 +18,10 @@ export interface ProductNav {
 }
 
 /**
- * OPEN-SOURCE-PLAN OS1.3: what an edition adds to the core's admin. The core has AI settings, templates, features,
- * AI usage and quality, agent runs, the audit log and System; another edition adds its own pages. `@edition` resolves
- * to `edition/self-hosted.ts`, or to the module an edition package passes to `adminConfig` (`vite.config.ts`).
+ * OPEN-SOURCE-PLAN OS1.3: what an edition adds to the core's admin. The core has AI settings, features, AI usage and
+ * quality, agent runs, the audit log and System; another edition adds its own pages (hosted: templates, OS2.5).
+ * `@edition` resolves to `edition/self-hosted.ts`, or to the module an edition package passes to `adminConfig`
+ * (`vite.config.ts`).
  */
 export interface AdminEdition {
   /** Each product's nav; the product switcher shows when there is more than one. */

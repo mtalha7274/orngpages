@@ -46,7 +46,6 @@ import { ProjectsModule } from './projects/projects.module';
 import { PublishingModule } from './publishing/publishing.module';
 import { QueueModule } from './queue/queue.module';
 import { StorageModule } from './storage/storage.module';
-import { TemplatesModule } from './templates/templates.module';
 import { UsersModule } from './users/users.module';
 
 /**
@@ -123,7 +122,6 @@ export class ApiModule {
         AppAiModule,
         HealthModule,
         AdminModule,
-        TemplatesModule,
         OrngBotIntegrationApiModule,
         // CODE-EXPORT-PLAN CE5: GitHub sync (off until the GitHub App's env is set).
         GitHubModule,

@@ -26,7 +26,6 @@ import { PublishLock } from './publish-lock';
 import { PublishProcessor } from './publish.processor';
 import { PublishReadinessService } from './publish-readiness.service';
 import { StoreOwnerModule } from '../apps/store/store-owner.module';
-import { TemplateThumbnailsModule } from '../templates/template-thumbnails.module';
 
 /** Worker-process counterpart of `PublishingModule`: consumes the `publishing` queue (B10.2.2, B10.2.6). No
  * controller; never imported by the api process. */
@@ -51,7 +50,6 @@ import { TemplateThumbnailsModule } from '../templates/template-thumbnails.modul
     BullModule.registerQueue({ name: QUEUE_NAMES.apps }),
     AssetsModule,
     NotificationsModule,
-    TemplateThumbnailsModule,
   ],
   providers: [
     DeploymentsService,

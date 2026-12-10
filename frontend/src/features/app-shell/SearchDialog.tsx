@@ -1,7 +1,7 @@
 import type { Project } from '@repo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useSingleOwner } from '@/features/platform/api';
-import { CreditCard, LayoutTemplate, Plus, Search, UserRound } from 'lucide-react';
+import { CreditCard, Plus, Search, UserRound } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -11,7 +11,7 @@ import { editedAgo } from '@/features/projects/site-status';
 import { cn } from '@/lib/utils';
 import { ProjectIcon } from './ProjectIcon';
 import { useOpenNewProject } from '@/features/onboarding/NewProjectDialog';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useStartChoices } from '@/edition/registry';
 
 interface Entry {
   id: string;
@@ -27,12 +27,6 @@ const PAGES: Entry[] = [
     label: 'New project',
     icon: <Plus aria-hidden className="size-4" />,
     to: '/onboarding/new',
-  },
-  {
-    id: 'templates',
-    label: 'Templates',
-    icon: <LayoutTemplate aria-hidden className="size-4" />,
-    to: '/onboarding/templates',
   },
   {
     id: 'billing',
@@ -86,8 +80,8 @@ function SearchBody({ onDone }: { onDone: () => void }) {
   const { data: projects = [] } = useQuery(projectsQuery());
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  // MCP-FIRST-PLAN MF2.2: no templates while the AI chat is off for this account.
-  const templates = useBuilderChat();
+  // The edition's other ways to start (hosted: Templates), after New project.
+  const startChoices = useStartChoices();
   // OPEN-SOURCE-PLAN OS1.2: a single-owner install has no billing.
   const singleOwner = useSingleOwner();
 
@@ -104,15 +98,19 @@ function SearchBody({ onDone }: { onDone: () => void }) {
       },
       {
         title: 'Go to',
-        entries: PAGES.filter(
-          (page) =>
-            matches(page.label) &&
-            (templates || page.id !== 'templates') &&
-            !(singleOwner && page.id === 'billing'),
-        ),
+        entries: [
+          PAGES[0]!,
+          ...startChoices.map((choice): Entry => ({
+            id: choice.id,
+            label: choice.label,
+            icon: <choice.icon aria-hidden className="size-4" />,
+            to: choice.href(null),
+          })),
+          ...PAGES.slice(1),
+        ].filter((page) => matches(page.label) && !(singleOwner && page.id === 'billing')),
       },
     ].filter((group) => group.entries.length > 0);
-  }, [projects, query, templates, singleOwner]);
+  }, [projects, query, startChoices, singleOwner]);
   const flat = groups.flatMap((group) => group.entries);
 
   const openNewProject = useOpenNewProject();

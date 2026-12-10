@@ -1,4 +1,4 @@
-import { Copy, LayoutTemplate, LoaderCircle, type LucideIcon } from 'lucide-react';
+import { Copy, LoaderCircle, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -10,6 +10,7 @@ import { Conversation } from '@/features/agent/components/AgentChatPanel';
 import { ShellCard } from '@/features/app-shell/AppShell';
 import { SidebarOpenButton } from '@/features/app-shell/SidebarToggle';
 import { useCurrentSession } from '@/features/agent/use-sessions';
+import { useStartChoices } from '@/edition/registry';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
 import { completeIntake } from '@/features/projects/api';
 import { queryKeys } from '@/lib/api/query-keys';
@@ -61,7 +62,7 @@ export function Component() {
           select={select}
           emptyState={
             <StartEmptyState
-              templatesHref={`/projects/${project.id}/templates`}
+              projectId={project.id}
               clone={canClone ? { href: `/projects/${project.id}/clone` } : null}
             />
           }
@@ -125,14 +126,16 @@ export function StartShell({ children }: { children: ReactNode }) {
 export type StartAction = { href: string } | { onClick: () => void; pending?: boolean };
 
 export function StartEmptyState({
-  templatesHref,
+  projectId,
   clone = null,
 }: {
-  templatesHref: string;
+  /** Null before the project exists (`/onboarding/new`). */
+  projectId: string | null;
   /** CN1.1: the clone page, for accounts with the `clone` feature. */
   clone?: StartAction | null;
 }) {
-  const templates = useBuilderChat();
+  // The edition's other ways to start (hosted: a template; MCP-FIRST-PLAN MF2.2: not while the AI chat is off).
+  const startChoices = useStartChoices();
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-5 p-6 text-center">
       <div className="animate-pop">
@@ -147,12 +150,15 @@ export function StartEmptyState({
           page or old website. Your project is ready in about a minute.
         </p>
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          {/* MCP-FIRST-PLAN MF2.2: no templates while the AI chat is off for this account. */}
-          {templates && (
-            <StartButton action={{ href: templatesHref }} icon={LayoutTemplate}>
-              Use a template
+          {startChoices.map((choice) => (
+            <StartButton
+              key={choice.id}
+              action={{ href: choice.href(projectId) }}
+              icon={choice.icon}
+            >
+              {choice.startLabel}
             </StartButton>
-          )}
+          ))}
           {clone && (
             <StartButton action={clone} icon={Copy}>
               Clone a website

@@ -14,7 +14,6 @@ export * from './theme';
 export * from './tools';
 export * from './utils';
 export * from './experience';
-export * from './templates';
 export * from './analytics';
 export * from './clone';
 export * from './install';

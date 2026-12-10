@@ -7,7 +7,6 @@ import { Logger as PinoLogger } from 'nestjs-pino';
 import { type DynamicModule, Logger, type Type } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { ADMIN_TEMPLATES_PATH } from '../admin/admin-templates.controller';
 import { CfAccessVerifier } from '../admin/cf-access';
 import { PreviewHostService } from '../preview/preview-host.service';
 import { applyHttpHardening } from '../common/http-hardening';
@@ -22,7 +21,8 @@ import { getQueueToken } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { QUEUE_NAMES } from '../queue/queue-names';
 
-/** What an edition adds to the api's HTTP setup, before Nest's own parsers (hosted: OrngBot's large page uploads). */
+/** What an edition adds to the api's HTTP setup, before Nest's own parsers (hosted: OrngBot's large page uploads,
+ * template uploads). */
 export type ApiSetup = (app: NestExpressApplication) => void;
 
 /**
@@ -49,20 +49,14 @@ export function startApi(root: Type | DynamicModule, setup?: ApiSetup): void {
     app.use(requestContextMiddleware);
     app.use(httpMetrics('api'));
     app.use(cookieParser());
-    // TEMPLATES-PLAN: a template upload is a whole site's files in one JSON body (the API's default limit is 100 KB).
-    // Wrapped under another name: Nest skips adding its own JSON parser for every route when it already sees a
-    // middleware named `jsonParser`, which left every other request with no body.
-    const templateUploadParser = json({ limit: '3mb' });
+    // An app's file upload is one JSON body of up to 3 MB (the API's default limit is 100 KB). Wrapped under another
+    // name: Nest skips adding its own JSON parser for every route when it already sees a middleware named
+    // `jsonParser`, which left every other request with no body.
+    const appUploadParser = json({ limit: '3mb' });
     app.use(
       '/_api/v1/files',
       function appUploadJson(req: Request, res: Response, next: () => void) {
-        templateUploadParser(req, res, next);
-      },
-    );
-    app.use(
-      `/api/v1/${ADMIN_TEMPLATES_PATH}`,
-      function templateUploadJson(req: Request, res: Response, next: () => void) {
-        templateUploadParser(req, res, next);
+        appUploadParser(req, res, next);
       },
     );
     setup?.(app);

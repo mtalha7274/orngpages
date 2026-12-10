@@ -117,7 +117,7 @@ export function queuePendingPrompt(projectId: string, text: string): boolean {
 export function holdPromptForSignup(text: string): void {
   try {
     sessionStorage.setItem(HELD_KEY, text);
-    sessionStorage.removeItem(HELD_TEMPLATE_KEY);
+    sessionStorage.removeItem(HELD_NEXT_KEY);
   } catch {
     // Storage blocked: they describe it again after signing up.
   }
@@ -131,36 +131,37 @@ export function heldPrompt(): string | null {
   }
 }
 
-/** Forgets the held description (and template): after logging in (only a new account's first build starts by
+/** Forgets the held description (and start page): after logging in (only a new account's first build starts by
  * itself), or once another tab has started it. */
 export function discardHeldPrompt(): void {
   try {
     sessionStorage.removeItem(HELD_KEY);
-    sessionStorage.removeItem(HELD_TEMPLATE_KEY);
+    sessionStorage.removeItem(HELD_NEXT_KEY);
   } catch {
     // Nothing to clear.
   }
 }
 
-/** docs/TEMPLATES-PLAN.md: a template picked on the landing page, kept while the visitor signs up. */
-const HELD_TEMPLATE_KEY = 'landing-template';
+/** A page picked on a public page before signing up (an edition's start page), kept while the visitor signs up. */
+const HELD_NEXT_KEY = 'landing-next';
 
-export function holdTemplateForSignup(slug: string): void {
+/** Where a new account continues once signed in: a path on this site, instead of the held description. */
+export function holdNextForSignup(path: string): void {
   try {
-    sessionStorage.setItem(HELD_TEMPLATE_KEY, slug);
+    sessionStorage.setItem(HELD_NEXT_KEY, path);
     sessionStorage.removeItem(HELD_KEY);
   } catch {
     // Storage blocked: they pick it again after signing up.
   }
 }
 
-/** After the verification link signs a new account in: where the held template continues (a new site's gallery,
- * on that template), once. Null when none was held. */
-export function resumeHeldTemplate(): string | null {
+/** After the verification link signs a new account in: the held page, once. Null when none was held, or it isn't a
+ * path on this site. */
+export function resumeHeldNext(): string | null {
   try {
-    const slug = sessionStorage.getItem(HELD_TEMPLATE_KEY);
-    sessionStorage.removeItem(HELD_TEMPLATE_KEY);
-    return slug ? `/onboarding/templates?template=${encodeURIComponent(slug)}` : null;
+    const path = sessionStorage.getItem(HELD_NEXT_KEY);
+    sessionStorage.removeItem(HELD_NEXT_KEY);
+    return path?.startsWith('/') && !path.startsWith('//') ? path : null;
   } catch {
     return null;
   }
@@ -216,5 +217,5 @@ export async function landingAfterSignup(queryClient: QueryClient): Promise<stri
   if (heldPrompt() && useAuthStore.getState().user?.features.includes('mcp')) {
     return '/onboarding/connect';
   }
-  return (await resumeHeldPrompt(queryClient)) ?? resumeHeldTemplate() ?? '/onboarding';
+  return (await resumeHeldPrompt(queryClient)) ?? resumeHeldNext() ?? '/onboarding';
 }
