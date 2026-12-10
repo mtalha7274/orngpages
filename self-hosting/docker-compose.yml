@@ -58,6 +58,8 @@ x-backend: &backend
     JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
     ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:?}
     STORE_LINK_SECRET: ${STORE_LINK_SECRET:?}
+    # OS5: tmux's sockets on the terminal volume, so the api's ttyd reaches the terminal container's sessions.
+    TMUX_TMPDIR: /data/terminal/tmux
   restart: unless-stopped
   init: true
   logging: *logging
