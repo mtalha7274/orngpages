@@ -5,6 +5,9 @@ import { AuthModule } from '../auth/auth.module';
 import { CodeModule } from '../code/code.module';
 import {
   AgentRunEntity,
+  McpClientEntity,
+  McpGrantEntity,
+  McpTokenEntity,
   ProjectEntity,
   RefreshTokenEntity,
   UserEntity,
@@ -20,7 +23,15 @@ import { nodeSpawner, TERMINAL_SPAWNER, TerminalService } from './terminal.servi
 @Module({
   imports: [
     JwtModule.register({}),
-    TypeOrmModule.forFeature([ProjectEntity, AgentRunEntity, UserEntity, RefreshTokenEntity]),
+    TypeOrmModule.forFeature([
+      ProjectEntity,
+      AgentRunEntity,
+      UserEntity,
+      RefreshTokenEntity,
+      McpClientEntity,
+      McpGrantEntity,
+      McpTokenEntity,
+    ]),
     AuthModule,
     CodeModule,
   ],

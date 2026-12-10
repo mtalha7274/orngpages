@@ -81,7 +81,11 @@ export const ProjectListSchema = z.object({
 
 export type ProjectList = z.infer<typeof ProjectListSchema>;
 
-export const CreateProjectRequestSchema = z.object({ name: z.string().trim().max(80).optional() });
+export const CreateProjectRequestSchema = z.object({
+  name: z.string().trim().max(80).optional(),
+  /** OPEN-SOURCE-PLAN OS5: the project starts in the Terminal, so the builder opens at once (no first message). */
+  startIn: z.enum(['terminal']).optional(),
+});
 export type CreateProjectRequest = z.infer<typeof CreateProjectRequestSchema>;
 
 export const CompleteIntakeResponseSchema = z.object({ ok: z.literal(true) });

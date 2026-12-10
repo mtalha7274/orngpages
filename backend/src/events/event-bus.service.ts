@@ -81,6 +81,15 @@ export class EventBus {
     });
   }
 
+  /**
+   * The id of the user's newest event, or `0-0` when there's none yet: the cursor a stream opened without
+   * `Last-Event-ID` starts from, so even a tab that has received nothing can replay what it misses later.
+   */
+  async latestId(userId: string): Promise<string> {
+    const [newest] = await this.client.xrevrange(streamKeyFor(userId), '+', '-', 'COUNT', 1);
+    return newest?.[0] ?? '0-0';
+  }
+
   /** Returns an unsubscribe function. */
   async subscribe(userId: string, listener: Listener): Promise<() => Promise<void>> {
     const channel = channelFor(userId);
@@ -107,4 +116,11 @@ export class EventBus {
       }
     };
   }
+}
+
+/** Whether Redis stream id `a` comes after `b` (`<ms>-<seq>`, compared as numbers). */
+export function streamIdAfter(a: string, b: string): boolean {
+  const [aMs = 0, aSeq = 0] = a.split('-').map(Number);
+  const [bMs = 0, bSeq = 0] = b.split('-').map(Number);
+  return aMs !== bMs ? aMs > bMs : aSeq > bSeq;
 }

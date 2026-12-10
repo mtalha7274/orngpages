@@ -123,6 +123,18 @@ export function terminalPageHeaders(frameAncestors: readonly string[]): Record<s
   };
 }
 
+/**
+ * Added to ttyd's page: ttyd flashes a ✂ over the terminal on every copy, with no setting to turn it off. This hides
+ * that one message; the same box's others ("Reconnecting...", "Connection Closed") still show.
+ */
+export const PAGE_SCRIPT = `<script>(function(){var CUT='\\u2702';function check(n){if(n&&n.nodeType===1&&n.style&&n.style.borderRadius==='15px'){n.style.visibility=n.textContent===CUT?'hidden':'';}}new MutationObserver(function(ms){for(var i=0;i<ms.length;i++){var m=ms[i];check(m.target.nodeType===1?m.target:m.target.parentNode);for(var j=0;j<m.addedNodes.length;j++)check(m.addedNodes[j]);}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});})();</script>`;
+
+/** ttyd's page with `PAGE_SCRIPT` added before `</body>` (or at the end). */
+export function withPageScript(html: string): string {
+  const at = html.lastIndexOf('</body>');
+  return at === -1 ? html + PAGE_SCRIPT : html.slice(0, at) + PAGE_SCRIPT + html.slice(at);
+}
+
 /** Forwards one HTTP request (the page, `/token`, its assets) to ttyd. */
 export function proxyHttp(
   req: IncomingMessage,
@@ -138,7 +150,8 @@ export function proxyHttp(
       port: target.port,
       method: req.method,
       path: req.url,
-      headers: upstreamHeaders(req.headers, target),
+      // Uncompressed, so the page can take `PAGE_SCRIPT` (ttyd is on loopback: size doesn't matter).
+      headers: { ...upstreamHeaders(req.headers, target), 'accept-encoding': 'identity' },
     },
     (response) => {
       for (const name of [
@@ -154,6 +167,22 @@ export function proxyHttp(
         const name = key.toLowerCase();
         if (value === undefined || HOP_BY_HOP.has(name) || name === 'set-cookie') continue;
         headers[name] = value;
+      }
+      if ((response.headers['content-type'] ?? '').includes('text/html')) {
+        const chunks: Buffer[] = [];
+        response.on('data', (chunk: Buffer) => chunks.push(chunk));
+        response.on('end', () => {
+          const body = Buffer.from(withPageScript(Buffer.concat(chunks).toString('utf8')), 'utf8');
+          delete headers['content-length'];
+          delete headers['content-encoding'];
+          res.writeHead(response.statusCode ?? 502, {
+            ...headers,
+            ...pageHeaders,
+            'content-length': String(body.length),
+          });
+          res.end(body);
+        });
+        return;
       }
       res.writeHead(response.statusCode ?? 502, { ...headers, ...pageHeaders });
       response.on('data', onActivity);

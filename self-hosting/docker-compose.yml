@@ -58,6 +58,8 @@ x-backend: &backend
     JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?}
     ADMIN_JWT_SECRET: ${ADMIN_JWT_SECRET:?}
     STORE_LINK_SECRET: ${STORE_LINK_SECRET:?}
+    # OS5: tmux's sockets on the terminal volume, so the api's ttyd reaches the terminal container's sessions.
+    TMUX_TMPDIR: /data/terminal/tmux
   restart: unless-stopped
   init: true
   logging: *logging
@@ -98,11 +100,9 @@ services:
   api:
     <<: [*with-master, *backend]
     command: ['api']
-    # With the Terminal on (OS5, TERMINAL_ENABLED), Claude Code or Codex runs in here too: give it 2g or more
-    # (docs/self-hosting.md, "The terminal").
     mem_limit: 768m
-    # OS5.3: the Terminal's project folders and its shell's HOME (Claude Code's and Codex's sign-in), kept across
-    # updates. Unused while the Terminal is off.
+    # OS5.3: the Terminal's project folders, its shell's HOME (Claude Code's and Codex's sign-in) and the terminal
+    # container's tmux sockets, kept across updates. Unused while the Terminal is off.
     volumes:
       - terminal-data:/data/terminal
     healthcheck:
@@ -115,6 +115,26 @@ services:
       timeout: 5s
       retries: 3
       start_period: 30s
+
+  # OS5 (2026-12-10): the Terminal's shells (tmux), with your Claude Code or Codex in them. Its image holds nothing of
+  # the app's build, so `docker compose up -d --build` after an update leaves this container running, and whatever
+  # works in a terminal keeps working through the update. The api attaches to it through the terminal volume.
+  terminal:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      target: terminal
+    image: orngpages-terminal:local
+    environment:
+      TMUX_TMPDIR: /data/terminal/tmux
+      TERMINAL_PROJECTS_DIR: /data/terminal/projects
+    volumes:
+      - terminal-data:/data/terminal
+    # Claude Code and Codex run here: room for them (docs/self-hosting.md, "The terminal").
+    mem_limit: 4g
+    restart: unless-stopped
+    init: true
+    logging: *logging
 
   sites:
     <<: [*with-master, *backend]

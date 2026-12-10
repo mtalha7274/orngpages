@@ -182,7 +182,7 @@ export function TerminalPanel({ project }: { project: Project }) {
       </div>
 
       {phase.kind === 'running' ? (
-        <div className="relative min-h-0 flex-1 bg-[#000]">
+        <div className="relative min-h-0 flex-1 bg-[#0a0a0a]">
           {!loaded && (
             <div className="absolute inset-0 flex items-center justify-center text-sm text-white/60">
               <Loader2

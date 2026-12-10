@@ -7,7 +7,14 @@ import type { AppConfigService } from '../config/app-config.service';
 import type { EditionInfo } from '../edition/ports';
 import { TERMINAL_COOKIE, TerminalAccess } from './terminal-access';
 import { terminalConfigured, terminalEnabled } from './terminal-enabled';
-import { originAllowed, proxyHttp, terminalPageHeaders, ttyProjectId } from './terminal-proxy';
+import {
+  originAllowed,
+  PAGE_SCRIPT,
+  proxyHttp,
+  terminalPageHeaders,
+  ttyProjectId,
+  withPageScript,
+} from './terminal-proxy';
 import type { TerminalSession } from './terminal-sessions';
 import { TerminalService } from './terminal.service';
 
@@ -230,7 +237,11 @@ describe('the proxy (OS5.2)', () => {
       },
     );
     Object.defineProperty(service, 'sessions', {
-      value: { get: (id: string) => (id === P1 ? session : null), touch: () => undefined },
+      value: {
+        get: (id: string) => (id === P1 ? session : null),
+        touch: () => undefined,
+        ensureShell: () => Promise.resolve(),
+      },
     });
     cookieValue = (await terminalAccess.redeemTicket(
       terminalAccess.issueTicket({ userId: OWNER, sid: SID }, P1),
@@ -328,5 +339,17 @@ describe('the proxy (OS5.2)', () => {
     expect(originAllowed(APP_URL, [APP_URL])).toBe(true);
     expect(originAllowed('https://app.example.com.evil.io', [APP_URL])).toBe(false);
     expect(originAllowed('null', [APP_URL])).toBe(false);
+  });
+});
+
+describe("ttyd's page (copy flash)", () => {
+  it('adds the script before </body>, once', () => {
+    const page = withPageScript('<html><body><div id="terminal"></div></body></html>');
+    expect(page).toContain(`${PAGE_SCRIPT}</body>`);
+    expect(page.split(PAGE_SCRIPT)).toHaveLength(2);
+  });
+
+  it('appends it to a page without </body>', () => {
+    expect(withPageScript('<div></div>')).toBe(`<div></div>${PAGE_SCRIPT}`);
   });
 });

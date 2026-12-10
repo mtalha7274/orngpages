@@ -1,5 +1,6 @@
 import { SeoRedirectsModule } from '../seo/seo-redirects.module';
 import { CodeSavedHooks } from './code-saved-hooks';
+import { SlugFollower } from './slug-follower';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AssetsModule } from '../assets/assets.module';
@@ -50,6 +51,7 @@ import { CodeExportController, CodeExportDownloadController } from './export/exp
     CodeStoreService,
     SiteScreenshotService,
     CodeSavedHooks,
+    SlugFollower,
     CodeSaveLimiter,
     CodeExportService,
     CodeTreeService,

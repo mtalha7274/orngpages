@@ -86,7 +86,7 @@ export class TerminalController {
     const session = this.terminal.sessions.get(project.id);
     return {
       running: session !== null,
-      folder: this.terminal.folderFor(project.id),
+      folder: session?.folder ?? (await this.terminal.folderFor(project.id)),
       status: session?.sync.status ?? null,
     };
   }

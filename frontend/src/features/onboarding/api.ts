@@ -1,6 +1,10 @@
-import { type Project, ProjectSchema } from '@repo/shared';
+import { type CreateProjectRequest, type Project, ProjectSchema } from '@repo/shared';
 import { apiRequest } from '@/lib/api/http';
 
-export function createProject(): Promise<Project> {
-  return apiRequest('/projects', { method: 'POST', body: {}, schema: ProjectSchema });
+export function createProject(input: CreateProjectRequest = {}): Promise<Project> {
+  return apiRequest('/projects', {
+    method: 'POST',
+    body: input,
+    schema: ProjectSchema,
+  });
 }

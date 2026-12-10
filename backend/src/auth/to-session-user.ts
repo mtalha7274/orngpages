@@ -16,6 +16,7 @@ export function toSessionUser(
   user: UserLike,
   features: AccountFeature[],
   builderChat?: boolean,
+  terminal = false,
 ): SessionUser {
   return {
     id: user.id,
@@ -25,5 +26,6 @@ export function toSessionUser(
     features,
     hasPassword: user.passwordHash !== null,
     ...(builderChat === undefined ? {} : { builderChat }),
+    ...(terminal ? { terminal } : {}),
   };
 }

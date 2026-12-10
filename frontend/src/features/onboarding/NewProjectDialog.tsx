@@ -11,11 +11,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
+import { useBuilderChat, useHasFeature, useHasTerminal } from '@/features/auth/hooks';
 import { useMcpConnections } from '@/features/mcp/api';
 import { AppLogo } from '@/features/mcp/AppLogo';
 import { CopyBlock } from '@/features/mcp/HostSteps';
 import { NEW_PROJECT_PROMPT } from '@/features/mcp/prompts';
+import { TerminalStart } from '@/features/terminal/TerminalStart';
 
 export { NEW_PROJECT_PROMPT };
 
@@ -24,11 +25,13 @@ const useNewProjectDialogStore = create<{ open: boolean; setOpen: (open: boolean
 );
 
 /** The popup opens for owners who can connect their own AI: with the AI chat off it's the only way to build, and
- * with it on the popup offers both (you, 2026-12-07). Without either, the link just goes to the new project page. */
+ * with it on the popup offers both (you, 2026-12-07). Without either, the link just goes to the new project page.
+ * An install with the Terminal (OS5) offers it there too. */
 function useShowsPopup(): boolean {
   const builderChat = useBuilderChat();
   const ownAi = useHasFeature('mcp');
-  return !builderChat || ownAi;
+  const terminal = useHasTerminal();
+  return !builderChat || ownAi || terminal;
 }
 
 /**
@@ -136,6 +139,8 @@ export function NewProjectDialog() {
             />
           </Link>
         )}
+
+        <TerminalStart onStarted={() => setOpen(false)} />
 
         {builderChat ? (
           <>

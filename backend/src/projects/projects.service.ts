@@ -26,6 +26,7 @@ import { ProjectLifecycleService } from '../publishing/project-lifecycle.service
 import { intakeToSiteSettings } from './intake-mapper';
 import { firstSiteState } from './first-site';
 import { toProjectResponse } from './project-mapper';
+import { followName } from './slug-follow';
 import { SlugService } from './slug.service';
 import { SLUG_REDIRECT_TTL_SECONDS, slugRedirectKey } from './slug-redirect';
 import { REDIS_CLIENT } from '../redis/redis.module';
@@ -86,7 +87,7 @@ export class ProjectsService {
 
   async create(userId: string, input: CreateProjectRequest) {
     // A project left empty (made before projects waited for their first message) is used again, not duplicated.
-    if (!input.name?.trim()) {
+    if (!input.name?.trim() && !input.startIn) {
       const empty = await this.emptyProjects(userId).getOne();
       if (empty) {
         if (!(await this.chatPolicy.enabledForUserId(userId))) {
@@ -110,8 +111,9 @@ export class ProjectsService {
     const name = input.name?.trim() || DEFAULT_PROJECT_NAME;
     const theme = THEME_PRESETS[0]!.theme;
 
-    // MCP-FIRST-PLAN MF1.5: without the AI chat there's no first message to wait for; the builder opens at once.
-    const ready = !(await this.chatPolicy.enabledForUserId(userId));
+    // MCP-FIRST-PLAN MF1.5: without the AI chat there's no first message to wait for; the builder opens at once. The
+    // same for a project started in the Terminal (OS5): the owner's own AI builds it there.
+    const ready = input.startIn === 'terminal' || !(await this.chatPolicy.enabledForUserId(userId));
     const project = await this.insertWithFreeSlug(userId, name, theme, ready);
     await this.listChanged(userId);
     return this.toResponse(project);
@@ -174,10 +176,11 @@ export class ProjectsService {
     const projects = (
       await this.projects.find({ where: { userId }, order: { updatedAt: 'DESC' } })
     ).filter((project) => !empty.has(project.id));
-    // M1.5: a designed site without a thumbnail gets one taken in the background (deduplicated per site).
+    // M1.5: a designed site without a current thumbnail gets one taken in the background (deduplicated per site).
+    // A draft is never published, so its picture is renewed here once the site has changed since it was taken.
     await Promise.all(
       projects
-        .filter((project) => !project.thumbnailUrl && project.codeVersionId)
+        .filter((project) => project.codeVersionId && thumbnailStale(project))
         .map((project) => this.lifecycle.requestThumbnail(project.id).catch(() => undefined)),
     );
     return {
@@ -240,6 +243,8 @@ export class ProjectsService {
 
   async updateName(project: ProjectEntity, name: string) {
     await this.projects.update(project.id, { name });
+    // OS5: a new project's placeholder address becomes its name's.
+    await followName(this.projects, this.slugs, project.id);
     await this.listChanged(project.userId);
     return this.toResponse(await this.reload(project.id));
   }
@@ -295,6 +300,7 @@ export class ProjectsService {
         typeof merged.businessType === 'string' ? merged.businessType : merged.businessType.other;
     }
     await this.projects.update(project.id, update);
+    if (update.name) await followName(this.projects, this.slugs, project.id);
     return this.toResponse(await this.reload(project.id));
   }
 
@@ -348,4 +354,12 @@ export class ProjectsService {
       ...(first.stopped ? { firstBuildStopped: true } : {}),
     };
   }
+}
+
+/** M1.5: no thumbnail yet, or one of an older version than the site's current one (`…/thumbnail-<version>.webp`). */
+export function thumbnailStale(project: {
+  thumbnailUrl: string | null;
+  contentVersion: number;
+}): boolean {
+  return !project.thumbnailUrl?.endsWith(`/thumbnail-${project.contentVersion}.webp`);
 }

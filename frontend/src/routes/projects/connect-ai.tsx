@@ -8,6 +8,7 @@ import { ConnectYourAi } from '@/features/mcp/ConnectYourAi';
 import { REQUEST_PROMPT } from '@/features/mcp/prompts';
 import { markMcpSetupSeen } from '@/features/mcp/setup-seen';
 import { heldPrompt, resumeHeldPrompt } from '@/features/onboarding/start-from-prompt';
+import { TerminalStart } from '@/features/terminal/TerminalStart';
 import { StartShell } from './start';
 
 /**
@@ -57,6 +58,10 @@ export function Component() {
           {/* The same card as the builder's panel, not boxed again (you, 2026-12-07). */}
           <div className="-mx-4 mt-2">
             <ConnectYourAi prompt={request ? REQUEST_PROMPT : undefined} />
+          </div>
+          {/* OS5: on an install with the Terminal, Claude Code or Codex in the terminal here builds it instead. */}
+          <div className="mt-4">
+            <TerminalStart />
           </div>
           {/* One way out, not two (you, 2026-12-07): with a request and the chat on, building it by chatting;
            * otherwise skipping (New project offers the chat later). */}

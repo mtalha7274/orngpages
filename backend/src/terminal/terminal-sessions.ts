@@ -35,7 +35,7 @@ export interface TerminalSessionsDeps {
   spawn: Spawner;
   config: TerminalSessionsConfig;
   /** Writes the folder (and the rules files) and starts its watcher. */
-  openFolder: (projectId: string) => Promise<ProjectFolderSync>;
+  openFolder: (projectId: string, userId: string) => Promise<ProjectFolderSync>;
   /** The project's current code version, polled to pull other writers' saves into the folder. */
   head: (projectId: string) => Promise<string | null>;
   findPort?: () => Promise<number>;
@@ -46,7 +46,70 @@ export interface TerminalSessionsDeps {
   pollMs?: number;
   /** The process env the shell's allowlist is taken from. */
   env?: NodeJS.ProcessEnv;
+  /** tmux, which keeps the shell running with no browser attached. Absent: the shell ends with its connection. */
+  tmux?: TmuxControl;
 }
+
+/**
+ * OS5 (2026-12-10): the shell runs inside tmux, one server per project, so it keeps working in the background: a
+ * hidden or closed tab, a reload or a dropped connection detaches it, and opening the terminal again reattaches to the
+ * same session. Only Stop (or idle with nothing running) ends it; the app restarting or updating doesn't: the session
+ * is made apart from ttyd (`ensure`), in Docker by the terminal container, which updates don't replace.
+ */
+export interface TmuxControl {
+  /** The tmux program, or null when it isn't installed. */
+  path(): Promise<string | null>;
+  /** Its config file (no status bar; the browser's terminal keeps the scrollback). */
+  configFile: string;
+  /** The programs in a project's panes (command names); [] when its tmux isn't running. */
+  running(socket: string): Promise<string[]>;
+  /** Ends a project's tmux server and everything running in it. */
+  kill(socket: string): Promise<void>;
+  /** Makes the project's session (its shell in the folder) unless it runs already. */
+  ensure(socket: string, shell: TmuxShell): Promise<void>;
+  /** The projects whose tmux runs now (after a restart, to pick their terminals up again). */
+  live(): Promise<string[]>;
+}
+
+/** What a project's tmux session runs: its login shell in the folder, with the shell's environment. */
+export interface TmuxShell {
+  folder: string;
+  command: string[];
+  env: Record<string, string>;
+  configFile: string;
+}
+
+/** tmux's config for the terminal: the browser's terminal keeps the scrollback and draws everything else. */
+export const TMUX_CONFIG = [
+  'set -g status off',
+  'set -g mouse off',
+  'set -g escape-time 0',
+  'set -g history-limit 50000',
+  'set -g default-terminal "xterm-256color"',
+  // No alternate screen: lines scrolled off stay in the browser terminal's own scrollback, as without tmux.
+  "set -ga terminal-overrides ',xterm*:smcup@:rmcup@'",
+  "set -ga terminal-overrides ',xterm-256color:Tc'",
+  '',
+].join('\n');
+
+/** A project's tmux server (`tmux -L <socket>`). */
+export function tmuxSocket(projectId: string): string {
+  return `orngpages-${projectId}`;
+}
+
+/** The one session in a project's tmux server. */
+export const TMUX_SESSION = 'main';
+
+/** The project a tmux socket belongs to, or null for any other name. */
+export function socketProject(name: string): string | null {
+  return (
+    /^orngpages-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(name)?.[1] ??
+    null
+  );
+}
+
+/** Shells: a pane running only one of these is waiting for input, so its terminal may stop when idle. */
+const SHELLS = new Set(['bash', 'sh', 'zsh', 'fish', 'dash', 'ksh', 'tmux']);
 
 export interface TerminalSession {
   projectId: string;
@@ -62,6 +125,8 @@ export interface TerminalSession {
 
 interface Running extends TerminalSession {
   child: SpawnedProcess;
+  /** The tmux session's shell, when the shell runs in tmux. */
+  tmux: TmuxShell | null;
   poll: NodeJS.Timeout | null;
   head: string | null;
   stopping: boolean;
@@ -84,6 +149,8 @@ const START_TIMEOUT_MS = 8000;
 /** Variables the shell may see from the app's environment; everything else (database URLs, keys, secrets) stays out. */
 const ENV_ALLOWLIST = [
   'PATH',
+  // Where tmux keeps its sockets (Docker: on the terminal volume, shared with the terminal container).
+  'TMUX_TMPDIR',
   'USER',
   'LOGNAME',
   'LANG',
@@ -112,6 +179,10 @@ export function shellEnv(
   for (const [key, value] of Object.entries(source)) {
     if (/^LC_[A-Z]+$/.test(key) && typeof value === 'string') env[key] = value;
   }
+  // A UTF-8 locale when none is set (the Docker image has none): programs print symbols, not `?` or `_`.
+  if (![env.LC_ALL, env.LC_CTYPE, env.LANG].some((value) => /utf-?8/i.test(value ?? ''))) {
+    env.LANG = 'C.UTF-8';
+  }
   env.HOME = config.home;
   env.SHELL = config.shell;
   env.TERM = 'xterm-256color';
@@ -126,11 +197,21 @@ export function shellEnv(
 }
 
 /** ttyd's command line: loopback only, its own credential, writable, served under our proxy's path. */
+/** The terminal's colors: near-black, matching the panel around it. */
+export const TERMINAL_THEME = {
+  background: '#0a0a0a',
+  foreground: '#e5e5e5',
+  cursor: '#e5e5e5',
+  cursorAccent: '#0a0a0a',
+  selectionBackground: '#3f3f46',
+};
+
 export function ttydArgs(options: {
   port: number;
   credential: string;
   basePath: string;
-  shell: string;
+  /** What ttyd runs for each connection. */
+  command: string[];
 }): string[] {
   return [
     '--interface',
@@ -148,8 +229,29 @@ export function ttydArgs(options: {
     'disableLeaveAlert=true',
     '--client-option',
     'titleFixed=Terminal',
-    options.shell,
-    '-l',
+    // Always dark, whatever the dashboard's theme: a terminal's programs (Claude Code, Codex) pick colors for one.
+    '--client-option',
+    `theme=${JSON.stringify(TERMINAL_THEME)}`,
+    ...options.command,
+  ];
+}
+
+/** The command ttyd runs: attached to the project's tmux session (made beforehand, `ensure`), or the bare shell. */
+export function terminalCommand(
+  shell: string,
+  projectId: string,
+  tmuxPath: string | null,
+): string[] {
+  if (!tmuxPath) return [shell, '-l'];
+  return [
+    tmuxPath,
+    // UTF-8 whatever the locale: without it, tmux shows every non-ASCII character (Claude Code's ⏺ ⎿ ❯) as `_`.
+    '-u',
+    '-L',
+    tmuxSocket(projectId),
+    'attach-session',
+    '-t',
+    TMUX_SESSION,
   ];
 }
 
@@ -199,14 +301,18 @@ export function waitForPort(port: number, child: SpawnedProcess, timeoutMs: numb
 
 /**
  * OPEN-SOURCE-PLAN OS5.2: one ttyd per project, started in its folder on loopback with a random port and its own
- * credential, reachable only through our proxy (`TerminalProxy`). Stopped when idle for `idleMs` (no traffic either
- * way), on Stop, and when the app shuts down. The folder's sync runs while the terminal does.
+ * credential, reachable only through our proxy (`TerminalProxy`). Stopped when idle for `idleMs` (no traffic and
+ * nothing but a shell running), on Stop, and when the app shuts down. The folder's sync runs while the terminal does.
  */
 export class TerminalSessions {
   private readonly sessions = new Map<string, Running>();
   private readonly starting = new Map<string, Promise<TerminalSession>>();
 
   constructor(private readonly deps: TerminalSessionsDeps) {}
+
+  get tmux(): TmuxControl | null {
+    return this.deps.tmux ?? null;
+  }
 
   private now(): number {
     return this.deps.now?.() ?? Date.now();
@@ -227,11 +333,13 @@ export class TerminalSessions {
   }
 
   /** The running terminal, or a new one. Concurrent calls for a project share one start. */
-  start(projectId: string, userId: string): Promise<TerminalSession> {
+  async start(projectId: string, userId: string): Promise<TerminalSession> {
     const running = this.sessions.get(projectId);
     if (running && !running.stopping) {
       running.lastActivity = this.now();
-      return Promise.resolve(running);
+      // Its shell may have been exited: a new one for the next connection.
+      await this.ensureShell(projectId);
+      return running;
     }
     const pending = this.starting.get(projectId);
     if (pending) return pending;
@@ -248,15 +356,37 @@ export class TerminalSessions {
       );
     }
     const { config } = this.deps;
-    const sync = await this.deps.openFolder(projectId);
+    const sync = await this.deps.openFolder(projectId, userId);
     const port = await (this.deps.findPort ?? freePort)();
     const credential = `terminal:${randomBytes(24).toString('base64url')}`;
+    const tmuxPath = (await this.deps.tmux?.path().catch(() => null)) ?? null;
+    if (this.deps.tmux && !tmuxPath) {
+      this.deps.log?.(
+        `terminal.no_tmux projectId=${projectId}: the shell ends when its tab closes (install tmux)`,
+      );
+    }
+    const env = shellEnv(this.deps.env ?? process.env, config, projectId);
+    const tmux: TmuxShell | null =
+      tmuxPath && this.deps.tmux
+        ? {
+            folder: sync.folder,
+            command: [config.shell, '-l'],
+            env,
+            configFile: this.deps.tmux.configFile,
+          }
+        : null;
     let child: SpawnedProcess;
     try {
+      if (tmux) await this.deps.tmux!.ensure(tmuxSocket(projectId), tmux);
       child = this.deps.spawn(
         config.ttydPath,
-        ttydArgs({ port, credential, basePath: config.basePath(projectId), shell: config.shell }),
-        { cwd: sync.folder, env: shellEnv(this.deps.env ?? process.env, config, projectId) },
+        ttydArgs({
+          port,
+          credential,
+          basePath: config.basePath(projectId),
+          command: terminalCommand(config.shell, projectId, tmux ? tmuxPath : null),
+        }),
+        { cwd: sync.folder, env },
       );
     } catch (error) {
       await sync.close();
@@ -284,6 +414,7 @@ export class TerminalSessions {
       lastActivity: now,
       sync,
       child,
+      tmux,
       poll: null,
       head: await this.deps.head(projectId).catch(() => null),
       stopping: false,
@@ -310,7 +441,21 @@ export class TerminalSessions {
     }
   }
 
-  /** Stops a project's terminal (its folder stays). */
+  /**
+   * Makes the project's tmux session again if its shell was exited, before a connection attaches to it. Never
+   * throws: the connection then shows tmux's own message.
+   */
+  async ensureShell(projectId: string): Promise<void> {
+    const session = this.sessions.get(projectId);
+    if (!session?.tmux || !this.deps.tmux) return;
+    await this.deps.tmux.ensure(tmuxSocket(projectId), session.tmux).catch((error: unknown) => {
+      this.deps.log?.(
+        `terminal.tmux_failed projectId=${projectId} ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
+  }
+
+  /** Stops a project's terminal (its folder stays). On shutdown, what runs in its tmux keeps running. */
   async stop(projectId: string, reason = 'stop'): Promise<boolean> {
     const session = this.sessions.get(projectId);
     if (!session) return false;
@@ -322,15 +467,35 @@ export class TerminalSessions {
     force.unref?.();
     session.child.once('exit', () => clearTimeout(force));
     await this.cleanUp(session);
+    // What runs in the shell ends with Stop and idle (nothing but a shell), never with the app's shutdown: the
+    // next start picks it up again (`TerminalService` at boot).
+    if (reason !== 'shutdown') {
+      await this.deps.tmux?.kill(tmuxSocket(projectId)).catch(() => undefined);
+    }
     return true;
   }
 
-  /** Stops every terminal idle for longer than `idleMs`. Returns the projects stopped. */
+  /**
+   * Stops every terminal idle for longer than `idleMs`: no traffic, and nothing but a shell running in it. One
+   * running a program (Claude Code or Codex working with no tab open) keeps going, its folder still saved.
+   */
   async sweep(): Promise<string[]> {
     const cutoff = this.now() - this.deps.config.idleMs;
-    const idle = [...this.sessions.values()].filter((session) => session.lastActivity < cutoff);
+    const quiet = [...this.sessions.values()].filter((session) => session.lastActivity < cutoff);
+    const busy = await Promise.all(quiet.map((session) => this.busy(session.projectId)));
+    const idle = quiet.filter((session, index) => {
+      if (busy[index]) session.lastActivity = this.now();
+      return !busy[index];
+    });
     await Promise.all(idle.map((session) => this.stop(session.projectId, 'idle')));
     return idle.map((session) => session.projectId);
+  }
+
+  /** Whether a program other than a shell runs in the project's tmux. */
+  private async busy(projectId: string): Promise<boolean> {
+    if (!this.deps.tmux) return false;
+    const running = await this.deps.tmux.running(tmuxSocket(projectId)).catch(() => []);
+    return running.some((command) => !SHELLS.has(command.replace(/^-/, '')));
   }
 
   async stopAll(): Promise<void> {

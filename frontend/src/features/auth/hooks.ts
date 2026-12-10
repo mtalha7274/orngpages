@@ -26,6 +26,11 @@ export function useBuilderChat(): boolean {
   return useCurrentUser()?.builderChat !== false;
 }
 
+/** OPEN-SOURCE-PLAN OS5: this install has the Terminal (self-hosted), so a project can start in it. */
+export function useHasTerminal(): boolean {
+  return useCurrentUser()?.terminal === true;
+}
+
 export function useLogout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();

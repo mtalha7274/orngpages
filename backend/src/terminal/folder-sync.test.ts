@@ -5,7 +5,13 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FileEdit } from '../code/code-store.service';
 import { ProjectFolderSync, sha, type SyncSaveResult, type SyncStore } from './folder-sync';
-import { projectFolder, isSyncedPath } from './terminal-paths';
+import {
+  isSyncedPath,
+  locateProjectFolder,
+  markProjectFolder,
+  namedFolder,
+  projectFolder,
+} from './terminal-paths';
 import { agentsMd, writeRulesFiles } from './terminal-rules';
 
 const PROJECT = '0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b';
@@ -260,6 +266,47 @@ describe('project folders (OS5.1)', () => {
     expect(() => projectFolder('/data/projects', '../etc')).toThrow('Not a project id.');
     expect(() => projectFolder('/data/projects', `${PROJECT}/..`)).toThrow('Not a project id.');
     expect(() => projectFolder('/data/projects', '')).toThrow('Not a project id.');
+  });
+
+  it('names a folder after the project address, never outside the root', () => {
+    expect(namedFolder('/data/projects', 'petal-field')).toBe('/data/projects/petal-field');
+    expect(() => namedFolder('/data/projects', '../etc')).toThrow('Not a project address.');
+    expect(() => namedFolder('/data/projects', 'a/b')).toThrow('Not a project address.');
+    expect(() => namedFolder('/data/projects', '')).toThrow('Not a project address.');
+  });
+
+  it('moves a folder named by id, or by an old address, to the project address', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'terminal-folders-'));
+    try {
+      // Before 2026-12-10, folders were named by the project id.
+      await mkdir(join(root, PROJECT, 'src'), { recursive: true });
+      await writeFile(join(root, PROJECT, 'src', 'App.tsx'), 'old');
+      const named = await locateProjectFolder(root, PROJECT, 'petal-field');
+      expect(named).toBe(join(root, 'petal-field'));
+      expect(await readFile(join(named, 'src', 'App.tsx'), 'utf8')).toBe('old');
+      expect(existsSync(join(root, PROJECT))).toBe(false);
+      await mkdir(join(named, '.orngpages'), { recursive: true });
+      await markProjectFolder(named, PROJECT);
+
+      // The address changed: the marked folder follows it.
+      const renamed = await locateProjectFolder(root, PROJECT, 'petal-and-field');
+      expect(renamed).toBe(join(root, 'petal-and-field'));
+      expect(await readFile(join(renamed, 'src', 'App.tsx'), 'utf8')).toBe('old');
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves another project's folder alone when the address was taken before", async () => {
+    const root = await mkdtemp(join(tmpdir(), 'terminal-folders-'));
+    try {
+      await mkdir(join(root, 'petal-field', '.orngpages'), { recursive: true });
+      await markProjectFolder(join(root, 'petal-field'), 'ffffffff-0000-4000-8000-000000000000');
+      const folder = await locateProjectFolder(root, PROJECT, 'petal-field');
+      expect(folder).toBe(join(root, `petal-field-${PROJECT.slice(0, 8)}`));
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 
   it('syncs site files only', () => {

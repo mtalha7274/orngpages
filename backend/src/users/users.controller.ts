@@ -1,4 +1,6 @@
 import { AccountFeaturesService } from '../features/account-features.service';
+import { AppConfigService } from '../config/app-config.service';
+import { terminalConfigured } from '../terminal/terminal-enabled';
 import { Body, Controller, Delete, Get, HttpCode, Patch, Post } from '@nestjs/common';
 import type { SignInMethods } from '@repo/shared';
 import { ZodSerializerDto } from 'nestjs-zod';
@@ -23,12 +25,18 @@ export class UsersController {
     private readonly users: UsersService,
     private readonly accountExport: AccountExportService,
     private readonly accountFeatures: AccountFeaturesService,
+    private readonly config: AppConfigService,
   ) {}
 
   /** The account's features (the admin's Features page) and, from them, the AI chat. */
   private async sessionUser(user: Awaited<ReturnType<UsersService['get']>>) {
     const features = await this.accountFeatures.of(user);
-    return toSessionUser(user, features, features.includes('builderChat'));
+    return toSessionUser(
+      user,
+      features,
+      features.includes('builderChat'),
+      terminalConfigured(this.config),
+    );
   }
 
   @Get()

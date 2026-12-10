@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { type LoaderFunctionArgs, redirect } from 'react-router';
-import type { Project } from '@repo/shared';
+import type { CreateProjectRequest, Project } from '@repo/shared';
 import {
   PROJECT_LIMIT_REACHED,
   projectOverviewQuery,
@@ -49,8 +49,11 @@ async function atLimit(queryClient: QueryClient) {
 }
 
 /** PM6: the new project, made when its first message is sent or a start page's choice is made. */
-export async function createNewProject(queryClient: QueryClient): Promise<Project> {
-  const project = await createProject();
+export async function createNewProject(
+  queryClient: QueryClient,
+  input?: CreateProjectRequest,
+): Promise<Project> {
+  const project = await createProject(input);
   queryClient.setQueryData(queryKeys.project(project.id), project);
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.projects() }),
