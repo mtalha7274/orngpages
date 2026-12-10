@@ -14,28 +14,22 @@ Open source, self-hosted, made for small businesses.
 **[Try it live at orngpages.com](https://orngpages.com)** · [Run it yourself](#run-it-yourself) ·
 [Contributing](CONTRIBUTING.md)
 
-<img src=".github/assets/site-desktop.jpg" alt="The builder: the chat on the left, the site it built on the right" />
-<p><sub><b>Build by chatting.</b> The chat on the left, your site on the right.</sub></p>
+<img src=".github/assets/site-desktop.jpg" alt="The builder: what your AI changed on the left, the site on the right" />
+<p><sub><b>Build with your own AI.</b> Claude Code, Codex or the built-in chat; every change shows up with a picture and Undo.</sub></p>
 <br />
 
 <img src=".github/assets/code-desktop.jpg" alt="The code view: the project's files and code" />
 <p><sub><b>The code is yours.</b> Real React files you can read, download or sync to GitHub.</sub></p>
 <br />
 
-<img src=".github/assets/db-desktop.jpg" alt="The database view: an app's records" />
-<p><sub><b>Apps, not just pages.</b> A database, visitor accounts and file uploads built in.</sub></p>
+<img src=".github/assets/terminal-desktop.jpg" alt="The terminal: Claude Code working on the project's files" />
+<p><sub><b>A terminal in the builder.</b> Run Claude Code or Codex on the project's files; every save is checked first.</sub></p>
+<br />
+
+<img src=".github/assets/capabilities-desktop.jpg" alt="Capabilities: leads, analytics, SEO, a chatbot, a database and visitor accounts" />
+<p><sub><b>Apps, not just pages.</b> Leads, analytics, a chatbot, a database and visitor accounts, one click each.</sub></p>
 
 </div>
-
-## On your phone too
-
-<table>
-  <tr>
-    <td align="center" width="33%"><img src=".github/assets/site-mobile.jpg" alt="The preview on a phone" /><br /><sub>Preview</sub></td>
-    <td align="center" width="33%"><img src=".github/assets/code-mobile.jpg" alt="The files on a phone" /><br /><sub>Code</sub></td>
-    <td align="center" width="33%"><img src=".github/assets/db-mobile.jpg" alt="The database on a phone" /><br /><sub>Database</sub></td>
-  </tr>
-</table>
 
 ## Features
 
