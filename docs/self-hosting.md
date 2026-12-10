@@ -71,11 +71,29 @@ The admin is at `https://admin.app.example.com`: sign in with your own email and
 - **Disk.** Set `UPLOADS_LIMIT_GB` in `.env` to cap the files sites and visitors upload (all projects together).
   There are no other limits.
 
+## Your own AI tools
+
+The install has an MCP server at `<your dashboard>/mcp`, on by default. Connect Claude Code, Codex, Cursor or any
+MCP client to it and they can read, edit, check, preview and publish your projects, with every change going through
+the same build check as the builder's own AI. You sign in once in the browser and approve the connection.
+
+```sh
+# Claude Code
+claude mcp add --transport http orngpages https://app.example.com/mcp
+# Codex
+codex mcp add orngpages --url https://app.example.com/mcp
+codex mcp login orngpages
+```
+
+Use your own dashboard's address (`http://orngpages.localhost/mcp` when trying it on your computer). You can see and
+disconnect them in Account, Connected apps. `MCP_SERVER_ENABLED=false` in `.env` turns the server off.
+
 ## The terminal
 
 The builder can open a terminal in each project's folder, so you build with the AI you already pay for: run
 [Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex](https://github.com/openai/codex) there and
-what they change is saved to your site. It's off until you turn it on, and only on a single-owner install.
+what they change is saved to your site. It's on by default on a single-owner install; `TERMINAL_ENABLED=false` in
+`.env` turns it off.
 
 - **The folder.** Opening the terminal writes the project to `TERMINAL_PROJECTS_DIR/<project id>`. Every change
   made there is saved a moment later through the same check as the builder's own AI (it must build and render), as
