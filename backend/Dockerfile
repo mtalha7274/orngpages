@@ -44,6 +44,7 @@ FROM node:24-slim AS runtime
 # Code and Codex use in the project folder. /data/terminal is the terminal volume's mount point (folders and the
 # shell's HOME), owned by the app's user so a fresh volume starts writable.
 COPY --from=ttyd /ttyd /usr/local/bin/ttyd
+COPY backend/terminal-profile.sh /etc/profile.d/orngpages-terminal.sh
 RUN apt-get update && \
     apt-get install -y --no-install-recommends git ca-certificates && \
     rm -rf /var/lib/apt/lists/*

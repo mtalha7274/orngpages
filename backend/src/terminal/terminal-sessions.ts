@@ -126,6 +126,15 @@ export function shellEnv(
 }
 
 /** ttyd's command line: loopback only, its own credential, writable, served under our proxy's path. */
+/** The terminal's colors: near-black, matching the panel around it. */
+export const TERMINAL_THEME = {
+  background: '#0a0a0a',
+  foreground: '#e5e5e5',
+  cursor: '#e5e5e5',
+  cursorAccent: '#0a0a0a',
+  selectionBackground: '#3f3f46',
+};
+
 export function ttydArgs(options: {
   port: number;
   credential: string;
@@ -148,6 +157,9 @@ export function ttydArgs(options: {
     'disableLeaveAlert=true',
     '--client-option',
     'titleFixed=Terminal',
+    // Always dark, whatever the dashboard's theme: a terminal's programs (Claude Code, Codex) pick colors for one.
+    '--client-option',
+    `theme=${JSON.stringify(TERMINAL_THEME)}`,
     options.shell,
     '-l',
   ];
