@@ -1,8 +1,7 @@
-import { TerminalPanel } from '@/features/terminal/TerminalPanel';
-import { useProject } from '@/features/projects/use-project';
-
-/** OPEN-SOURCE-PLAN OS5: the builder's Terminal (self-hosted only). Its own lazy chunk. */
+/**
+ * OPEN-SOURCE-PLAN OS5: the builder's Terminal address (self-hosted only). The builder's layouts draw the Terminal
+ * itself (`KeptTerminal`), kept mounted across views, so this route only marks the view.
+ */
 export function Component() {
-  const project = useProject();
-  return <TerminalPanel project={project} />;
+  return null;
 }

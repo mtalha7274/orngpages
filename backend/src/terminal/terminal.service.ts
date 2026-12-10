@@ -1,6 +1,8 @@
-import { spawn as spawnChild } from 'node:child_process';
+import { execFile, spawn as spawnChild } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
 import type { IncomingMessage } from 'node:http';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import {
   Inject,
@@ -18,7 +20,7 @@ import { AgentRunEntity, ProjectEntity } from '../database/entities';
 import { EditionInfo } from '../edition/ports';
 import { ProjectFolderSync, type SyncSaveResult, type SyncStore } from './folder-sync';
 import { TERMINAL_COOKIE, TerminalAccess } from './terminal-access';
-import { projectFolder, projectsRoot } from './terminal-paths';
+import { locateProjectFolder, markProjectFolder, projectsRoot } from './terminal-paths';
 import {
   originAllowed,
   proxyUpgrade,
@@ -29,7 +31,13 @@ import {
 } from './terminal-proxy';
 import { terminalEnabled } from './terminal-enabled';
 import { writeRulesFiles } from './terminal-rules';
-import { type Spawner, type TerminalSession, TerminalSessions } from './terminal-sessions';
+import {
+  type Spawner,
+  type TerminalSession,
+  TerminalSessions,
+  TMUX_CONFIG,
+  type TmuxControl,
+} from './terminal-sessions';
 
 /** Injection token for the process spawner (tests give a fake). */
 export const TERMINAL_SPAWNER = Symbol('TERMINAL_SPAWNER');
@@ -41,6 +49,49 @@ export const nodeSpawner: Spawner = (command, args, options) =>
     // Nothing is read from ttyd: a pipe nobody drains would stall it once full.
     stdio: 'ignore',
   });
+
+/** Runs a short tmux command; its output, or a rejection. */
+function runTmux(path: string, args: string[]): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(path, args, { timeout: 5000 }, (error, stdout) =>
+      error ? reject(error) : resolve(stdout),
+    );
+  });
+}
+
+/**
+ * OS5 (2026-12-10): tmux keeps each project's shell running in the background. Looked for once; without it, the
+ * shell ends when its tab closes, as before.
+ */
+export function nodeTmux(program = 'tmux'): TmuxControl {
+  const configFile = join(tmpdir(), 'orngpages-terminal-tmux.conf');
+  let found: Promise<string | null> | null = null;
+  return {
+    configFile,
+    path: () =>
+      (found ??= runTmux(program, ['-V']).then(
+        () => {
+          writeFileSync(configFile, TMUX_CONFIG, { mode: 0o600 });
+          return program;
+        },
+        () => null,
+      )),
+    running: async (socket) => {
+      const output = await runTmux(program, [
+        '-L',
+        socket,
+        'list-panes',
+        '-a',
+        '-F',
+        '#{pane_current_command}',
+      ]).catch(() => '');
+      return output.split('\n').filter(Boolean);
+    },
+    kill: async (socket) => {
+      await runTmux(program, ['-L', socket, 'kill-server']).catch(() => undefined);
+    },
+  };
+}
 
 /** The builder's AI is working on the project: a terminal save waits for it, like an MCP client's. */
 class ProjectBusyError extends Error {}
@@ -86,6 +137,7 @@ export class TerminalService implements OnApplicationBootstrap, OnModuleDestroy 
       openFolder: (projectId) => this.openFolder(projectId),
       head: async (projectId) => (await this.code.head(projectId)).versionId,
       log: (message) => this.logger.log(message),
+      tmux: nodeTmux(),
     });
   }
 
@@ -94,8 +146,16 @@ export class TerminalService implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   /** The folder a project is written to. */
-  folderFor(projectId: string): string {
-    return projectFolder(projectsRoot(this.config.get('core').TERMINAL_PROJECTS_DIR), projectId);
+  async folderFor(projectId: string): Promise<string> {
+    const { slug } = await this.projects.findOneOrFail({
+      where: { id: projectId },
+      select: { id: true, slug: true },
+    });
+    return locateProjectFolder(
+      projectsRoot(this.config.get('core').TERMINAL_PROJECTS_DIR),
+      projectId,
+      slug,
+    );
   }
 
   start(projectId: string, userId: string): Promise<TerminalSession> {
@@ -167,11 +227,12 @@ export class TerminalService implements OnApplicationBootstrap, OnModuleDestroy 
   }
 
   private async openFolder(projectId: string): Promise<ProjectFolderSync> {
-    const folder = this.folderFor(projectId);
+    const folder = await this.folderFor(projectId);
     const sync = new ProjectFolderSync(projectId, folder, this.storeFor(), {
       log: (message) => this.logger.warn(message),
     });
     await sync.open();
+    await markProjectFolder(folder, projectId);
     await writeRulesFiles(folder);
     return sync;
   }

@@ -95,7 +95,7 @@ The builder can open a terminal in each project's folder, so you build with the 
 what they change is saved to your site. It's on by default on a single-owner install; `TERMINAL_ENABLED=false` in
 `.env` turns it off.
 
-- **The folder.** Opening the terminal writes the project to `TERMINAL_PROJECTS_DIR/<project id>`. Every change
+- **The folder.** Opening the terminal writes the project to `TERMINAL_PROJECTS_DIR/<its address>` (for example `petal-field`). Every change
   made there is saved a moment later through the same check as the builder's own AI (it must build and render), as
   one change you can undo, shown as "Terminal" in the history. A change that doesn't build stays in the folder,
   unsaved, with the reasons in `.orngpages/last-save.md` and above the terminal. Files you locked in the Code view
@@ -105,7 +105,10 @@ what they change is saved to your site. It's on by default on a single-owner ins
   what site code may do, written fresh each time the terminal opens. Neither is part of the site.
 - **Who can reach it.** Only you, signed in: the terminal (ttyd) listens on `127.0.0.1` only, on a random port with
   its own password, and the app checks your sign-in on every request to it. Signing out closes it within a minute.
-  A terminal with no traffic for `TERMINAL_IDLE_MINUTES` (30) stops; its folder stays.
+  It keeps working in the background: switching views, closing the tab or reloading doesn't stop what runs in it,
+  and opening it again picks up the same session (it runs in tmux; installed in the Docker image, `brew install tmux`
+  natively). **Stop** ends it. A terminal with no traffic for `TERMINAL_IDLE_MINUTES` (30) and nothing but a shell
+  running in it stops; its folder stays.
 - **It's a shell** with your app's access, so anything you run there can reach what the app can (its database
   included). Run tools you trust. It's on by default; turn it off with `TERMINAL_ENABLED=false` if you don't use it.
 
@@ -114,7 +117,8 @@ what they change is saved to your site. It's on by default on a single-owner ins
 Run the app natively, next to your terminal tools, and the terminal shares the sign-in you already have (on a Mac,
 Claude Code keeps it in the Keychain, which Docker can't see; Codex keeps a file in your home folder).
 
-1. Install ttyd: `brew install ttyd` (macOS) or `sudo apt install ttyd` (Ubuntu, Debian 13). Elsewhere, take the binary from [its releases](https://github.com/tsl0922/ttyd/releases).
+1. Install ttyd and tmux: `brew install ttyd tmux` (macOS) or `sudo apt install ttyd tmux` (Ubuntu, Debian 13).
+   Elsewhere, take ttyd from [its releases](https://github.com/tsl0922/ttyd/releases).
 2. In `backend/.env.dev` (or `.env.prod`), set `SINGLE_OWNER=true` (the terminal is on with it). Optional:
    `TERMINAL_PROJECTS_DIR` (default `~/orngpages-projects`), `TERMINAL_SHELL` (default your `$SHELL`).
 3. Start the app (`pnpm dev`), open a project and pick **Terminal** next to Preview and Code. Run `claude` or

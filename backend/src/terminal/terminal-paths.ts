@@ -1,3 +1,4 @@
+import { readdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { mcpPathRefusal } from '../mcp/server/paths';
@@ -34,6 +35,69 @@ export function projectFolder(root: string, projectId: string): string {
     throw new Error('A project folder must sit inside the projects folder.');
   }
   return folder;
+}
+
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,98}[a-z0-9])?$/;
+
+/** The file in a project's folder naming the project it belongs to (folders are named after the project's address). */
+const OWNER_FILE = `${STATE_DIR}/project-id`;
+
+/** `<root>/<name>`, for a folder name that is a project's address (slug). */
+export function namedFolder(root: string, name: string): string {
+  if (!SLUG_RE.test(name)) throw new Error('Not a project address.');
+  const base = resolve(root);
+  const folder = resolve(base, name);
+  if (relative(base, folder) !== name) {
+    throw new Error('A project folder must sit inside the projects folder.');
+  }
+  return folder;
+}
+
+async function exists(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => true,
+    () => false,
+  );
+}
+
+async function ownerOf(folder: string): Promise<string | null> {
+  return (await readFile(join(folder, OWNER_FILE), 'utf8').catch(() => '')).trim() || null;
+}
+
+/**
+ * OS5.1 (2026-12-10): a project's folder, named after its address (`<root>/petal-field`) so the owner can tell their
+ * projects apart. A folder it had before (named by its id, or by an address it has since changed) is moved there; a
+ * folder by that name that belongs to another project (a deleted one's) is left alone, and this one gets
+ * `<address>-<first 8 of its id>`. The folder is marked with the project's id.
+ */
+export async function locateProjectFolder(
+  root: string,
+  projectId: string,
+  slug: string,
+): Promise<string> {
+  const base = resolve(root);
+  let target = namedFolder(base, slug);
+  const owner = (await exists(target)) ? await ownerOf(target) : null;
+  if (owner !== null && owner !== projectId) {
+    target = namedFolder(base, `${slug}-${projectId.slice(0, 8).toLowerCase()}`);
+  }
+  if (!(await exists(target))) {
+    const byId = projectFolder(base, projectId);
+    let previous: string | null = (await exists(byId)) ? byId : null;
+    if (!previous) {
+      const names = await readdir(base).catch(() => [] as string[]);
+      const owners = await Promise.all(names.map((name) => ownerOf(join(base, name))));
+      const index = owners.indexOf(projectId);
+      if (index !== -1) previous = join(base, names[index]!);
+    }
+    if (previous) await rename(previous, target);
+  }
+  return target;
+}
+
+/** Marks a project's folder as its own (`locateProjectFolder` finds it again after an address change). */
+export async function markProjectFolder(folder: string, projectId: string): Promise<void> {
+  await writeFile(join(folder, OWNER_FILE), `${projectId}\n`, 'utf8');
 }
 
 /** A path inside the folder, from a project path; throws when it would leave the folder. */

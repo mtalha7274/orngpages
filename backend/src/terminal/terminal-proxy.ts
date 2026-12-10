@@ -168,7 +168,7 @@ export function proxyHttp(
         if (value === undefined || HOP_BY_HOP.has(name) || name === 'set-cookie') continue;
         headers[name] = value;
       }
-      if (String(response.headers['content-type'] ?? '').includes('text/html')) {
+      if ((response.headers['content-type'] ?? '').includes('text/html')) {
         const chunks: Buffer[] = [];
         response.on('data', (chunk: Buffer) => chunks.push(chunk));
         response.on('end', () => {

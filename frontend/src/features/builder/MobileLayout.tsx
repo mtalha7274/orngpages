@@ -20,6 +20,7 @@ import { useUndo } from './use-undo';
 import { LensSwitcher } from './LensSwitcher';
 import type { BuilderView } from './ViewToggle';
 import { ChatSlot, useChatTabs } from './ChatOffPanel';
+import { KeptTerminal } from '@/features/terminal/KeptTerminal';
 
 type MobileTab = 'chat' | 'preview' | 'code' | 'manage';
 const TABS: { value: MobileTab; label: string; hint: string; Icon: typeof Globe }[] = [
@@ -172,7 +173,11 @@ export function MobileLayout({ project, sessions, select, view }: MobileLayoutPr
         }
       />
       {tab === 'manage' && <SitePanel projectId={project.id} />}
-      {tab === 'code' && <Outlet />}
+      {tab === 'code' && view !== 'terminal' && <Outlet />}
+      {/* OS5: the Terminal stays mounted once opened, so what runs in it keeps its screen across tabs. */}
+      {project.terminal === true && (
+        <KeptTerminal project={project} visible={view === 'terminal'} />
+      )}
     </div>
   );
 }

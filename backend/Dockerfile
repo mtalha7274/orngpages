@@ -40,13 +40,14 @@ RUN pnpm --filter @repo/backend deploy --prod --legacy /app
 
 # --- runtime ---
 FROM node:24-slim AS runtime
-# OPEN-SOURCE-PLAN OS5.3: ttyd for the builder's Terminal (self-hosted, TERMINAL_ENABLED), and git, which Claude
-# Code and Codex use in the project folder. /data/terminal is the terminal volume's mount point (folders and the
-# shell's HOME), owned by the app's user so a fresh volume starts writable.
+# OPEN-SOURCE-PLAN OS5.3: ttyd for the builder's Terminal (self-hosted, TERMINAL_ENABLED), tmux, which keeps its
+# shell running in the background, and git, which Claude Code and Codex use in the project folder. /data/terminal is
+# the terminal volume's mount point (folders and the shell's HOME), owned by the app's user so a fresh volume starts
+# writable.
 COPY --from=ttyd /ttyd /usr/local/bin/ttyd
 COPY backend/terminal-profile.sh /etc/profile.d/orngpages-terminal.sh
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends git ca-certificates && \
+    apt-get install -y --no-install-recommends git tmux ca-certificates && \
     rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 1001 orngpages && \
     useradd --system --uid 1001 --gid orngpages --no-create-home orngpages && \

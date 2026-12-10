@@ -6,8 +6,11 @@ import {
   shellEnv,
   type SpawnedProcess,
   type Spawner,
+  terminalCommand,
   TerminalSessions,
   TerminalStartError,
+  type TmuxControl,
+  tmuxSocket,
 } from './terminal-sessions';
 
 class FakeChild extends EventEmitter implements SpawnedProcess {
@@ -37,7 +40,9 @@ function fakeSync(projectId: string) {
   };
 }
 
-function setup(options: { spawn?: Spawner; waitFails?: Error; head?: () => string } = {}) {
+function setup(
+  options: { spawn?: Spawner; waitFails?: Error; head?: () => string; tmux?: TmuxControl } = {},
+) {
   let clock = 1_000_000;
   const children: FakeChild[] = [];
   const calls: { command: string; args: string[]; cwd: string; env: Record<string, string> }[] = [];
@@ -71,6 +76,7 @@ function setup(options: { spawn?: Spawner; waitFails?: Error; head?: () => strin
     waitForPort: () => (options.waitFails ? Promise.reject(options.waitFails) : Promise.resolve()),
     now: () => clock,
     pollMs: 60_000,
+    tmux: options.tmux,
     env: {
       PATH: '/usr/bin',
       USER: 'owner',
@@ -154,6 +160,59 @@ describe('TerminalSessions (OS5.2)', () => {
     // The folder's last edits are saved and its watcher stopped.
     expect(syncs.get(P1)!.scanNow).toHaveBeenCalled();
     expect(syncs.get(P1)!.close).toHaveBeenCalled();
+  });
+
+  it('runs the shell in the project tmux session when tmux is installed', () => {
+    expect(terminalCommand('/bin/bash', '/data/p/petal-field', P1, null)).toEqual([
+      '/bin/bash',
+      '-l',
+    ]);
+    const command = terminalCommand('/bin/bash', '/data/p/petal-field', P1, {
+      path: '/usr/bin/tmux',
+      configFile: '/tmp/tmux.conf',
+    });
+    expect(command).toEqual([
+      '/usr/bin/tmux',
+      '-L',
+      tmuxSocket(P1),
+      '-f',
+      '/tmp/tmux.conf',
+      'new-session',
+      '-A',
+      '-s',
+      'main',
+      '-c',
+      '/data/p/petal-field',
+      '/bin/bash',
+      '-l',
+    ]);
+  });
+
+  it('keeps an idle terminal running while a program works in it, and ends its tmux on Stop', async () => {
+    const running = new Map<string, string[]>();
+    const killed: string[] = [];
+    const tmux: TmuxControl = {
+      path: () => Promise.resolve('/usr/bin/tmux'),
+      configFile: '/tmp/tmux.conf',
+      running: (socket) => Promise.resolve(running.get(socket) ?? []),
+      kill: (socket) => {
+        killed.push(socket);
+        return Promise.resolve();
+      },
+    };
+    const { sessions, calls, advance } = setup({ tmux });
+    await sessions.start(P1, 'o');
+    await sessions.start(P2, 'o');
+    expect(calls[0]!.args).toContain('new-session');
+    running.set(tmuxSocket(P1), ['claude']);
+    running.set(tmuxSocket(P2), ['bash']);
+    advance(31 * 60_000);
+    // Claude Code works with no tab open: kept. A bare shell: stopped, with its tmux.
+    expect(await sessions.sweep()).toEqual([P2]);
+    expect(sessions.get(P1)).not.toBeNull();
+    expect(killed).toEqual([tmuxSocket(P2)]);
+    await sessions.stop(P1);
+    expect(killed).toEqual([tmuxSocket(P2), tmuxSocket(P1)]);
   });
 
   it('forgets a terminal whose ttyd exits by itself', async () => {

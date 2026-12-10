@@ -17,6 +17,7 @@ import { SitePanel } from './SitePanel';
 import type { useSectionSelect } from './use-section-select';
 import type { BuilderView } from './ViewToggle';
 import { ChatSlot } from './ChatOffPanel';
+import { KeptTerminal } from '@/features/terminal/KeptTerminal';
 
 // Bumped whenever the panel order changes (v2: preview first; v3: chat first), or saved sizes would apply inverted.
 const LAYOUT_KEY = 'orngpages-builder-panels-v3';
@@ -120,8 +121,12 @@ export function DesktopLayout({ project, sessions, select, device, view }: Deskt
           className={cn('flex min-h-0 flex-1 flex-col', view !== 'preview' && 'hidden')}
         />
         {view === 'manage' && <SitePanel projectId={project.id} />}
-        {/* CE1.1: the Code view is the `code` route's own (lazy) module; OS5's Terminal the `terminal` route's. */}
-        {(view === 'code' || view === 'terminal') && <Outlet />}
+        {/* CE1.1: the Code view is the `code` route's own (lazy) module. */}
+        {view === 'code' && <Outlet />}
+        {/* OS5: the Terminal stays mounted once opened, so what runs in it keeps its screen across views. */}
+        {project.terminal === true && (
+          <KeptTerminal project={project} visible={view === 'terminal'} />
+        )}
       </>
     ),
     [project, device, select, view],

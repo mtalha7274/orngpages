@@ -124,7 +124,8 @@ describe('the Terminal (OS5)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
     const folder = opened.body.folder as string;
-    expect(folder).toBe(join(root, project.id));
+    // Named after the project's address (2026-12-10), so the owner can tell projects apart.
+    expect(folder).toBe(join(root, project.slug));
     expect(await readFile(join(folder, 'site.json'), 'utf8')).toContain('"pages"');
     expect(await readFile(join(folder, 'AGENTS.md'), 'utf8')).toContain('last-save.md');
     expect(await readFile(join(folder, 'CLAUDE.md'), 'utf8')).toBe('@AGENTS.md\n');
