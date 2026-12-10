@@ -11,6 +11,8 @@ import {
   type ApiKeyScope,
   ApiKeyScopeSchema,
   type ConnectToken,
+  hostAllowed,
+  ASSISTANT_LIMITS,
   type ProjectChatbot,
   type PublicBot,
 } from '@repo/shared/assistant';
@@ -19,7 +21,7 @@ import type { EntityManager, Repository } from 'typeorm';
 import { AppConfigService } from '../../config/app-config.service';
 import {
   type OrngBotIntegrationOptions,
-  type ProjectEntity,
+  ProjectEntity,
   ProjectIntegrationEntity,
 } from '../../database/entities';
 import { siteOrigin } from '../../projects/live-url';
@@ -44,6 +46,35 @@ export const scopesOf = (row: ProjectIntegrationEntity): ApiKeyScope[] =>
   optionsOf(row).scopes ?? ['memory', 'answers', 'conversations', 'bots'];
 
 type Owned = Pick<ProjectEntity, 'id' | 'userId' | 'status'>;
+/** What fitting a bot to the site needs: where the site is served. */
+type Placed = Owned & Pick<ProjectEntity, 'slug' | 'customDomain'>;
+
+/**
+ * OPEN-SOURCE-PLAN OS0.7: with another server's OrngBot, where its popup loads from (the bot's embed line) and the
+ * origins the site's CSP lets it use: the widget host (script, calls, human check) and the logo's host.
+ */
+export function widgetOf(
+  bot: Pick<PublicBot, 'scriptTag' | 'logoUrl'>,
+): NonNullable<OrngBotIntegrationOptions['widget']> | null {
+  const src = /\bsrc="(https:\/\/[^"]+)"/.exec(bot.scriptTag)?.[1];
+  const script = src ? URL.parse(src) : null;
+  if (!script) return null;
+  const origins = new Set([script.origin]);
+  const logo = bot.logoUrl ? URL.parse(bot.logoUrl) : null;
+  if (logo?.protocol === 'https:') origins.add(logo.origin);
+  return { script: script.href, origins: [...origins] };
+}
+
+/** OS0.7: the hosts a project's site answers on, for the bot's allowed domains. */
+export function siteHosts(
+  project: Pick<ProjectEntity, 'slug' | 'customDomain'>,
+  rootDomain: string,
+): string[] {
+  return [
+    `${project.slug}.${rootDomain}`,
+    ...(project.customDomain ? [project.customDomain] : []),
+  ].map((host) => host.toLowerCase());
+}
 
 /**
  * ORNGBOT-APP-PLAN section 7 and ORNGBOT-CONNECT-PLAN OC2: OrngPages as one more platform using OrngBot. The owner
@@ -68,9 +99,15 @@ export class OrngBotIntegrationService {
     this.master = parseMasterKeys(SITE_SECRETS_KEYS, SITE_SECRETS_CURRENT);
   }
 
+  /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot (`ORNGBOT_URL`, self-hosted: the live one), or null for ours. */
+  remote(): string | null {
+    return this.config.get('assistant').ORNGBOT_URL?.replace(/\/$/, '') ?? null;
+  }
+
   /** Where OrngBot's public API answers, from this server. */
   baseUrl(): string {
     return (
+      this.remote() ??
       this.config.get('assistant').API_INTERNAL_URL ??
       `http://127.0.0.1:${this.config.get('core').API_PORT}`
     ).replace(/\/$/, '');
@@ -78,12 +115,12 @@ export class OrngBotIntegrationService {
 
   /** The OrngBot app, where owners approve and manage their bots. */
   appUrl(): string {
-    return this.config.get('assistant').ASSISTANT_APP_URL.replace(/\/$/, '');
+    return this.remote() ?? this.config.get('assistant').ASSISTANT_APP_URL.replace(/\/$/, '');
   }
 
-  /** Whether this server can connect projects to OrngBot. */
+  /** Whether this server can connect projects to OrngBot: its own, or another server's (OS0.7). */
   available(): boolean {
-    return this.config.get('assistant').ASSISTANT_ENABLED;
+    return this.config.get('assistant').ASSISTANT_ENABLED || this.remote() !== null;
   }
 
   find(projectId: string): Promise<ProjectIntegrationEntity | null> {
@@ -311,8 +348,9 @@ export class OrngBotIntegrationService {
   }
 
   /** A bot is in place: the popup on the next render and the site's pages into its memory. */
-  private async chose(project: Owned, row: ProjectIntegrationEntity): Promise<void> {
+  private async chose(project: Placed, row: ProjectIntegrationEntity): Promise<void> {
     this.logger.log(`orngbot.bot_chosen projectId=${project.id} bot=${row.botPublicId}`);
+    await this.fitRemote(project, row);
     await this.rerender(project);
     // The bot learns the site now: the published pages, or the draft's until it's published.
     await this.queueSync(row.projectId);
@@ -370,31 +408,90 @@ export class OrngBotIntegrationService {
     await this.rerender(project);
   }
 
+  /**
+   * OS0.7: with another server's OrngBot, the bot is fitted to the site: the site's hosts join its allowed domains (the
+   * popup runs only there; kept with the owner's own, and only when the key may change bots), and where its popup
+   * loads from is kept for the render. Returns whether that changed. Never fails the caller: a refusal is logged.
+   */
+  private async fitRemote(project: Placed, row: ProjectIntegrationEntity): Promise<boolean> {
+    if (!this.remote() || !row.botId || !row.ciphertext) return false;
+    try {
+      const client = this.clientFor(row);
+      let bot = await client.bot(row.botId);
+      const allowed = bot.allowedDomains;
+      if (allowed && scopesOf(row).includes('bots')) {
+        const missing = siteHosts(project, this.config.get('core').ROOT_DOMAIN).filter(
+          (host) => !hostAllowed(host, allowed),
+        );
+        if (
+          missing.length > 0 &&
+          allowed.length + missing.length <= ASSISTANT_LIMITS.allowedDomains
+        ) {
+          bot = await client.updateBot(row.botId, { allowedDomains: [...allowed, ...missing] });
+        } else if (missing.length > 0) {
+          this.logger.warn(`orngbot.allowed_domains_full projectId=${project.id}`);
+        }
+      }
+      const widget = widgetOf(bot) ?? undefined;
+      const before = optionsOf(row).widget;
+      if (JSON.stringify(widget) === JSON.stringify(before)) return false;
+      row.options = { ...optionsOf(row), widget };
+      await this.integrations.update(row.id, { options: row.options });
+      return true;
+    } catch (error) {
+      this.logger.warn(`orngbot.fit_failed projectId=${project.id} ${String(error)}`);
+      return false;
+    }
+  }
+
   /** What a render of this project adds: the popup, while a bot is connected and shown. */
   async forRender(
     project: Pick<ProjectEntity, 'id'>,
-  ): Promise<{ publicId: string; frameOrigin: string } | undefined> {
+  ): Promise<
+    { publicId: string; frameOrigin: string; script?: string; origins?: string[] } | undefined
+  > {
     const row = await this.find(project.id);
-    // The sites process also checks the key on every popup request (17.5); a stale render shows nothing.
-    // SECURITY-FIXES-PLAN SF8.5: the popup frames its human check from the widget host, so the page's CSP allows it.
-    return row?.ciphertext &&
+    const shown =
+      row?.ciphertext &&
       row.botPublicId &&
       optionsOf(row).showPopup &&
       row.status !== 'bot_gone' &&
-      row.status !== 'pick_bot'
-      ? {
-          publicId: row.botPublicId,
-          frameOrigin: siteOrigin(
-            `${this.config.get('assistant').ASSISTANT_WIDGET_LABEL}.${this.config.get('core').ROOT_DOMAIN}`,
-            this.config.get('core'),
-          ),
-        }
-      : undefined;
+      row.status !== 'pick_bot';
+    if (!row || !shown) return undefined;
+    if (this.remote()) {
+      // OS0.7: another server's popup, loaded from there; none until the bot was fitted to the site.
+      const widget = optionsOf(row).widget;
+      return widget
+        ? {
+            publicId: row.botPublicId,
+            frameOrigin: new URL(widget.script).origin,
+            script: widget.script,
+            origins: widget.origins,
+          }
+        : undefined;
+    }
+    // The sites process also checks the key on every popup request (17.5); a stale render shows nothing.
+    // SECURITY-FIXES-PLAN SF8.5: the popup frames its human check from the widget host, so the page's CSP allows it.
+    return {
+      publicId: row.botPublicId,
+      frameOrigin: siteOrigin(
+        `${this.config.get('assistant').ASSISTANT_WIDGET_LABEL}.${this.config.get('core').ROOT_DOMAIN}`,
+        this.config.get('core'),
+      ),
+    };
   }
 
   /** After a publish: the pages that just went live go to the bot's memory. */
   async afterPublish(projectId: string): Promise<void> {
     const row = await this.find(projectId);
+    if (this.remote() && row?.botId && row.status === 'ok') {
+      // OS0.7: the site may have a new address (its slug, a domain): the bot follows it, and the popup comes on.
+      const project = await this.integrations.manager.findOne(ProjectEntity, {
+        where: { id: projectId },
+        select: { id: true, userId: true, status: true, slug: true, customDomain: true },
+      });
+      if (project && (await this.fitRemote(project, row))) await this.rerender(project);
+    }
     if (
       row?.ciphertext &&
       row.botId &&

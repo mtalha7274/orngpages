@@ -16,6 +16,7 @@ import {
 } from '@repo/shared';
 import { appReferenceText } from '../../code/app-reference';
 import { kitReferenceText } from '../../code/kit-reference';
+import { UI_INVENTORY } from '../../code/ui-components';
 
 export const KIT_TOPICS = ['guide', 'components', 'modules', 'rules', 'apps'] as const;
 export type KitTopic = (typeof KIT_TOPICS)[number];
@@ -41,6 +42,8 @@ export function projectLayoutLines(options: { terminal?: boolean } = {}): string
     '- Every new project starts from the same base: `site.json`, `theme.json`, the layout (header and footer), a Home page and `src/styles.css`. It is a starting point, not a template to keep: restructure it as you like (new layouts, `src/components/` folders, shared hooks in `src/lib/`), as long as the pages in `site.json` exist and sections keep their `data-section-id`.',
     '- Tailwind classes and plain CSS both work, and can be mixed: write your own `.css` files anywhere under `src/`, import them from a component (`import "./card.css"`) or `@import` them from `src/styles.css`, and use CSS variables, media queries, animations and `:hover` freely.',
     '- What CSS may not do: load anything from another site (no remote `@import` or `url()`), and fonts come only from `theme.json`.',
+    "- Pages are static unless `site.json` says otherwise: they are rendered once to HTML, and React state, effects and event handlers (`useState`, `useEffect`, `onClick`, `onChange`) never run on them, so a button wired that way shows but does nothing. On a static page, use the UI components below or HTML and CSS (`<details>`, a checkbox or radio with `:checked` or `:has()`, `:target` links); the kit's forms already work. For real behaviour (state, filters, calculators, steps that react), set the page's `render` to `\"app\"` in `site.json`: app pages run your React in the browser, and use the kit's hooks for data (see the apps reference).",
+    `- Newer projects have shadcn/ui components in \`src/components/ui\` (import them from there, e.g. \`import { Button } from '../components/ui/button'\`; \`cn\` is in \`src/lib/utils.ts\`): ${UI_INVENTORY.join('; ')}. All of them work on static pages with no script (Dialog, Sheet, DropdownMenu and Popover are the browser's popover; Tabs, Tooltip, Select, Checkbox and Switch are CSS and native inputs), except toast. Never add Radix, sonner or another UI package.`,
     `- Limits: ${MAX_SITE_FILES} files, each up to ${MAX_FILE_BYTES / 1000} KB.`,
     `- Managed, read-only (generated): ${MANAGED_FILES.map((file) => `\`${file}\``).join(', ')}.`,
     '- Apps keep their data model in `app/*.json` (see the "apps" topic); there is no server code of any kind. `app/data.json` (sample or real data) is set by the platform: leave it alone.',

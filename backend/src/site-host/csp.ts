@@ -29,20 +29,24 @@ export function buildCsp(
     frames?: string[];
     /** CLONE-ORIGINAL-PLAN CO6.1: a cloned site's original addresses (images, fonts, form endpoints). */
     origins?: CloneOrigins;
+    /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot popup: its script, its calls and its logo come from there. */
+    widget?: string[];
   },
   assetsPublicBaseUrl: string,
   options: { frameAncestors?: string; scriptSelf?: boolean } = {},
 ): string {
   const origins = cspHashes.origins;
+  const widget = extra(cspHashes.widget);
+  const connect = `${extra(origins?.connect)}${widget}`;
   const directives = [
     `default-src 'self'`,
-    `script-src ${options.scriptSelf || cspHashes.self ? `'self' ` : ''}${cspHashes.scripts.join(' ')} https://challenges.cloudflare.com`,
+    `script-src ${options.scriptSelf || cspHashes.self ? `'self' ` : ''}${cspHashes.scripts.join(' ')} https://challenges.cloudflare.com${widget}`,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
     `font-src https://fonts.gstatic.com${extra(origins?.font)}`,
     // AI-KEYS-PLAN: `blob:` for a photo the visitor just picked, previewed before it's sent (URL.createObjectURL).
-    `img-src 'self' data: blob: ${asFolder(assetsPublicBaseUrl)} https://images.pexels.com${extra(origins?.img)}`,
+    `img-src 'self' data: blob: ${asFolder(assetsPublicBaseUrl)} https://images.pexels.com${extra(origins?.img)}${widget}`,
     ...(origins?.img.length ? [`media-src 'self'${extra(origins.img)}`] : []),
-    ...(origins?.connect.length ? [`connect-src 'self'${extra(origins.connect)}`] : []),
+    ...(connect ? [`connect-src 'self'${connect}`] : []),
     // BUILDER-ENHANCEMENTS EN8: the kit's embeds (maps, video, booking, Instagram); Turnstile's human check.
     // SECURITY-FIXES-PLAN SF8.5: a page with the OrngBot popup also frames the widget host (its human check).
     `frame-src ${EMBED_FRAME_ORIGINS.join(' ')} https://challenges.cloudflare.com${(cspHashes.frames ?? []).map((origin) => ` ${origin}`).join('')}`,

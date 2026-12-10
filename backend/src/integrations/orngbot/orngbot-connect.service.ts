@@ -92,7 +92,11 @@ export class OrngBotConnectClient {
     if (stored?.redirectUri === redirectUri && stored.issuer === issuer) return stored.clientId;
     const appUrl = this.config.get('core').APP_URL;
     const res = await this.post('register', {
-      client_name: PRODUCT_NAME,
+      // OPEN-SOURCE-PLAN OS0.7: another server's OrngBot keeps the product's own name for the hosted product, so a
+      // self-hosted install names itself by its address, which the owner sees on OrngBot's approval page.
+      client_name: this.integration.remote()
+        ? `${PRODUCT_NAME} (${new URL(appUrl).host})`.slice(0, 80)
+        : PRODUCT_NAME,
       redirect_uris: [redirectUri],
       token_endpoint_auth_method: 'none',
       ...(appUrl.startsWith('https://') ? { client_uri: appUrl } : {}),

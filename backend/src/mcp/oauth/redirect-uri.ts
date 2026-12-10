@@ -28,7 +28,16 @@ function isLoopback(url: URL): boolean {
 }
 
 /**
- * MCP-SERVER-PLAN 4.2: a redirect URI an app may register. HTTPS anywhere, HTTP only on loopback, or an app's own
+ * OPEN-SOURCE-PLAN OS0.7: a `*.localhost` name is this computer too (RFC 6761 §6.3; browsers never look it up), where a
+ * self-hosted trial runs without certificates (`http://orngpages.localhost`). Exact matches only, unlike loopback.
+ */
+function isLocalName(url: URL): boolean {
+  return url.protocol === 'http:' && url.hostname.endsWith('.localhost');
+}
+
+/**
+ * MCP-SERVER-PLAN 4.2: a redirect URI an app may register. HTTPS anywhere, HTTP only on loopback (or a
+ * `*.localhost` name), or an app's own
  * scheme (`cursor://…`, RFC 8252 §7.1). Never a fragment, credentials, or a scheme that runs in the browser.
  */
 export function redirectUriRefusal(uri: string): string | null {
@@ -39,7 +48,9 @@ export function redirectUriRefusal(uri: string): string | null {
   if (UNSAFE_SCHEMES.has(url.protocol)) return `uses the ${url.protocol} scheme`;
   if (url.protocol === 'https:') return url.hostname ? null : 'has no host';
   if (url.protocol === 'http:')
-    return isLoopback(url) ? null : 'uses http on a host that is not this computer';
+    return isLoopback(url) || isLocalName(url)
+      ? null
+      : 'uses http on a host that is not this computer';
   // A private-use scheme: letters, digits, + . - (RFC 3986), at least two characters.
   return /^[a-z][a-z0-9+.-]+:$/.test(url.protocol) ? null : 'uses an unknown scheme';
 }

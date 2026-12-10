@@ -53,6 +53,22 @@ describe('buildCsp (B10.3.6)', () => {
     );
   });
 
+  it("lets another server's popup load, call and show its logo from there (OPEN-SOURCE-PLAN OS0.7)", () => {
+    const csp = buildCsp(
+      {
+        scripts: [`'sha256-abc'`],
+        styles: [],
+        widget: ['https://widget.bot.test', 'https://api.bot.test', 'http://evil.test'],
+      },
+      'https://assets.example.com',
+    );
+    const widget = ' https://widget.bot.test https://api.bot.test';
+    expect(csp).toContain(`script-src 'sha256-abc' https://challenges.cloudflare.com${widget};`);
+    expect(csp).toContain(`https://images.pexels.com${widget};`);
+    expect(csp).toContain(`connect-src 'self'${widget};`);
+    expect(csp).not.toContain('evil.test');
+  });
+
   it('lets the kit embeds frame their hosts and nothing else, with scripts unchanged (EN8)', () => {
     const csp = buildCsp({ scripts: [`'sha256-abc'`], styles: [] }, 'https://assets.example.com');
     const frames = /frame-src ([^;]*)/.exec(csp)![1]!.split(' ');
