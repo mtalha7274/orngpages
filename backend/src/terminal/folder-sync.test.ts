@@ -146,6 +146,18 @@ describe('ProjectFolderSync (OS5.1)', () => {
     expect(sync.status.state).toBe('saved');
   });
 
+  it('clears a refusal once the broken file is gone from the folder', async () => {
+    await sync.open({ watch: false });
+    await write('src/sections/Broken.tsx', 'BROKEN');
+    await sync.scanNow();
+    expect(sync.status.state).toBe('refused');
+    await rm(join(folder, 'src/sections/Broken.tsx'));
+    await sync.scanNow();
+    expect(sync.status.state).toBe('idle');
+    expect(store.saves).toHaveLength(1);
+    expect(await read('.orngpages/last-save.md')).not.toContain('refused');
+  });
+
   it('puts back a file the owner locked, and never sends it', async () => {
     store.locks = ['src/sections/'];
     await sync.open({ watch: false });

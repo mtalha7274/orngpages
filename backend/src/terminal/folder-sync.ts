@@ -248,7 +248,19 @@ export class ProjectFolderSync {
       });
       return;
     }
-    if (edits.length === 0) return;
+    if (edits.length === 0) {
+      // The folder matches the project again (a refused change undone, a broken file deleted): the old refusal no
+      // longer describes it. A conflict stays: it says where the owner's copy was put.
+      if (this.lastStatus.state === 'refused' || this.lastStatus.state === 'error') {
+        await this.setStatus({
+          state: 'idle',
+          message: 'The folder matches the project.',
+          paths: [],
+          diagnostics: [],
+        });
+      }
+      return;
+    }
 
     // Locked files (the owner's code locks) and generated files can't be changed from here: put them back.
     const locks = await this.store.lockedPaths(this.projectId);
