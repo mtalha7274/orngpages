@@ -9,8 +9,9 @@
 # Settings come from three files: defaults.env (committed: every setting's default), .env (yours, written by
 # setup.sh: domains, logins and secrets; wins over the defaults) and master.env (the key that encrypts what you save on
 # the Keys page; given to api, worker and sites only, never to the internet-facing apps process).
-# Its own project name, so it never shares containers or volumes with the development stack's (`orngpages`).
-name: orngpages-selfhosted
+# The project is `orngpages`; the development stack's is `orngpages-dev`, so they never share containers or volumes.
+# Installed before 2026-12-10 (when it was `orngpages-selfhosted`)? See "Upgrading" in docs/self-hosting.md.
+name: orngpages
 
 x-logging: &logging
   driver: json-file
