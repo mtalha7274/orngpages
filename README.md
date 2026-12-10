@@ -44,27 +44,10 @@ Open source, self-hosted, made for small businesses.
 - **Leads, analytics and SEO** for every site.
 - **Custom domains**, with certificates handled for you.
 
-## Quick start
+## Run it yourself
 
-You need [Git](https://git-scm.com/downloads) and Docker. Pick where you're running it.
-
-### On a server (Linux)
-
-With Docker Engine and its Compose plugin, and your domains pointed at the server:
-
-```sh
-git clone https://github.com/mtalha7274/orngpages.git
-cd orngpages/self-hosting
-./setup.sh                  # asks for your domains, writes the settings
-docker compose up -d --build
-```
-
-Then open your dashboard and add your AI key on the Keys page. The full guide, DNS included:
-[docs/self-hosting.md](docs/self-hosting.md).
-
-### On your computer
-
-To try it without a server or domains. It runs at `https://orngpages.localhost` and needs ports 80 and 443 free.
+You need [Git](https://git-scm.com/downloads) and Docker. On your computer it runs at `https://orngpages.localhost`
+and needs ports 80 and 443 free; on a server, at your own domains.
 
 <details>
 <summary><b>macOS</b></summary>
@@ -137,8 +120,26 @@ To try it without a server or domains. It runs at `https://orngpages.localhost` 
 
 </details>
 
-Then open `https://orngpages.localhost` and add your AI key on the Keys page. Two things need a real server: custom
-domains, and the AI's own screenshots of the page it built.
+<details>
+<summary><b>Linux server</b> (your own domains)</summary>
+
+1. Install [Docker Engine](https://docs.docker.com/engine/install/) and its Compose plugin, and point your domains at
+   the server.
+2. On the server:
+
+   ```sh
+   git clone https://github.com/mtalha7274/orngpages.git
+   cd orngpages/self-hosting
+   ./setup.sh                  # asks for your domains, writes the settings
+   docker compose up -d --build
+   ```
+
+The full guide, DNS included: [docs/self-hosting.md](docs/self-hosting.md).
+
+</details>
+
+Then open your dashboard and add your AI key on the Keys page. On your computer, two things need a real server:
+custom domains, and the AI's own screenshots of the page it built.
 
 ## Contributing
 
