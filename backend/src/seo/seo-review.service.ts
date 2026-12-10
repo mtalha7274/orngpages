@@ -8,6 +8,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { CodeStoreService } from '../code/code-store.service';
 import { AppConfigService } from '../config/app-config.service';
+import { siteOrigin } from '../projects/live-url';
 import type { ProjectEntity } from '../database/entities';
 import { runSeoChecks } from './checks';
 import { searchPages } from './checks/types';
@@ -51,7 +52,7 @@ export class SeoReviewService {
     const search = searchSettingsOf(project.searchSettings);
     const published = project.status === 'PUBLISHED' && Boolean(project.activeDeploymentId);
     const host = project.customDomain ?? `${project.slug}.${this.config.get('core').ROOT_DOMAIN}`;
-    const liveUrl = published ? `https://${host}` : null;
+    const liveUrl = published ? siteOrigin(host, this.config.get('core')) : null;
     const manifest = build.manifest;
     const pagePaths = new Set(manifest?.pages.map((page) => page.path) ?? []);
     const redirected = new Set(redirects.map((redirect) => redirect.fromPath));

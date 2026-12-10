@@ -60,7 +60,7 @@ ask SITES_DOMAIN "Sites domain" "$APP_DOMAIN"
 SITES_DOMAIN=$(printf '%s' "$SITES_DOMAIN" | tr '[:upper:]' '[:lower:]')
 check_domain "$SITES_DOMAIN"
 
-# A trial on this computer: *.localhost names need no DNS and get Caddy's local certificates.
+# A trial on this computer: *.localhost names need no DNS, and it runs on plain HTTP (no certificates to trust).
 local_trial=false
 if [[ $APP_DOMAIN == *.localhost && $SITES_DOMAIN == *.localhost ]]; then
   local_trial=true
@@ -68,8 +68,12 @@ fi
 
 if [ "$local_trial" = true ]; then
   SERVER_IPV4=${SERVER_IPV4:-127.0.0.1}
-  WILDCARD_TLS=internal
-  CADDY_CLOUDFLARE_TOKEN=
+  scheme_settings="# A trial on this computer: plain HTTP on port 80, no certificates. Every address starts with http://, and the
+# sign-in cookie isn't marked Secure (browsers such as Safari drop Secure cookies on http:// addresses).
+APP_SCHEME=http
+COOKIE_SECURE=false
+# Port 80 only: local-http.yml leaves 443 free.
+COMPOSE_FILE=docker-compose.yml:local-http.yml"
 else
   detected=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' || true)
   echo
@@ -81,6 +85,10 @@ else
   echo "API token with Zone > DNS > Edit for that zone. Another DNS host: see \"Another DNS host\" in the guide."
   ask CADDY_CLOUDFLARE_TOKEN "Cloudflare API token"
   WILDCARD_TLS=cloudflare
+  scheme_settings="# HTTPS: certificates from Let's Encrypt, the sites' wildcard one through your DNS host.
+APP_SCHEME=https
+WILDCARD_TLS=$WILDCARD_TLS
+CADDY_CLOUDFLARE_TOKEN=$CADDY_CLOUDFLARE_TOKEN"
 fi
 
 setup_code=$(secret 6 | sed 's/\(....\)\(....\)\(....\)/\1-\2-\3/')
@@ -96,9 +104,7 @@ SITES_DOMAIN=$SITES_DOMAIN
 SERVER_IPV4=$SERVER_IPV4
 SERVER_IPV6=${SERVER_IPV6:-}
 
-# Certificates
-WILDCARD_TLS=$WILDCARD_TLS
-CADDY_CLOUDFLARE_TOKEN=$CADDY_CLOUDFLARE_TOKEN
+$scheme_settings
 
 # The code the owner's sign-up asks for, so nobody else can claim this install before you do. Useless once your
 # account exists.
@@ -127,7 +133,7 @@ echo
 echo "Wrote .env and master.env. Next:"
 if [ "$local_trial" = true ]; then
   echo "  docker compose up -d --build"
-  echo "  then open https://$APP_DOMAIN and create your account with the setup code: $setup_code"
+  echo "  then open http://$APP_DOMAIN and create your account with the setup code: $setup_code"
 else
   echo "  1. DNS: A record $APP_DOMAIN and admin.$APP_DOMAIN -> $SERVER_IPV4; *.$SITES_DOMAIN -> $SERVER_IPV4"
   echo "  2. docker compose up -d --build   (the first build takes a while)"

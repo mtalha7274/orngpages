@@ -125,8 +125,8 @@ The wildcard certificate (`*.<sites domain>`) needs Caddy to create a DNS record
 
 ## Trying it on your computer
 
-With Docker Desktop, and nothing else on ports 80 and 443. On Windows, run these in WSL (an Ubuntu window), with
-the code in your Linux home folder. The [README](../README.md#on-your-computer) has the steps for each system.
+With Docker Desktop, and nothing else on port 80. On Windows, run these in WSL (an Ubuntu window), with the code in
+your Linux home folder. The [README](../README.md#run-it-yourself) has the steps for each system.
 
 ```sh
 cd self-hosting
@@ -134,11 +134,17 @@ APP_DOMAIN=orngpages.localhost SITES_DOMAIN=orngpages.localhost ./setup.sh --yes
 docker compose up -d --build
 ```
 
-Then open `https://orngpages.localhost`. `*.localhost` names reach your computer without DNS, and Caddy issues their
-certificates from its own local authority, so the browser warns until you trust it: copy it out with
-`docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt .` and add `root.crt` to your system's trusted
-certificates. Two things need a real server: custom domains, and the AI's own screenshots of the page it built
-(the worker's browser can't reach `*.localhost` names from inside its container, so that check fails).
+Then open `http://orngpages.localhost`. `*.localhost` names reach your computer without DNS, and with `*.localhost`
+domains setup.sh picks plain HTTP: no certificates, nothing to trust and no browser warning. Your sites open at
+`http://<site>.orngpages.localhost`. It writes three lines to `.env` for that: `APP_SCHEME=http` (Caddy serves port 80
+only and every address the app makes starts with `http://`), `COOKIE_SECURE=false` (the sign-in cookie works over
+HTTP) and `COMPOSE_FILE=docker-compose.yml:local-http.yml` (port 443 stays free). A server's install keeps HTTPS.
+A trial set up with an older setup.sh runs on HTTPS with Caddy's own certificates (`WILDCARD_TLS=internal`); add those three
+lines to its `.env` and run `docker compose up -d` to move it to HTTP.
+
+Keep it on port 80: the app's addresses carry no port, so with `HTTP_PORT` set to another one, the links it makes
+don't open. Two things need a real server: custom domains, and the AI's own screenshots of the page it built (the
+worker's browser can't reach `*.localhost` names from inside its container, so that check fails).
 
 ## When something's wrong
 

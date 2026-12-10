@@ -5,6 +5,7 @@ import type { Repository } from 'typeorm';
 import { AppConfigService } from '../../config/app-config.service';
 import { ContactsService } from '../../contacts/contacts.service';
 import { DeploymentEntity, ProjectEntity, ProjectIntegrationEntity } from '../../database/entities';
+import { siteOrigin } from '../../projects/live-url';
 import { readManifest } from '../../publishing/render-deployment';
 import { StorageService } from '../../storage/storage.service';
 import { businessText, slimHtml, titleOf } from './business-text';
@@ -182,7 +183,11 @@ export class OrngBotSyncService {
 
     const client = this.integration.clientFor(row);
     try {
-      const siteUrl = `https://${project.customDomain ?? `${project.slug}.${this.config.get('core').ROOT_DOMAIN}`}`;
+      const core = this.config.get('core');
+      const siteUrl = siteOrigin(
+        project.customDomain ?? `${project.slug}.${core.ROOT_DOMAIN}`,
+        core,
+      );
       const pages = deployment?.storagePrefix
         ? await this.publishedPages(project.id, deployment)
         : await this.draftPages(project.id);

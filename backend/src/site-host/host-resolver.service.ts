@@ -5,6 +5,7 @@ import type Redis from 'ioredis';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../config/app-config.service';
 import { DeploymentEntity, DomainConnectionEntity, ProjectEntity } from '../database/entities';
+import { siteOrigin } from '../projects/live-url';
 import { slugRedirectKey } from '../projects/slug-redirect';
 import { REDIS_CLIENT } from '../redis/redis.module';
 
@@ -98,7 +99,8 @@ export class HostResolverService {
   }
 
   private async resolveFromDb(host: string): Promise<ResolvedSite | null> {
-    const { ROOT_DOMAIN } = this.config.get('core');
+    const core = this.config.get('core');
+    const { ROOT_DOMAIN } = core;
     let project: ProjectEntity | null;
 
     if (host === ROOT_DOMAIN || host === `www.${ROOT_DOMAIN}`) {
@@ -121,9 +123,7 @@ export class HostResolverService {
             projectId: moved.id,
             status: moved.status,
             slug: moved.slug,
-            redirectTo: moved.customDomain
-              ? `https://${moved.customDomain}`
-              : `https://${moved.slug}.${ROOT_DOMAIN}`,
+            redirectTo: siteOrigin(moved.customDomain ?? `${moved.slug}.${ROOT_DOMAIN}`, core),
             liveDeploymentId: null,
             liveStoragePrefix: null,
           };
@@ -135,7 +135,7 @@ export class HostResolverService {
           projectId: project.id,
           status: project.status,
           slug: project.slug,
-          redirectTo: `https://${project.customDomain}`,
+          redirectTo: siteOrigin(project.customDomain, core),
           liveDeploymentId: null,
           liveStoragePrefix: null,
         };
@@ -161,7 +161,7 @@ export class HostResolverService {
             projectId: apexConnection.projectId,
             status: apexProject?.status ?? 'DRAFT',
             slug: apexProject?.slug ?? '',
-            redirectTo: `https://${apexConnection.hostname}`,
+            redirectTo: siteOrigin(apexConnection.hostname, core),
             liveDeploymentId: null,
             liveStoragePrefix: null,
           };

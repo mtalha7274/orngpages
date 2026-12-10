@@ -22,6 +22,7 @@ import {
   type ProjectEntity,
   ProjectIntegrationEntity,
 } from '../../database/entities';
+import { siteOrigin } from '../../projects/live-url';
 import { queueSiteRerender } from '../../publishing/project-jobs';
 import { QUEUE_NAMES } from '../../queue/queue-names';
 import { type MasterKeys, open, parseMasterKeys, seal } from '../../secrets/site-secrets.crypto';
@@ -383,7 +384,10 @@ export class OrngBotIntegrationService {
       row.status !== 'pick_bot'
       ? {
           publicId: row.botPublicId,
-          frameOrigin: `https://${this.config.get('assistant').ASSISTANT_WIDGET_LABEL}.${this.config.get('core').ROOT_DOMAIN}`,
+          frameOrigin: siteOrigin(
+            `${this.config.get('assistant').ASSISTANT_WIDGET_LABEL}.${this.config.get('core').ROOT_DOMAIN}`,
+            this.config.get('core'),
+          ),
         }
       : undefined;
   }

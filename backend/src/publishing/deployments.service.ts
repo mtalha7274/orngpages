@@ -30,6 +30,7 @@ import { extractForms } from '../code/publish/render-code-site';
 import { OrngBotIntegrationService } from '../integrations/orngbot/orngbot-integration.service';
 import { AppConfigService } from '../config/app-config.service';
 import { withTx } from '../database/with-tx';
+import { siteOrigin } from '../projects/live-url';
 import {
   CodeVersionEntity,
   DeploymentEntity,
@@ -334,7 +335,7 @@ export class DeploymentsService {
           deploymentId: deployment.id,
           contentVersion: deployment.contentVersion,
           snapshot: deployment.snapshot,
-          siteUrl: `https://${host}`,
+          siteUrl: siteOrigin(host, this.config.get('core')),
           // CLONE-IMPORT-PLAN LF4.3: the owner's own address when they set one.
           formEndpoint: project.formEndpointUrl ?? '/_forms/contact',
           turnstileSiteKey: this.config.get('spam').TURNSTILE_SITE_KEY,
@@ -437,7 +438,7 @@ export class DeploymentsService {
       projectId: project.id,
       deploymentId: deployment.id,
       status: 'LIVE',
-      url: `https://${host}`,
+      url: siteOrigin(host, this.config.get('core')),
     });
     const paths = await this.pagePaths(deployment.id);
     try {
@@ -522,7 +523,7 @@ export class DeploymentsService {
           deploymentId: deployment.id,
           contentVersion: deployment.contentVersion,
           snapshot: deployment.snapshot,
-          siteUrl: `https://${host}`,
+          siteUrl: siteOrigin(host, this.config.get('core')),
           // CLONE-IMPORT-PLAN LF4.3: the owner's own address when they set one.
           formEndpoint: project.formEndpointUrl ?? '/_forms/contact',
           turnstileSiteKey: this.config.get('spam').TURNSTILE_SITE_KEY,

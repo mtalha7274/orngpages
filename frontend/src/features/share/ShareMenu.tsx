@@ -75,8 +75,7 @@ export function ShareMenu({
   className?: string;
 }) {
   const [showQr, setShowQr] = useState(false);
-  const url =
-    project.customDomain && project.liveUrl ? `https://${project.customDomain}` : project.liveUrl;
+  const url = project.liveUrl;
   const text = `${project.name} has a new website! Take a look:`;
   const canShareNatively = typeof navigator !== 'undefined' && 'share' in navigator;
 

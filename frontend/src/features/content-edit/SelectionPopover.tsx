@@ -103,7 +103,9 @@ export function SelectionPopover({
   const { undo } = useUndoChangeSet(projectId);
   const project = useQuery(projectQuery(projectId)).data;
   const siteBase = project
-    ? (project.liveUrl ?? `https://${project.slug}.${env.VITE_ROOT_DOMAIN}`).replace(/\/+$/, '')
+    ? (
+        project.liveUrl ?? `${window.location.protocol}//${project.slug}.${env.VITE_ROOT_DOMAIN}`
+      ).replace(/\/+$/, '')
     : '';
   const ref = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);

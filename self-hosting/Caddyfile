@@ -7,6 +7,10 @@
 #
 # SITES_DOMAIN may equal APP_DOMAIN (sites at <site>.app.example.com, OS0.12). Preview addresses change every hour,
 # so they can't each get a certificate: that's why the sites domain needs the wildcard.
+#
+# APP_SCHEME (https, or http) is the one switch between the two ways to run it. A server: https, every address above
+# with its certificate. A trial on your own computer (*.localhost names, setup.sh writes APP_SCHEME=http): plain HTTP
+# on port 80 only, no certificates, nothing to trust, and the app's addresses start with http:// too.
 {
 	# A name under the sites domain (assets.<domain>, admin.<domain> when the domains are the same) uses the wildcard
 	# certificate rather than one of its own: Caddy's default since 2.10.
@@ -26,9 +30,15 @@
 		dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 	}
 }
-# A trial on your own computer (*.localhost names): Caddy's own local certificate authority.
+# HTTPS on *.localhost names with Caddy's own local certificate authority (the browser must trust its root).
 (wildcard_tls_internal) {
 	tls internal
+}
+# The sites' certificate: the one WILDCARD_TLS picks over HTTPS, none over plain HTTP.
+(sites_tls_https) {
+	import wildcard_tls_{$WILDCARD_TLS}
+}
+(sites_tls_http) {
 }
 
 # /_internal/* is for the containers only (the TLS check above), never from outside.
@@ -65,7 +75,7 @@
 	header @unhashed Cache-Control "no-cache"
 }
 
-{$APP_DOMAIN} {
+{$APP_SCHEME:https}://{$APP_DOMAIN} {
 	encode zstd gzip
 	# The admin's API answers only on the admin's own address.
 	handle /api/v1/admin* {
@@ -102,7 +112,8 @@
 	handle {
 		root * /srv/web/frontend
 		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: https://assets.{$SITES_DOMAIN} https://images.pexels.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self' https://*.{$SITES_DOMAIN} https://www.google.com; frame-ancestors 'self'"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: {$APP_SCHEME:https}://assets.{$SITES_DOMAIN} https://images.pexels.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self' {$APP_SCHEME:https}://*.{$SITES_DOMAIN} https://www.google.com; frame-ancestors 'self'"
+			# Browsers ignore it on a plain HTTP response (RFC 6797), so the local trial can keep it.
 			Strict-Transport-Security "max-age=63072000"
 			Referrer-Policy "strict-origin-when-cross-origin"
 			Permissions-Policy "geolocation=(), microphone=(), camera=()"
@@ -115,7 +126,7 @@
 	}
 }
 
-admin.{$APP_DOMAIN} {
+{$APP_SCHEME:https}://admin.{$APP_DOMAIN} {
 	encode zstd gzip
 	header {
 		X-Robots-Tag "noindex, nofollow"
@@ -141,8 +152,8 @@ admin.{$APP_DOMAIN} {
 
 # Photos and visitors' public files, read-only from the assets bucket. Its own address, so a file can never run as
 # the dashboard; `sandbox` stops an uploaded page or SVG from running scripts even here.
-assets.{$SITES_DOMAIN} {
-	import wildcard_tls_{$WILDCARD_TLS}
+{$APP_SCHEME:https}://assets.{$SITES_DOMAIN} {
+	import sites_tls_{$APP_SCHEME:https}
 	@read method GET HEAD
 	handle @read {
 		rewrite * /orngpages-assets{uri}
@@ -163,8 +174,8 @@ assets.{$SITES_DOMAIN} {
 }
 
 # Sites at <site>.<sites domain>, and the builder's previews at <token>--preview.<sites domain> (served by the api).
-*.{$SITES_DOMAIN} {
-	import wildcard_tls_{$WILDCARD_TLS}
+{$APP_SCHEME:https}://*.{$SITES_DOMAIN} {
+	import sites_tls_{$APP_SCHEME:https}
 	encode zstd gzip
 	import no_internal
 	@preview header_regexp Host (?i)^[a-z0-9]+--preview\.
@@ -178,26 +189,43 @@ assets.{$SITES_DOMAIN} {
 	}
 }
 
-# Owners' custom domains: a certificate is issued on the first visit, only when the app confirms the domain is
-# connected to one of the sites.
-:443 {
-	tls {
-		on_demand
+# Every other name: owners' custom domains, and the domain check a connection makes. Picked by APP_SCHEME.
+(other_names_https) {
+	# Owners' custom domains: a certificate is issued on the first visit, only when the app confirms the domain is
+	# connected to one of the sites.
+	:443 {
+		tls {
+			on_demand
+		}
+		encode zstd gzip
+		import no_internal
+		import app_api
+		handle {
+			reverse_proxy sites:3001
+		}
 	}
-	encode zstd gzip
-	import no_internal
-	import app_api
-	handle {
-		reverse_proxy sites:3001
+
+	:80 {
+		# The domain check a connection makes before its certificate exists.
+		handle /.well-known/orngpages-verify {
+			reverse_proxy sites:3001
+		}
+		handle {
+			redir https://{host}{uri} permanent
+		}
 	}
 }
 
-:80 {
-	# The domain check a connection makes before its certificate exists.
-	handle /.well-known/orngpages-verify {
-		reverse_proxy sites:3001
-	}
-	handle {
-		redir https://{host}{uri} permanent
+# Plain HTTP: no certificates to ask for and nothing to redirect to.
+(other_names_http) {
+	:80 {
+		encode zstd gzip
+		import no_internal
+		import app_api
+		handle {
+			reverse_proxy sites:3001
+		}
 	}
 }
+
+import other_names_{$APP_SCHEME:https}

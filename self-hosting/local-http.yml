@@ -1,0 +1,6 @@
+# A trial on your own computer (APP_SCHEME=http): Caddy serves plain HTTP on port 80 only, so port 443 isn't taken.
+# setup.sh adds this file through COMPOSE_FILE in .env; docker-compose.yml is the rest.
+services:
+  caddy:
+    ports: !override
+      - '${HTTP_PORT:-80}:80'

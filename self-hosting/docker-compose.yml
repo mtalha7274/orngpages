@@ -28,7 +28,8 @@ x-backend: &backend
   env_file:
     - defaults.env
     - .env
-  # Derived from .env, so they can't disagree with each other.
+  # Derived from .env, so they can't disagree with each other. APP_SCHEME is https, or http for a trial on your own
+  # computer (setup.sh writes it): every address the app makes, its sites' included, follows APP_URL's scheme.
   environment: &backend-env
     APP_ENV: prod
     APP_URL: ${APP_SCHEME:-https}://${APP_DOMAIN:?run ./setup.sh first}
@@ -206,8 +207,9 @@ services:
         echo 'Buckets ready'
     restart: 'no'
 
-  # The front door: HTTPS for every address, the dashboard and admin pages (built into this image) and the routes to
-  # the processes above. Its certificates live in the caddy-data volume.
+  # The front door: HTTPS for every address (plain HTTP on port 80 for a trial on your own computer), the dashboard
+  # and admin pages (built into this image) and the routes to the processes above. Its certificates live in the
+  # caddy-data volume.
   caddy:
     build:
       context: ..
@@ -220,11 +222,13 @@ services:
       - '${HTTPS_PORT:-443}:443'
       - '${HTTPS_PORT:-443}:443/udp'
     environment:
+      APP_SCHEME: ${APP_SCHEME:-https}
       APP_DOMAIN: ${APP_DOMAIN:?}
       SITES_DOMAIN: ${SITES_DOMAIN:?}
       TLS_ASK_SECRET: ${TLS_ASK_SECRET:?}
       # The wildcard certificate for *.<sites domain> (every site and preview address) needs a DNS challenge:
-      # `cloudflare` with a Cloudflare API token (Zone DNS edit), or `internal` for a local trial (*.localhost).
+      # `cloudflare` with a Cloudflare API token (Zone DNS edit), or `internal` (Caddy's own certificate authority)
+      # for HTTPS on *.localhost names. Unused with APP_SCHEME=http.
       # The token's name in .env is Caddy's own, so the app (which has a CLOUDFLARE_API_TOKEN setting of its own)
       # never reads it.
       WILDCARD_TLS: ${WILDCARD_TLS:-cloudflare}
