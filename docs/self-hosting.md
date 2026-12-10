@@ -109,6 +109,13 @@ what they change is saved to your site. It's on by default on a single-owner ins
   and opening it again picks up the same session (it runs in tmux; installed in the Docker image, `brew install tmux`
   natively). **Stop** ends it. A terminal with no traffic for `TERMINAL_IDLE_MINUTES` (30) and nothing but a shell
   running in it stops; its folder stays.
+- **Starting a project there.** On an install with the terminal, **New project** (and the page after you sign up)
+  offers **Build in the terminal**: name the project and it opens in the terminal, its folder named after it. A new
+  project's address follows its first real name until it's published.
+- **This install's tools, already connected.** In Docker, Claude Code and Codex in the terminal are connected to this
+  install's MCP server with no sign-in (a "Terminal" connection in Connected apps), so they can take screenshots, run
+  the checks, test an app, read its records and publish when you ask. Remove the connection there to end it; the next
+  terminal start makes a new one.
 - **It's a shell** with your app's access, so anything you run there can reach what the app can (its database
   included). Run tools you trust. It's on by default; turn it off with `TERMINAL_ENABLED=false` if you don't use it.
 
@@ -126,22 +133,17 @@ Claude Code keeps it in the Keychain, which Docker can't see; Codex keeps a file
 
 ### With Docker
 
-The image includes ttyd and git. The terminal is a shell inside the `api` container, as the app's user, with its
-HOME on the `terminal-data` volume, so you sign in to Claude Code or Codex once and it lasts across updates.
+The shells run in their own `terminal` container (tmux, git, Node for npm), as the app's user, with HOME on the
+`terminal-data` volume, so you sign in to Claude Code or Codex once and it lasts across updates. The `api` container
+runs ttyd and attaches to them through the same volume. The terminal container's image holds nothing of the app's
+build, so `docker compose up -d --build` after an update leaves it running: Claude Code keeps working through the
+update, and the api picks its terminals up again when it starts. It may use up to 4 GB (`mem_limit` in
+`docker-compose.yml`).
 
-1. The terminal is on. Claude Code and Codex need memory: give the api more, in
-   `docker-compose.override.yml`:
-
-   ```yaml
-   services:
-     api:
-       mem_limit: 2g
-   ```
-
-2. `docker compose up -d`, open a project and pick **Terminal**.
-3. Install your tool into the volume (once): `npm install -g @anthropic-ai/claude-code` or
+1. The terminal is on. `docker compose up -d`, open a project and pick **Terminal**.
+2. Install your tool into the volume (once): `npm install -g @anthropic-ai/claude-code` or
    `npm install -g @openai/codex`.
-4. Sign in once, inside the terminal:
+3. Sign in once, inside the terminal:
    - **Claude Code:** run `claude` and choose to sign in. It prints a link: open it in your browser, approve, and
      paste the code it shows back into the terminal.
    - **Codex:** run `codex login --device-auth`, open the link it prints and enter the code (or sign in with an API

@@ -26,6 +26,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { TooManyRequestsException } from '../common/exceptions/too-many-requests.exception';
 import { AppConfigService } from '../config/app-config.service';
+import { terminalConfigured } from '../terminal/terminal-enabled';
 import { EmailTokenEntity, RefreshTokenEntity, UserEntity } from '../database/entities';
 import { type MailMessage, type MailTransport, mailReady } from '../mail/mail-transport';
 import { MAIL_TRANSPORT } from '../mail/mail.tokens';
@@ -119,7 +120,12 @@ export class AuthService implements OnApplicationShutdown {
   /** The session's account: its features (the admin's Features page) and, from them, the AI chat. */
   private async sessionUser(user: Parameters<typeof toSessionUser>[0] & AccountLists) {
     const features = await this.accountFeatures.of(user);
-    return toSessionUser(user, features, features.includes('builderChat'));
+    return toSessionUser(
+      user,
+      features,
+      features.includes('builderChat'),
+      terminalConfigured(this.config),
+    );
   }
 
   /** Creates the account and emails the verification link. No session: the account can't sign in until the

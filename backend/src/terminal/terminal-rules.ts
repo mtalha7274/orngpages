@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PRODUCT_NAME } from '@repo/shared';
 import { kitReferenceTopic, projectLayoutLines } from '../mcp/server/instructions';
+import { MCP_SERVER_NAME } from './terminal-mcp';
 import { STATE_DIR } from './terminal-paths';
 
 /** The longer references, read when needed (AGENTS.md points at them). */
@@ -13,7 +14,7 @@ const REFERENCE_DIR = `${STATE_DIR}/reference`;
  * MCP guide and our agent's prompt (`agent-rules.ts`, the kit and app references), so it can't drift from the build
  * gate that enforces them.
  */
-export function agentsMd(): string {
+export function agentsMd(options: { mcp?: boolean } = {}): string {
   return [
     `# This is a ${PRODUCT_NAME} site`,
     '',
@@ -35,7 +36,12 @@ export function agentsMd(): string {
     '',
     "- Images come from the site's own uploads or images.pexels.com.",
     '- Leave out facts only the owner knows (phone, prices, hours) instead of making them up; never write placeholder text like "555-0100" or "Lorem ipsum".',
-    "- Publishing, domains and the app's data are done in the builder, not here.",
+    ...(options.mcp
+      ? [
+          `- The \`${MCP_SERVER_NAME}\` MCP server is already connected for Claude Code and Codex here. It is this ${PRODUCT_NAME} install: use it to look at the site (screenshots), run the checks, test an app, read its records and visitors' messages, and publish or connect a domain when the owner asks. This project's id is in \`${STATE_DIR}/project-id\`. Other ${PRODUCT_NAME} connectors (claude.ai's, for one) reach a different account and don't have this project.`,
+          "- Change the site's files here in the folder, not with the MCP server's file tools: the folder saves them.",
+        ]
+      : ["- Publishing, domains and the app's data are done in the builder, not here."]),
     '',
     '## References',
     `- \`${REFERENCE_DIR}/components.md\`: the site kit's components and how to use them.`,
@@ -50,10 +56,13 @@ export function claudeMd(): string {
 }
 
 /** OS5.2: writes the rules files and the references into the folder (on every open, so they follow updates). */
-export async function writeRulesFiles(folder: string): Promise<void> {
+export async function writeRulesFiles(
+  folder: string,
+  options: { mcp?: boolean } = {},
+): Promise<void> {
   await mkdir(join(folder, REFERENCE_DIR), { recursive: true });
   await Promise.all([
-    writeFile(join(folder, 'AGENTS.md'), agentsMd(), 'utf8'),
+    writeFile(join(folder, 'AGENTS.md'), agentsMd(options), 'utf8'),
     writeFile(join(folder, 'CLAUDE.md'), claudeMd(), 'utf8'),
     writeFile(
       join(folder, REFERENCE_DIR, 'components.md'),

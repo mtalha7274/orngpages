@@ -74,6 +74,8 @@ export async function locateProjectFolder(
   root: string,
   projectId: string,
   slug: string,
+  /** False while a shell works in the folder: it keeps its old name (its programs know that path) until next time. */
+  options: { move?: boolean } = {},
 ): Promise<string> {
   const base = resolve(root);
   let target = namedFolder(base, slug);
@@ -90,7 +92,10 @@ export async function locateProjectFolder(
       const index = owners.indexOf(projectId);
       if (index !== -1) previous = join(base, names[index]!);
     }
-    if (previous) await rename(previous, target);
+    if (previous) {
+      if (options.move === false) return previous;
+      await rename(previous, target);
+    }
   }
   return target;
 }

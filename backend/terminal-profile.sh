@@ -12,3 +12,9 @@ if [ -n "${ORNGPAGES_PROJECT_ID:-}" ]; then
     printf '    npm install -g @openai/codex               then run: codex\n\n'
   fi
 fi
+# OS5 (2026-12-10): Codex's connection to this install's MCP server takes its token from here (written by the
+# terminal on each start; Claude Code reads the file itself).
+if [ -n "${ORNGPAGES_PROJECT_ID:-}" ] && [ -r "$HOME/.orngpages/mcp-token" ]; then
+  ORNGPAGES_MCP_TOKEN="$(cat "$HOME/.orngpages/mcp-token")"
+  export ORNGPAGES_MCP_TOKEN
+fi

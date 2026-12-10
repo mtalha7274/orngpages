@@ -39,6 +39,23 @@ RUN node backend/dist/scripts/build-vendor-bundles.js
 RUN pnpm --filter @repo/backend deploy --prod --legacy /app
 
 # --- runtime ---
+# --- terminal: the Terminal's shells (OS5, 2026-12-10). tmux runs here, with Claude Code or Codex inside it, so
+# rebuilding and restarting the app keeps them. Nothing from the app's build is in it: an update of the app leaves this
+# image as it was, so compose doesn't replace its container. Node is here for npm (Claude Code, Codex) and the host.
+FROM node:24-slim AS terminal
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git tmux ca-certificates openssh-client less procps && \
+    rm -rf /var/lib/apt/lists/*
+RUN groupadd --system --gid 1001 orngpages && \
+    useradd --system --uid 1001 --gid orngpages --no-create-home orngpages && \
+    mkdir -p /data/terminal/projects /data/terminal/home /data/terminal/tmux && \
+    chown -R orngpages:orngpages /data/terminal && chmod 700 /data/terminal/tmux
+COPY backend/terminal-profile.sh /etc/profile.d/orngpages-terminal.sh
+COPY backend/terminal-host.mjs /opt/orngpages/terminal-host.mjs
+USER orngpages
+ENV TMUX_TMPDIR=/data/terminal/tmux
+CMD ["node", "/opt/orngpages/terminal-host.mjs"]
+
 FROM node:24-slim AS runtime
 # OPEN-SOURCE-PLAN OS5.3: ttyd for the builder's Terminal (self-hosted, TERMINAL_ENABLED), tmux, which keeps its
 # shell running in the background, and git, which Claude Code and Codex use in the project folder. /data/terminal is
@@ -51,8 +68,8 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 1001 orngpages && \
     useradd --system --uid 1001 --gid orngpages --no-create-home orngpages && \
-    mkdir -p /data/terminal/projects /data/terminal/home && \
-    chown -R orngpages:orngpages /data/terminal
+    mkdir -p /data/terminal/projects /data/terminal/home /data/terminal/tmux && \
+    chown -R orngpages:orngpages /data/terminal && chmod 700 /data/terminal/tmux
 WORKDIR /app
 COPY --from=build --chown=orngpages:orngpages /app .
 COPY --chown=orngpages:orngpages backend/docker-entrypoint.sh /app/docker-entrypoint.sh

@@ -80,6 +80,18 @@ export const envGroups = {
     ),
     /** OS5.2: a terminal with no traffic for this long is stopped (its folder stays). */
     TERMINAL_IDLE_MINUTES: positiveInt.default(30),
+    /** OS5 (2026-12-10): the terminal container's Unix socket (Docker). Its tmux runs the shells, so restarting or
+     * updating the api keeps them. Empty: tmux runs next to the app. */
+    TERMINAL_TMUX_HOST: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(1).optional(),
+    ),
+    /** OS5 (2026-12-10): this install's MCP server as the terminal's Claude Code and Codex reach it. Empty:
+     * `http://127.0.0.1:<API_PORT>/mcp` (the terminal runs next to the api). */
+    TERMINAL_MCP_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url().optional(),
+    ),
   }),
   db: z.object({
     DATABASE_URL: z.url(),

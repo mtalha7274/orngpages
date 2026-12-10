@@ -24,6 +24,8 @@ export const SessionUserSchema = z.object({
   builderChat: z.boolean().optional(),
   /** ANALYTICS-SEO-PLAN AS8.5: false for an account that signs in with Google only. */
   hasPassword: z.boolean().optional(),
+  /** OPEN-SOURCE-PLAN OS5: this install has the Terminal (self-hosted), so new projects can start in it. */
+  terminal: z.boolean().optional(),
 });
 
 export type SessionUser = z.infer<typeof SessionUserSchema>;

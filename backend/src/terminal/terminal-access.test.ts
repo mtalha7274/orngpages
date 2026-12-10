@@ -237,7 +237,11 @@ describe('the proxy (OS5.2)', () => {
       },
     );
     Object.defineProperty(service, 'sessions', {
-      value: { get: (id: string) => (id === P1 ? session : null), touch: () => undefined },
+      value: {
+        get: (id: string) => (id === P1 ? session : null),
+        touch: () => undefined,
+        ensureShell: () => Promise.resolve(),
+      },
     });
     cookieValue = (await terminalAccess.redeemTicket(
       terminalAccess.issueTicket({ userId: OWNER, sid: SID }, P1),
