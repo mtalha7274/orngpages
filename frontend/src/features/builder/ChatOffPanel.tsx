@@ -24,24 +24,38 @@ export function ChatSlot(props: ChatSlotProps) {
   return useBuilderChat() ? <ChatWithLog {...props} /> : <ChatOffPanel {...props} />;
 }
 
-/** With the AI chat on and an AI connected (or a log), the chat side has two tabs, and the chat's own tools (New chat,
+/** With the AI chat on and connecting an AI allowed, the chat side has two tabs, and the chat's own tools (New chat,
  * Copy) sit under them in the AI chat tab rather than in the top bar. */
-export function useChatTabs(projectId: string) {
+export function useChatTabs(): boolean {
   const builderChat = useBuilderChat();
   const canConnect = useHasFeature('mcp');
-  const log = useQuery({ ...projectLogQuery(projectId), enabled: builderChat && canConnect });
-  const hasLog = (log.data?.connections.length ?? 0) > 0 || (log.data?.entries.length ?? 0) > 0;
-  return builderChat && canConnect && hasLog;
+  return builderChat && canConnect;
+}
+
+/** Whether this project has a connected AI or anything in its log; null while the log loads. */
+function useHasLog(projectId: string): boolean | null {
+  const log = useQuery(projectLogQuery(projectId));
+  if (!log.data) return log.isError ? false : null;
+  return log.data.connections.length > 0 || log.data.entries.length > 0;
 }
 
 /**
- * MF4 (section 1): with the chat on, a project that has a connected AI (or a log) gets a "Your AI" tab (MF11.9; first,
- * and open first: you, 2026-12-07) next to
- * the chat. Everyone else sees the chat exactly as before.
+ * MF4 (section 1): with the chat on, the chat side has a "Your AI" tab first (MF11.9) next to the chat, always (you,
+ * 2026-12-10: an owner who skipped connecting at sign-up must still find it, on a phone too). It opens first once the
+ * project has a connected AI or a log (you, 2026-12-07); before that the chat opens first, with "Your AI" holding the
+ * connect card one tap away.
  */
 function ChatWithLog(props: ChatSlotProps) {
-  const [tab, setTab] = useState<'chat' | 'log'>('log');
-  if (!useChatTabs(props.projectId)) return <AgentChatPanel {...props} />;
+  if (!useChatTabs()) return <AgentChatPanel {...props} />;
+  return <ChatTabs {...props} />;
+}
+
+function ChatTabs(props: ChatSlotProps) {
+  const hasLog = useHasLog(props.projectId);
+  // Until the owner picks a tab, the default follows the log; nothing opens while it loads, so neither tab flickers.
+  const [picked, setPicked] = useState<'chat' | 'log' | null>(null);
+  const tab = picked ?? (hasLog === null ? null : hasLog ? 'log' : 'chat');
+  const setTab = setPicked;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" className="flex gap-1 border-b border-separator px-3 pt-2">
@@ -77,9 +91,9 @@ function ChatWithLog(props: ChatSlotProps) {
           </div>
           <AgentChatPanel {...props} />
         </>
-      ) : (
+      ) : tab === 'log' ? (
         <YourAiLog key={props.projectId} projectId={props.projectId} />
-      )}
+      ) : null}
     </div>
   );
 }

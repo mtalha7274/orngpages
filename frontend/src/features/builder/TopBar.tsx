@@ -93,7 +93,7 @@ export function TopBar({
   const newProject = useNewProjectClick();
   const { canUndo, pending, summary, runUndo } = useUndo(project.id);
   // With the "Your AI" and "AI chat" tabs, the chat's tools sit under the tabs instead.
-  const chatTabs = useChatTabs(project.id);
+  const chatTabs = useChatTabs();
   // Phones: the account is in the sidebar's drawer, Notifications in the bar and Undo beside the chat's tools.
   // A slim bar where every control is as tall as the credits pill (28px), on phones too.
   const iconSize = 'size-7';

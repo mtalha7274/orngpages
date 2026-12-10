@@ -210,7 +210,7 @@ describe('the Changes tab with the chat on (MCP-FIRST-PLAN MF4, MF11.9)', () => 
     // "Your AI" comes first and opens first (you, 2026-12-07); the chat is one click away.
     const tabs = await screen.findAllByRole('tab', undefined, timeout);
     expect(tabs.map((tab) => tab.textContent)).toEqual(['Your AI', 'AI chat']);
-    expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(tabs[0]).toHaveAttribute('aria-selected', 'true'));
     // Until the AI's first change, the tab holds the connect card, as with the chat off.
     expect(await screen.findByRole('heading', { name: 'Connect your AI' })).toBeInTheDocument();
     // New chat sits under the tabs, in the AI chat tab, not in the top bar.
@@ -220,7 +220,7 @@ describe('the Changes tab with the chat on (MCP-FIRST-PLAN MF4, MF11.9)', () => 
     expect(screen.getByRole('button', { name: 'Start a fresh chat' })).toBeInTheDocument();
   });
 
-  it('leaves the chat as it was with no app connected', async () => {
+  it('shows with no app connected yet, the chat open first and the connect card one tap away (2026-12-10)', async () => {
     signIn(true, ['mcp']);
     seedProject();
     server.use(
@@ -228,6 +228,19 @@ describe('the Changes tab with the chat on (MCP-FIRST-PLAN MF4, MF11.9)', () => 
         HttpResponse.json({ entries: [], before: null, connections: [] }),
       ),
     );
+    renderApp('/projects/project-1');
+    await screen.findByPlaceholderText('Describe a change…', undefined, timeout);
+    const tabs = screen.getAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Your AI', 'AI chat']);
+    expect(tabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(tabs[0]).toHaveAttribute('aria-selected', 'false');
+    fireEvent.click(tabs[0]!);
+    expect(await screen.findByRole('heading', { name: 'Connect your AI' })).toBeInTheDocument();
+  });
+
+  it('has no "Your AI" tab when the account may not connect an AI', async () => {
+    signIn(true);
+    seedProject();
     renderApp('/projects/project-1');
     await screen.findByPlaceholderText('Describe a change…', undefined, timeout);
     expect(screen.queryByRole('tab', { name: 'Your AI' })).not.toBeInTheDocument();
