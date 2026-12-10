@@ -1,5 +1,6 @@
 # Local development infrastructure. Values come from the root .env (see .env.example).
-name: orngpages
+# `orngpages-dev`, so it never shares containers or volumes with a self-hosted install (`orngpages`).
+name: orngpages-dev
 
 services:
   postgres:

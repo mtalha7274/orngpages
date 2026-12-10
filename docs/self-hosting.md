@@ -80,6 +80,13 @@ cd self-hosting && docker compose up -d --build
 
 Migrations run on start and only go forward, so take a backup first.
 
+Installed before 2026-12-10? The stack was called `orngpages-selfhosted` then; it's `orngpages` now. Keep your data
+by adding this line to `self-hosting/.env` before updating:
+
+```sh
+COMPOSE_PROJECT_NAME=orngpages-selfhosted
+```
+
 ## Backups
 
 Keep `.env`, `master.env` and these two, off the server:
@@ -88,7 +95,7 @@ Keep `.env`, `master.env` and these two, off the server:
 # The database
 docker compose exec -T postgres pg_dump -U orngpages orngpages | gzip > db-$(date +%F).sql.gz
 # Photos, uploads and published sites
-docker run --rm -v orngpages-selfhosted_s3-data:/data -v "$PWD":/backup alpine \
+docker run --rm -v orngpages_s3-data:/data -v "$PWD":/backup alpine \
   tar czf /backup/files-$(date +%F).tgz -C /data .
 ```
 
