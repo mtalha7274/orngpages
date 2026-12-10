@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHmac, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -49,8 +49,12 @@ export class TerminalAccess {
     private readonly refreshTokens: Repository<RefreshTokenEntity>,
   ) {}
 
+  /** Its own key, derived from the access-token secret: a terminal ticket or cookie never verifies as an access
+   * token (whose check reads no audience), and an access token never as a terminal's. */
   private secret(): string {
-    return this.config.get('auth').JWT_ACCESS_SECRET;
+    return createHmac('sha256', this.config.get('auth').JWT_ACCESS_SECRET)
+      .update('orngpages-terminal')
+      .digest('base64url');
   }
 
   issueTicket(owner: { userId: string; sid: string }, projectId: string): string {

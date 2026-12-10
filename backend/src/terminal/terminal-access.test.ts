@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { JwtService } from '@nestjs/jwt';
@@ -124,9 +125,12 @@ describe('TerminalAccess (OS5.2): only the owner, signed in, reaches the termina
       { secret: 'b'.repeat(48), audience: 'orngpages-terminal' },
     );
     expect(await terminalAccess.verify(forged, P1)).toBeNull();
+    const terminalSecret = createHmac('sha256', 'a'.repeat(48))
+      .update('orngpages-terminal')
+      .digest('base64url');
     const expired = jwt.sign(
       { sub: OWNER, sid: SID, pid: P1, exp: Math.floor(Date.now() / 1000) - 10 },
-      { secret: 'a'.repeat(48), audience: 'orngpages-terminal' },
+      { secret: terminalSecret, audience: 'orngpages-terminal' },
     );
     expect(await terminalAccess.verify(expired, P1)).toBeNull();
     // A ticket isn't a cookie, nor is the dashboard's access token.
@@ -135,6 +139,16 @@ describe('TerminalAccess (OS5.2): only the owner, signed in, reaches the termina
     const accessToken = jwt.sign({ sub: OWNER, sid: SID }, { secret: 'a'.repeat(48) });
     expect(await terminalAccess.verify(accessToken, P1)).toBeNull();
     expect(await terminalAccess.verify(undefined, P1)).toBeNull();
+    // Signed with the access-token secret, a terminal cookie would pass as an access token (whose check reads no
+    // audience); its own derived key keeps it from verifying as one.
+    const redeemed = await terminalAccess.redeemTicket(
+      terminalAccess.issueTicket({ userId: OWNER, sid: SID }, P1),
+      P1,
+    );
+    expect(redeemed).not.toBeNull();
+    expect(() => jwt.verify(redeemed!.cookie, { secret: 'a'.repeat(48) })).toThrow(
+      'invalid signature',
+    );
   });
 
   it('scopes the cookie to the project terminal path, HttpOnly and SameSite=Strict', () => {
