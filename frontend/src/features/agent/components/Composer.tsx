@@ -601,7 +601,7 @@ export function Composer({
             aria-label={label}
             ref={textareaRef}
             value={value}
-            // Locked: it looks the same and only reads (the tooltip says why), so not `disabled` and its grey.
+            // Locked: it looks the same and only reads (the tooltip says why), so not `disabled`.
             disabled={disabled && !locked}
             readOnly={Boolean(locked)}
             aria-disabled={locked ? true : undefined}
@@ -609,7 +609,9 @@ export function Composer({
             maxLength={MAX_LENGTH}
             placeholder={placeholder ?? (isActive ? 'Add while AI works…' : 'Describe a change…')}
             className={cn(
-              'max-h-40 min-h-10 w-full resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 hover:border-0 focus-visible:bg-transparent focus-visible:ring-0 dark:bg-transparent',
+              // Disabled (no AI key, offline, out of credits): the same field, dimmed, not the textarea's grey fill
+              // (it covered only the field's top half, above the toolbar).
+              'max-h-40 min-h-10 w-full resize-none rounded-none border-0 bg-transparent px-4 pt-3 pb-0 hover:border-0 focus-visible:bg-transparent focus-visible:ring-0 disabled:bg-transparent dark:bg-transparent dark:disabled:bg-transparent',
               locked && 'cursor-not-allowed',
             )}
             onChange={(event) => onValueChange(event.target.value)}
