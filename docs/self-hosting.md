@@ -89,7 +89,7 @@ what they change is saved to your site. It's off until you turn it on, and only 
   its own password, and the app checks your sign-in on every request to it. Signing out closes it within a minute.
   A terminal with no traffic for `TERMINAL_IDLE_MINUTES` (30) stops; its folder stays.
 - **It's a shell** with your app's access, so anything you run there can reach what the app can (its database
-  included). Run tools you trust, and keep the terminal off if you don't use it.
+  included). Run tools you trust. It's on by default; turn it off with `TERMINAL_ENABLED=false` if you don't use it.
 
 ### On your own computer (recommended)
 
@@ -97,7 +97,7 @@ Run the app natively, next to your terminal tools, and the terminal shares the s
 Claude Code keeps it in the Keychain, which Docker can't see; Codex keeps a file in your home folder).
 
 1. Install ttyd: `brew install ttyd` (macOS) or `sudo apt install ttyd` (Debian, Ubuntu).
-2. In `backend/.env.dev` (or `.env.prod`), set `SINGLE_OWNER=true` and `TERMINAL_ENABLED=true`. Optional:
+2. In `backend/.env.dev` (or `.env.prod`), set `SINGLE_OWNER=true` (the terminal is on with it). Optional:
    `TERMINAL_PROJECTS_DIR` (default `~/orngpages-projects`), `TERMINAL_SHELL` (default your `$SHELL`).
 3. Start the app (`pnpm dev`), open a project and pick **Terminal** next to Preview and Code. Run `claude` or
    `codex`: you're already signed in.
@@ -107,7 +107,7 @@ Claude Code keeps it in the Keychain, which Docker can't see; Codex keeps a file
 The image includes ttyd and git. The terminal is a shell inside the `api` container, as the app's user, with its
 HOME on the `terminal-data` volume, so you sign in to Claude Code or Codex once and it lasts across updates.
 
-1. In `.env`, set `TERMINAL_ENABLED=true`. Claude Code and Codex need memory: give the api more, in
+1. The terminal is on. Claude Code and Codex need memory: give the api more, in
    `docker-compose.override.yml`:
 
    ```yaml

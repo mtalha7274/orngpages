@@ -59,7 +59,7 @@ export const envGroups = {
     ),
     /** OPEN-SOURCE-PLAN OS5: the builder's Terminal (ttyd in the project's folder, behind the owner's sign-in). Only a
      * self-hosted single-owner install can turn it on; the hosted edition never loads it. */
-    TERMINAL_ENABLED: z.stringbool().default(false),
+    TERMINAL_ENABLED: z.stringbool().default(true),
     /** OS5.1: where each project's folder is written (`<dir>/<projectId>`). Empty: `~/orngpages-projects`. */
     TERMINAL_PROJECTS_DIR: z.preprocess(
       (value) => (value === '' ? undefined : value),

@@ -170,7 +170,7 @@ export class SelfHostedPortsModule {}
 export const SELF_HOSTED: Edition = {
   name: 'self-hosted',
   ports: { module: SelfHostedPortsModule },
-  // OPEN-SOURCE-PLAN OS5: the Terminal, self-hosted only (off until TERMINAL_ENABLED).
+  // OPEN-SOURCE-PLAN OS5: the Terminal, self-hosted only (on unless TERMINAL_ENABLED=false).
   api: [TerminalModule],
   worker: [],
   sites: [],
