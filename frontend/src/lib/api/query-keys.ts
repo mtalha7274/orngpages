@@ -23,6 +23,8 @@ export const queryKeys = {
   projectOverview: () => ['project-overview'] as const,
   project: (projectId: string) => ['projects', projectId] as const,
   code: (projectId: string) => ['projects', projectId, 'code'] as const,
+  /** OPEN-SOURCE-PLAN OS5: the Terminal's state and its folder's last save. */
+  terminal: (projectId: string) => ['projects', projectId, 'terminal'] as const,
   codePreview: (projectId: string) => ['projects', projectId, 'code', 'preview'] as const,
   /** CODE-EXPORT-PLAN CE1: the Code view's files, versions and one version's files (all under `code`). */
   codeTree: (projectId: string) => ['projects', projectId, 'code', 'tree'] as const,

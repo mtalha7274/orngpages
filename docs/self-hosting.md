@@ -71,6 +71,60 @@ The admin is at `https://admin.app.example.com`: sign in with your own email and
 - **Disk.** Set `UPLOADS_LIMIT_GB` in `.env` to cap the files sites and visitors upload (all projects together).
   There are no other limits.
 
+## The terminal
+
+The builder can open a terminal in each project's folder, so you build with the AI you already pay for: run
+[Claude Code](https://docs.anthropic.com/en/docs/claude-code) or [Codex](https://github.com/openai/codex) there and
+what they change is saved to your site. It's off until you turn it on, and only on a single-owner install.
+
+- **The folder.** Opening the terminal writes the project to `TERMINAL_PROJECTS_DIR/<project id>`. Every change
+  made there is saved a moment later through the same check as the builder's own AI (it must build and render), as
+  one change you can undo, shown as "Terminal" in the history. A change that doesn't build stays in the folder,
+  unsaved, with the reasons in `.orngpages/last-save.md` and above the terminal. Files you locked in the Code view
+  are put back if changed there. When the builder and the terminal change the same file, the builder's version wins
+  and the folder's copy is kept in `.orngpages/conflicts/`.
+- **The rules.** The folder gets an `AGENTS.md` (Codex and most tools read it) and a `CLAUDE.md` (Claude Code) with
+  what site code may do, written fresh each time the terminal opens. Neither is part of the site.
+- **Who can reach it.** Only you, signed in: the terminal (ttyd) listens on `127.0.0.1` only, on a random port with
+  its own password, and the app checks your sign-in on every request to it. Signing out closes it within a minute.
+  A terminal with no traffic for `TERMINAL_IDLE_MINUTES` (30) stops; its folder stays.
+- **It's a shell** with your app's access, so anything you run there can reach what the app can (its database
+  included). Run tools you trust. It's on by default; turn it off with `TERMINAL_ENABLED=false` if you don't use it.
+
+### On your own computer (recommended)
+
+Run the app natively, next to your terminal tools, and the terminal shares the sign-in you already have (on a Mac,
+Claude Code keeps it in the Keychain, which Docker can't see; Codex keeps a file in your home folder).
+
+1. Install ttyd: `brew install ttyd` (macOS) or `sudo apt install ttyd` (Ubuntu, Debian 13). Elsewhere, take the binary from [its releases](https://github.com/tsl0922/ttyd/releases).
+2. In `backend/.env.dev` (or `.env.prod`), set `SINGLE_OWNER=true` (the terminal is on with it). Optional:
+   `TERMINAL_PROJECTS_DIR` (default `~/orngpages-projects`), `TERMINAL_SHELL` (default your `$SHELL`).
+3. Start the app (`pnpm dev`), open a project and pick **Terminal** next to Preview and Code. Run `claude` or
+   `codex`: you're already signed in.
+
+### With Docker
+
+The image includes ttyd and git. The terminal is a shell inside the `api` container, as the app's user, with its
+HOME on the `terminal-data` volume, so you sign in to Claude Code or Codex once and it lasts across updates.
+
+1. The terminal is on. Claude Code and Codex need memory: give the api more, in
+   `docker-compose.override.yml`:
+
+   ```yaml
+   services:
+     api:
+       mem_limit: 2g
+   ```
+
+2. `docker compose up -d`, open a project and pick **Terminal**.
+3. Install your tool into the volume (once): `npm install -g @anthropic-ai/claude-code` or
+   `npm install -g @openai/codex`.
+4. Sign in once, inside the terminal:
+   - **Claude Code:** run `claude` and choose to sign in. It prints a link: open it in your browser, approve, and
+     paste the code it shows back into the terminal.
+   - **Codex:** run `codex login --device-auth`, open the link it prints and enter the code (or sign in with an API
+     key: `codex login --with-api-key`).
+
 ## Updating
 
 ```sh

@@ -1,6 +1,7 @@
 import { normalizeEmail } from '@repo/shared';
 import { Global, Injectable, Module } from '@nestjs/common';
 import { installFactsText } from '../agent/prompts/system-prompt';
+import { TerminalModule } from '../terminal/terminal.module';
 import type { Edition } from './edition';
 import {
   AccountDeletionHooks,
@@ -169,7 +170,8 @@ export class SelfHostedPortsModule {}
 export const SELF_HOSTED: Edition = {
   name: 'self-hosted',
   ports: { module: SelfHostedPortsModule },
-  api: [],
+  // OPEN-SOURCE-PLAN OS5: the Terminal, self-hosted only (on unless TERMINAL_ENABLED=false).
+  api: [TerminalModule],
   worker: [],
   sites: [],
 };

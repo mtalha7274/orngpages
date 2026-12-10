@@ -192,6 +192,12 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                               lazy: () => import('@/routes/projects/code'),
                             },
                             {
+                              // OPEN-SOURCE-PLAN OS5: a shell in the project's folder (self-hosted only).
+                              path: 'terminal',
+                              handle: title('Terminal'),
+                              lazy: () => import('@/routes/projects/terminal'),
+                            },
+                            {
                               path: 'settings',
                               handle: title('Settings'),
                               lazy: () => import('@/routes/projects/settings'),

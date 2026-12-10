@@ -51,13 +51,15 @@ export function MobileLayout({ project, sessions, select, view }: MobileLayoutPr
   // With the "Your AI" and "AI chat" tabs, the chat's tools sit under the tabs instead.
   const chatTabs = useChatTabs(project.id);
   const [hashTab, setHashTab] = useTabHash();
-  const tab: MobileTab = view === 'manage' || view === 'code' ? view : hashTab;
+  // OS5: phones have no Terminal tab; its address shows it where the Code tab's content goes.
+  const tab: MobileTab =
+    view === 'manage' || view === 'code' ? view : view === 'terminal' ? 'code' : hashTab;
   const setTab = (next: MobileTab) => {
     if (next === 'manage') {
       void navigate(`/projects/${project.id}/settings`);
     } else if (next === 'code') {
       void navigate(`/projects/${project.id}/code`);
-    } else if (view === 'manage' || view === 'code') {
+    } else if (view === 'manage' || view === 'code' || view === 'terminal') {
       void navigate({
         pathname: `/projects/${project.id}`,
         hash: next === 'preview' ? '#preview' : '',

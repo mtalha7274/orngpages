@@ -5,6 +5,17 @@
 # Not built/tested against a real Docker daemon in this sandbox (no docker socket available here) — reviewed
 # carefully against pnpm/turbo's documented behavior, but treat the first real build as the actual test.
 
+# OPEN-SOURCE-PLAN OS5.3: ttyd for the builder's Terminal. Debian bookworm (node:24-slim) has no ttyd package, so it
+# comes from ttyd's own release: a static binary for this platform, checked against the release's SHA-256.
+ARG TARGETARCH
+FROM scratch AS ttyd-amd64
+ADD --checksum=sha256:8a217c968aba172e0dbf3f34447218dc015bc4d5e59bf51db2f2cd12b7be4f55 --chmod=755 \
+    https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.x86_64 /ttyd
+FROM scratch AS ttyd-arm64
+ADD --checksum=sha256:b38acadd89d1d396a0f5649aa52c539edbad07f4bc7348b27b4f4b7219dd4165 --chmod=755 \
+    https://github.com/tsl0922/ttyd/releases/download/1.7.7/ttyd.aarch64 /ttyd
+FROM ttyd-${TARGETARCH} AS ttyd
+
 FROM node:24-slim AS base
 RUN corepack enable
 WORKDIR /repo
@@ -29,8 +40,17 @@ RUN pnpm --filter @repo/backend deploy --prod --legacy /app
 
 # --- runtime ---
 FROM node:24-slim AS runtime
+# OPEN-SOURCE-PLAN OS5.3: ttyd for the builder's Terminal (self-hosted, TERMINAL_ENABLED), and git, which Claude
+# Code and Codex use in the project folder. /data/terminal is the terminal volume's mount point (folders and the
+# shell's HOME), owned by the app's user so a fresh volume starts writable.
+COPY --from=ttyd /ttyd /usr/local/bin/ttyd
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends git ca-certificates && \
+    rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 1001 orngpages && \
-    useradd --system --uid 1001 --gid orngpages --no-create-home orngpages
+    useradd --system --uid 1001 --gid orngpages --no-create-home orngpages && \
+    mkdir -p /data/terminal/projects /data/terminal/home && \
+    chown -R orngpages:orngpages /data/terminal
 WORKDIR /app
 COPY --from=build --chown=orngpages:orngpages /app .
 COPY --chown=orngpages:orngpages backend/docker-entrypoint.sh /app/docker-entrypoint.sh

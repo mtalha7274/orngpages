@@ -3,6 +3,7 @@ import { isEmptyDetail } from '@repo/shared/agent';
 import { effectiveKind } from '@repo/shared/app';
 import type { AppConfigService } from '../config/app-config.service';
 import type { ProjectEntity } from '../database/entities';
+import { terminalConfigured } from '../terminal/terminal-enabled';
 import { computeLiveUrl } from './live-url';
 
 export function toProjectResponse(
@@ -34,6 +35,8 @@ export function toProjectResponse(
     capabilities: project.capabilities ?? [],
     missingFacts: missingOwnerFacts(project),
     codeView: config.get('core').CODE_EXPORT_ENABLED,
+    // OPEN-SOURCE-PLAN OS5: the builder's Terminal tab (self-hosted, single owner, `TERMINAL_ENABLED`).
+    ...(terminalConfigured(config) ? { terminal: true } : {}),
   };
 }
 

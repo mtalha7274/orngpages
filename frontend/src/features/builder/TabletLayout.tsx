@@ -35,8 +35,8 @@ export function TabletLayout({ project, sessions, select, device, view }: Tablet
           className={cn('flex min-h-0 flex-1 flex-col', view !== 'preview' && 'hidden')}
         />
         {view === 'manage' && <SitePanel projectId={project.id} />}
-        {/* CE1.1: the Code view is the `code` route's own (lazy) module. */}
-        {view === 'code' && <Outlet />}
+        {/* CE1.1: the Code view is the `code` route's own (lazy) module; OS5's Terminal the `terminal` route's. */}
+        {(view === 'code' || view === 'terminal') && <Outlet />}
       </div>
     </div>
   );
