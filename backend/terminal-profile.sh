@@ -6,8 +6,8 @@ if [ -n "${ORNGPAGES_PROJECT_ID:-}" ]; then
   export NPM_CONFIG_PREFIX="$HOME/.npm-global"
   export PATH="$HOME/.npm-global/bin:$HOME/.local/bin:$PATH"
   if ! command -v claude >/dev/null 2>&1 && ! command -v codex >/dev/null 2>&1; then
-    printf '\n  This terminal runs on your server, not your computer, so the Claude Code or Codex you have\n'
-    printf '  installed there is not here. Install one once (it stays across updates):\n\n'
+    printf '\n  This terminal runs inside your Docker container, not on your computer, so the Claude Code or\n'
+    printf '  Codex installed on your computer is not here. Install one once (it stays across updates):\n\n'
     printf '    npm install -g @anthropic-ai/claude-code   then run: claude\n'
     printf '    npm install -g @openai/codex               then run: codex\n\n'
   fi
