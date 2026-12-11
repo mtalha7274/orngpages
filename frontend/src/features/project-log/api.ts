@@ -61,3 +61,11 @@ export function redoMany(projectId: string, versionIds: string[]): Promise<RedoM
 
 /** The whole log as Markdown, through the same signed-in download as Download your data. */
 export const logDownloadPath = (projectId: string) => `${base(projectId)}/download`;
+
+/** TEAMS-PLAN TM7: the owner's Undo on a member's publish puts back the version live before it. */
+export function undoMemberPublish(projectId: string, deploymentId: string): Promise<void> {
+  return apiRequest(
+    `/projects/${encodeURIComponent(projectId)}/deployments/${encodeURIComponent(deploymentId)}/undo-member-publish`,
+    { method: 'POST' },
+  );
+}

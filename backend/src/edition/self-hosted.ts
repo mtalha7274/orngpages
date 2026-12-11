@@ -112,6 +112,10 @@ export class NoProjectTeamEvents extends ProjectTeamEvents {
   movedInTx(): Promise<() => Promise<void>> {
     return Promise.resolve(() => Promise.resolve());
   }
+
+  memberPublished(): Promise<void> {
+    return Promise.resolve();
+  }
 }
 
 /** OS1.3: cloning a website is the hosted product's (OS0.5). */

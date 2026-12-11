@@ -110,6 +110,7 @@ exports[`project routes > asks each route for the right in the snapshot 1`] = `
   "POST projects/:projectId/code/versions/redo-many": "code",
   "POST projects/:projectId/code/versions/revert-many": "code",
   "POST projects/:projectId/deployments": "publish",
+  "POST projects/:projectId/deployments/:deploymentId/undo-member-publish": "owner",
   "POST projects/:projectId/details": "chat",
   "POST projects/:projectId/domain/check": "domains",
   "POST projects/:projectId/github/link": "owner",

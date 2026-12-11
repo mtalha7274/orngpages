@@ -226,13 +226,13 @@ export class ProjectLogService {
 
   /**
    * TEAMS-PLAN TM1.6 (§9 S3, S4): someone the project is shared with changed where customers' data goes, a secret or
-   * the domain. The owner sees it in the timeline with who did it (`actorUserId`), the old and the new value. The
+   * the domain; TM7 (S9): or published (the owner's card has Undo). The owner sees it in the timeline with who did it (`actorUserId`), the old and the new value. The
    * owner's own changes write nothing: one owner, as self-hosted, sees no change. Never fails the change itself.
    */
   async memberChange(
     project: LogProject,
     actorUserId: string,
-    change: 'form-endpoint' | 'form-origins' | 'secret' | 'domain',
+    change: 'form-endpoint' | 'form-origins' | 'secret' | 'domain' | 'publish',
     text: string,
     data: Record<string, unknown> = {},
   ): Promise<void> {
@@ -652,7 +652,19 @@ export class ProjectLogService {
       ]),
       working: await this.workingNow(projectId),
       undone: await this.undone(projectId, page),
+      liveDeploymentId: await this.liveDeploymentId(projectId),
     };
+  }
+
+  /** TEAMS-PLAN TM7: what's live now, for a member's publish card's Undo. */
+  private async liveDeploymentId(projectId: string): Promise<string | null> {
+    const rows: { activeDeploymentId: string | null; status: string }[] =
+      await this.dataSource.query(
+        `SELECT "activeDeploymentId", status FROM projects WHERE id = $1`,
+        [projectId],
+      );
+    const row = rows[0];
+    return row?.status === 'PUBLISHED' ? row.activeDeploymentId : null;
   }
 
   /** MF11.8: which saved changes on these entries' steps were undone since (a card's "Undone", the download's). */

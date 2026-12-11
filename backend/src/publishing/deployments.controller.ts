@@ -41,6 +41,17 @@ export class DeploymentsController {
     return this.deployments.getForOwner(deploymentId, user.id);
   }
 
+  /** TEAMS-PLAN TM7: the owner's Undo on a member's publish (no `NeedsRight`: the owner's alone). */
+  @UseGuards(ProjectAccessGuard)
+  @Post('projects/:projectId/deployments/:deploymentId/undo-member-publish')
+  @HttpCode(204)
+  async undoMemberPublish(
+    @CurrentProject() project: ProjectEntity,
+    @Param('deploymentId') deploymentId: string,
+  ): Promise<void> {
+    await this.deployments.undoMemberPublish(project, deploymentId);
+  }
+
   @UseGuards(ProjectAccessGuard)
   @Post('projects/:projectId/unpublish')
   @NeedsRight('publish')

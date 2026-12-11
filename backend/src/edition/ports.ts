@@ -224,6 +224,8 @@ export interface ProjectMove {
 export abstract class ProjectTeamEvents {
   abstract deleted(project: ProjectEntity): Promise<void>;
   abstract movedInTx(manager: EntityManager, move: ProjectMove): Promise<() => Promise<void>>;
+  /** TEAMS-PLAN TM7 (§9 S9): a member's publish went live; the owner hears about it (once a day at most). */
+  abstract memberPublished(project: ProjectEntity, actorUserId: string): Promise<void>;
 }
 
 /** TEAMS-PLAN TM1: what one person may do in one project. */

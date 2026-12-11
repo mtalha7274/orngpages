@@ -207,6 +207,9 @@ export interface LogPageDto {
   working?: LogWorking[];
   /** MF11.8: the saved changes on this page's cards that were undone since. */
   undone?: string[];
+  /** TEAMS-PLAN TM7: the live deployment (null when unpublished), so a member's publish card offers Undo only while
+   * its version is still the one live. */
+  liveDeploymentId?: string | null;
 }
 
 /** MF4.9: what the owner sees while their AI works: who, since when, and what it's doing now in plain words. */

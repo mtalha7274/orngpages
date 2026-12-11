@@ -13,7 +13,7 @@ import {
   workingState,
 } from '@repo/shared/mcp';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Download, FileText, Info, Plus } from 'lucide-react';
+import { Check, Download, FileText, Globe, Info, Plus, Undo2 } from 'lucide-react';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { ShimmerText } from '@/components/common/ShimmerText';
@@ -28,6 +28,7 @@ import { useUndoChangeSet } from '@/features/agent/use-undo-change-set';
 import { saveSecret, secretsKey } from '@/features/app/api';
 import { AppLogo } from '@/features/mcp/AppLogo';
 import { downloadDataFile } from '@/features/data-export/api';
+import { projectQuery } from '@/features/projects/api';
 import { isApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/api/query-keys';
 import { useServerEvent } from '@/lib/events/use-server-event';
@@ -41,6 +42,7 @@ import {
   projectLogQuery,
   redoMany,
   revertMany,
+  undoMemberPublish,
 } from './api';
 import { ChangeCard } from './ChangeCard';
 
@@ -165,9 +167,67 @@ function NoteRow({ entry }: { entry: LogEntryDto }) {
   );
 }
 
+/** TEAMS-PLAN TM7: what a member's publish card needs from the panel. */
+export interface PublishUndo {
+  /** The owner sees Undo; members see the card only. */
+  owner: boolean;
+  /** The live deployment now: Undo shows only while the member's version is the one live. */
+  liveDeploymentId: string | null;
+  pending: boolean;
+  onUndo: (deploymentId: string) => void;
+}
+
+/** TEAMS-PLAN TM7 (§9 S9): someone the project is shared with published; the owner can put back what was live. */
+function MemberPublishRow({ entry, publish }: { entry: LogEntryDto; publish?: PublishUndo }) {
+  const { deploymentId } = entry.data as { deploymentId?: string };
+  const canUndo =
+    Boolean(publish?.owner) && Boolean(deploymentId) && deploymentId === publish?.liveDeploymentId;
+  return (
+    <div className="flex min-h-8 items-center gap-2 px-1 text-sm text-muted-foreground">
+      <Globe aria-hidden className="size-3.5 shrink-0" />
+      <p className="min-w-0 flex-1">
+        <span className="font-medium text-foreground">{entry.actorName ?? 'A member'}</span>{' '}
+        published the site
+      </p>
+      {canUndo && publish && deploymentId && (
+        <Button
+          size="sm"
+          variant="outline"
+          className="transition-opacity duration-200 motion-reduce:transition-none starting:opacity-0"
+          disabled={publish.pending}
+          title="Put back the version that was live before"
+          onClick={() => publish.onUndo(deploymentId)}
+        >
+          <Undo2 aria-hidden className="size-3.5" />
+          Undo
+        </Button>
+      )}
+    </div>
+  );
+}
+
 /** One entry, by who wrote it. App text is the app's; the owner's own words show as theirs. */
-export function LogEntryView({ entry, app }: { entry: LogEntryDto; app: string | null }) {
+export function LogEntryView({
+  entry,
+  app,
+  publish,
+}: {
+  entry: LogEntryDto;
+  app: string | null;
+  publish?: PublishUndo;
+}) {
   if (entry.kind === 'NOTE') return <NoteRow entry={entry} />;
+  if (entry.author === 'SYSTEM' && entry.data.memberChange === 'publish') {
+    return <MemberPublishRow entry={entry} publish={publish} />;
+  }
+  if (entry.author === 'SYSTEM' && typeof entry.data.publishUndone === 'string') {
+    return (
+      <p className="flex items-center gap-2 px-1 text-sm text-muted-foreground">
+        <Undo2 aria-hidden className="size-3.5 shrink-0" />
+        {publish?.owner ? 'You' : 'The owner'} put back the version that was live before.
+      </p>
+    );
+  }
   if (entry.author === 'OWNER' || entry.kind === 'REQUEST') {
     return <OwnerBubble entry={entry} app={app} />;
   }
@@ -292,6 +352,25 @@ export function ProjectLogPanel({
   });
   const refresh = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.projectLog(projectId) });
+  // TEAMS-PLAN TM7: a publish (anyone's) changes which publish card can still be undone.
+  useServerEvent('deployment.updated', (event) => {
+    if (event.projectId === projectId && event.status === 'LIVE') void refresh();
+  });
+  const project = useQuery(projectQuery(projectId));
+  const [publishUndoing, setPublishUndoing] = useState(false);
+  const undoPublish = async (deploymentId: string) => {
+    setPublishUndoing(true);
+    try {
+      await undoMemberPublish(projectId, deploymentId);
+      toast.success('The version that was live before is back.');
+      void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
+    } catch (error) {
+      toast.error(isApiError(error) ? error.message : 'That didn’t work. Please try again.');
+    } finally {
+      setPublishUndoing(false);
+      await refresh();
+    }
+  };
 
   if (query.isError) {
     return (
@@ -317,6 +396,12 @@ export function ProjectLogPanel({
   const names = appNames(page);
   const before = olderBefore === undefined ? (page?.before ?? null) : olderBefore;
   const asking = openCard(entries);
+  const publish: PublishUndo = {
+    owner: Boolean(project.data) && !project.data?.access,
+    liveDeploymentId: page?.liveDeploymentId ?? null,
+    pending: publishUndoing,
+    onUndo: (deploymentId) => void undoPublish(deploymentId),
+  };
   // With the connect card above and nothing in the log yet, the card says it all (connected or not).
   const quiet = Boolean(lead) && entries.length === 0 && !before;
 
@@ -527,7 +612,7 @@ export function ProjectLogPanel({
                   undoing={undoing || cardUndoing}
                 />
               ) : (
-                <LogEntryView key={item.entry.id} entry={item.entry} app={app} />
+                <LogEntryView key={item.entry.id} entry={item.entry} app={app} publish={publish} />
               ),
             )
           )}
