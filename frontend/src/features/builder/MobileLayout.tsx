@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Code2, Globe, Layers, MessageSquare, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Outlet, useNavigate } from 'react-router';
+import { can } from '@/features/projects/access';
 import { Button } from '@/components/ui/button';
 import { ChatTools } from '@/features/agent/components/ChatTools';
 import { useBuilderChat } from '@/features/auth/hooks';
@@ -109,7 +110,10 @@ export function MobileLayout({ project, sessions, select, view }: MobileLayoutPr
   // CE9.2: no Code tab when the server has the Code view turned off. MF11.9: with the AI chat off, the first tab is
   // the changes timeline.
   const builderChat = useBuilderChat();
-  const shown = project.codeView === false ? TABS.filter((entry) => entry.value !== 'code') : TABS;
+  const shown =
+    project.codeView === false || !can(project, 'code')
+      ? TABS.filter((entry) => entry.value !== 'code')
+      : TABS;
   const tabs = builderChat
     ? shown
     : shown.map((entry) => (entry.value === 'chat' ? CHANGES_TAB : entry));

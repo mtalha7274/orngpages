@@ -38,6 +38,8 @@ import { githubStateQuery } from '@/features/github/api';
 import { GitHubPanel } from '@/features/github/GitHubPanel';
 import { SiteIconRow } from '@/features/site-icon/SiteIconRow';
 import { cn } from '@/lib/utils';
+import { can } from '@/features/projects/access';
+import { edition } from '@/edition/registry';
 
 const message = (error: unknown) =>
   isApiError(error) ? error.message : "That didn't save. Please try again.";
@@ -131,8 +133,21 @@ function General({ project }: { project: Project }) {
   const status = siteStatus(project);
   return (
     <SettingsGroup id="general" title="General">
-      <NameRow key={`${project.id}:${project.name}`} project={project} />
-      <SiteIconRow project={project} />
+      {can(project, 'owner') ? (
+        <NameRow key={`${project.id}:${project.name}`} project={project} />
+      ) : (
+        <SettingRow label="Name" layout="beside">
+          <p className="truncate text-[13px]">{project.name}</p>
+        </SettingRow>
+      )}
+      {project.access && (
+        <SettingRow label="Owner" layout="beside">
+          <p className="truncate text-[13px] text-muted-foreground">
+            {project.access.ownerName ?? 'Someone else'}
+          </p>
+        </SettingRow>
+      )}
+      {can(project, 'edit') && <SiteIconRow project={project} />}
       <SettingRow label="Status" layout="beside">
         <StatusPill tone={SITE_STATUS_TONE[status]}>{SITE_STATUS_LABEL[status]}</StatusPill>
       </SettingRow>
@@ -174,18 +189,22 @@ function Domains({ project }: { project: Project }) {
             label="Copy platform address"
             copiedLabel="Platform address copied"
           />
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            // The same height as the copy icon beside it, and the address's own text size (2026-12-08).
-            className="px-2 text-[13px] text-muted-foreground hover:text-foreground"
-            onClick={() => setChanging(true)}
-          >
-            Change
-          </Button>
+          {can(project, 'owner') && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              // The same height as the copy icon beside it, and the address's own text size (2026-12-08).
+              className="px-2 text-[13px] text-muted-foreground hover:text-foreground"
+              onClick={() => setChanging(true)}
+            >
+              Change
+            </Button>
+          )}
         </span>
-        <ChangeAddressDialog project={project} open={changing} onOpenChange={setChanging} />
+        {can(project, 'owner') && (
+          <ChangeAddressDialog project={project} open={changing} onOpenChange={setChanging} />
+        )}
       </SettingRow>
       <SettingRow
         label="Custom domain"
@@ -422,6 +441,8 @@ function Ownership({ projectId }: { projectId: string }) {
 
 export function Component() {
   const project = useProject();
+  const { ProjectTeam } = edition();
+  const owner = can(project, 'owner');
   const { hash } = useLocation();
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ behavior: 'smooth' });
@@ -431,24 +452,29 @@ export function Component() {
       <h1 className="sr-only">Settings</h1>
       <div className="flex flex-col">
         <General project={project} />
-        <Domains project={project} />
+        {/* TEAMS-PLAN TM1.5: someone the project is shared with sees what their rights open (TEAMS-PLAN §3). */}
+        {(owner || can(project, 'domains')) && <Domains project={project} />}
         {/* CLONE-IMPORT-PLAN LF4.1: form settings moved to Leads; this pointer stays for a release. */}
-        <SettingsGroup id="form-origins" title="Forms">
-          <SettingRow label="Where your forms send" layout="beside">
-            <Button asChild size="sm" variant="ghost">
-              <Link to={`/projects/${project.id}/contacts?settings=forms`}>
-                Leads → Form settings
-              </Link>
-            </Button>
-          </SettingRow>
-        </SettingsGroup>
-        <GitHub project={project} />
+        {can(project, 'customers') && (
+          <SettingsGroup id="form-origins" title="Forms">
+            <SettingRow label="Where your forms send" layout="beside">
+              <Button asChild size="sm" variant="ghost">
+                <Link to={`/projects/${project.id}/contacts?settings=forms`}>
+                  Leads → Form settings
+                </Link>
+              </Button>
+            </SettingRow>
+          </SettingsGroup>
+        )}
+        {owner && <GitHub project={project} />}
         {/* SHARED-DATA-PLAN SD6 */}
-        <DataHomeSettings key={`data:${project.id}`} projectId={project.id} />
+        {owner && <DataHomeSettings key={`data:${project.id}`} projectId={project.id} />}
         {/* CODE-EXPORT-PLAN CE6.1 */}
-        <DataExportSettings projectId={project.id} />
-        <Ownership key={project.id} projectId={project.id} />
-        {project.status === 'PUBLISHED' && (
+        {can(project, 'customers') && <DataExportSettings projectId={project.id} />}
+        {/* The Team (hosted): members and invites for the owner, Leave for a member. */}
+        {ProjectTeam && <ProjectTeam project={project} />}
+        {owner && <Ownership key={project.id} projectId={project.id} />}
+        {project.status === 'PUBLISHED' && can(project, 'publish') && (
           <SettingsGroup id="publishing" title="Publishing">
             <SettingRow
               label="Take your project offline"

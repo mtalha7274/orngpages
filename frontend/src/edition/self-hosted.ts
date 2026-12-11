@@ -8,4 +8,5 @@ export const EDITION: DashboardEdition = {
   marketing: null,
   ProjectsNudge: null,
   startChoices: [],
+  ProjectTeam: null,
 };

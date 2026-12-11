@@ -99,4 +99,9 @@ export interface DashboardEdition {
   ProjectsNudge: ComponentType | null;
   /** Other ways to start a project (none self-hosted). */
   startChoices: StartChoice[];
+  /**
+   * TEAMS-PLAN TM1.5: the Team section in a project's settings (hosted): members and invites for the owner, Leave for
+   * someone the project is shared with. None self-hosted: one owner per install.
+   */
+  ProjectTeam: ComponentType<{ project: Project }> | null;
 }

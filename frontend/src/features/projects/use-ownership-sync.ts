@@ -12,24 +12,28 @@ export function useOwnershipSync() {
   const navigate = useNavigate();
   const location = useLocation();
   const [revokedProject, setRevokedProject] = useState<string | null>(null);
+  /** The project is no longer this person's to open: leave it if it's open, and drop what the tab kept of it. */
+  const leave = (projectId: string) => {
+    forgetProject(projectId);
+    const open =
+      location.pathname === `/projects/${projectId}` ||
+      location.pathname.startsWith(`/projects/${projectId}/`);
+    if (open) setRevokedProject(projectId);
+    const cancelled = client.cancelQueries({ queryKey: queryKeys.project(projectId) });
+    const departure = open ? navigate('/projects', { replace: true }) : undefined;
+    // Wait until the builder has unmounted so its observers cannot restore the conversations we discard.
+    void Promise.resolve(departure).then(async () => {
+      await cancelled;
+      client.removeQueries({ queryKey: queryKeys.project(projectId) });
+      const { clearProjectChats } = await import('@/features/agent/chat-registry');
+      return clearProjectChats(projectId);
+    });
+  };
   useServerEvent('project.ownership.changed', (event) => {
     if (event.type !== 'project.ownership.changed') return;
     const userId = useAuthStore.getState().user?.id;
     if (event.previousOwnerId === userId) {
-      forgetProject(event.projectId);
-      const open =
-        location.pathname === `/projects/${event.projectId}` ||
-        location.pathname.startsWith(`/projects/${event.projectId}/`);
-      if (open) setRevokedProject(event.projectId);
-      const cancelled = client.cancelQueries({ queryKey: queryKeys.project(event.projectId) });
-      const departure = open ? navigate('/projects', { replace: true }) : undefined;
-      // Wait until the builder has unmounted so its observers cannot restore the conversations we discard.
-      void Promise.resolve(departure).then(async () => {
-        await cancelled;
-        client.removeQueries({ queryKey: queryKeys.project(event.projectId) });
-        const { clearProjectChats } = await import('@/features/agent/chat-registry');
-        return clearProjectChats(event.projectId);
-      });
+      leave(event.projectId);
       toast('Project ownership transferred');
     }
     if (event.ownerId === userId) {
@@ -40,6 +44,18 @@ export function useOwnershipSync() {
     void client.invalidateQueries({ queryKey: queryKeys.projects(), exact: true });
     void client.invalidateQueries({ queryKey: queryKeys.projectOverview() });
     void client.invalidateQueries({ queryKey: queryKeys.notifications() });
+  });
+  // TEAMS-PLAN TM1.4: the owner removed or paused this person, or changed what they may do.
+  useServerEvent('project.access', (event) => {
+    if (event.type !== 'project.access') return;
+    if (event.change === 'removed') {
+      leave(event.projectId);
+      toast('A project is no longer shared with you');
+    } else {
+      void client.invalidateQueries({ queryKey: queryKeys.project(event.projectId) });
+    }
+    void client.invalidateQueries({ queryKey: queryKeys.projects(), exact: true });
+    void client.invalidateQueries({ queryKey: queryKeys.projectOverview() });
   });
   return (
     revokedProject !== null &&
