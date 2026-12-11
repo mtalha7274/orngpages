@@ -184,6 +184,22 @@ describe('a project shared with someone (TEAMS-PLAN TM1)', () => {
     expect(JSON.stringify(page.body)).not.toContain('team-former@example.com');
   });
 
+  it('tells a paused member why, and still tells a stranger nothing (TM8.4)', async () => {
+    access.shares.delete(`${projectId}:${memberId}`);
+    access.pausedTeams.add(`${projectId}:${memberId}`);
+    try {
+      const paused = await as(memberToken).get(`/projects/${projectId}`).expect(403);
+      expect(paused.body.error).toMatchObject({
+        code: 'TEAM_PAUSED',
+        details: { ownerName: 'Pat' },
+      });
+      await as(memberToken).get(`/projects/${projectId}/sessions`).expect(403);
+      await as(strangerToken).get(`/projects/${projectId}`).expect(404);
+    } finally {
+      access.pausedTeams.delete(`${projectId}:${memberId}`);
+    }
+  });
+
   it('closes the project the moment the member is removed', async () => {
     share(EDITOR);
     await as(memberToken).get(`/projects/${projectId}`).expect(200);

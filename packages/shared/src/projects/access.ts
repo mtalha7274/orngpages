@@ -41,6 +41,10 @@ export type SharedAccess = z.infer<typeof SharedAccessSchema>;
 /** The 403 a project route answers when the person can see the project but lacks the right. */
 export const PROJECT_RIGHT_ERROR = 'PROJECT_RIGHT';
 
+/** TEAMS-PLAN TM8.4: the 403 for someone on the project's team while it's paused (the owner's plan has no team now);
+ * `details.ownerName` says whom to ask. */
+export const TEAM_PAUSED_ERROR = 'TEAM_PAUSED';
+
 /** Capabilities that take money or keys stay the owner's to turn on (TEAMS-PLAN §3). */
 export const OWNER_ONLY_CAPABILITIES: readonly CapabilityId[] = ['chatbot', 'ai', 'store'];
 

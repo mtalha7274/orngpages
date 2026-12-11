@@ -1,7 +1,15 @@
+import { TEAM_PAUSED_ERROR } from '@repo/shared';
 import { isRouteErrorResponse } from 'react-router';
 
 export function isNotFoundError(error: unknown): boolean {
   return isRouteErrorResponse(error) && error.status === 404;
+}
+
+/** TEAMS-PLAN TM8.4: a shared project whose team is paused; the owner's name, or null when it has none. */
+export function teamPausedOwner(error: unknown): { ownerName: string | null } | null {
+  if (!isRouteErrorResponse(error) || error.statusText !== TEAM_PAUSED_ERROR) return null;
+  const ownerName = (error.data as { ownerName?: string | null } | null)?.ownerName;
+  return { ownerName: ownerName ?? null };
 }
 
 /** A code file from an older release that is gone after a deploy (Chrome, Firefox and Safari word it differently, and

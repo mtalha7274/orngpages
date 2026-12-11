@@ -1,4 +1,4 @@
-import { PROJECT_RIGHT_ERROR, type ProjectRight } from '@repo/shared';
+import { PROJECT_RIGHT_ERROR, TEAM_PAUSED_ERROR, type ProjectRight } from '@repo/shared';
 import {
   CanActivate,
   type ExecutionContext,
@@ -41,6 +41,15 @@ export function missingRight(right: ProjectRight): ForbiddenException {
   });
 }
 
+/** TEAMS-PLAN TM8.4: the 403 for someone whose team on the project is paused; the dashboard says whom to ask. */
+export function teamPaused(ownerName: string | null): ForbiddenException {
+  return new ForbiddenException({
+    code: TEAM_PAUSED_ERROR,
+    message: 'The owner’s plan doesn’t include a team right now, so this project is closed to you.',
+    details: { ownerName },
+  });
+}
+
 /** Throws the 403 unless the request's grant holds `right` (a check inside a handler, like live records). */
 export function assertRight(grant: ProjectGrant | undefined, right: ProjectRight): void {
   if (!grant) throw new NotFoundException();
@@ -72,6 +81,9 @@ export class ProjectAccessGuard implements CanActivate {
       ]) ?? 'owner';
     const grant = await this.access.grant(request.user.id, projectId);
     if (!grant) {
+      // TM8.4: a paused member learns why (they're on the team); anyone else learns nothing.
+      const paused = await this.access.paused(request.user.id, projectId);
+      if (paused) throw teamPaused(paused.ownerName);
       throw new NotFoundException();
     }
     if (!grant.rights.has(right)) {

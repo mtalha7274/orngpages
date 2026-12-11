@@ -11,6 +11,8 @@ import { ProjectAccess, type ProjectGrant } from '../../src/edition/ports';
 export class FakeTeamAccess extends ProjectAccess {
   /** `projectId:userId` → rights. */
   readonly shares = new Map<string, Set<ProjectRight>>();
+  /** `projectId:userId` of people whose team is paused (TM8.4). */
+  readonly pausedTeams = new Set<string>();
   dataSource!: DataSource;
 
   async grant(userId: string, projectId: string): Promise<ProjectGrant | null> {
@@ -29,6 +31,12 @@ export class FakeTeamAccess extends ProjectAccess {
       .map((key) => key.split(':')[0]!);
     const grants = await Promise.all(projectIds.map((id) => this.grant(userId, id)));
     return grants.filter((grant): grant is ProjectGrant => grant !== null);
+  }
+
+  override paused(userId: string, projectId: string): Promise<{ ownerName: string | null } | null> {
+    return Promise.resolve(
+      this.pausedTeams.has(`${projectId}:${userId}`) ? { ownerName: 'Pat' } : null,
+    );
   }
 
   members(projectId: string): Promise<string[]> {
