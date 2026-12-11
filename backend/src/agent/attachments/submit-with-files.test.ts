@@ -5,8 +5,10 @@ import type { ProjectEntity, AgentSessionEntity } from '../../database/entities'
 import { AgentController } from '../agent.controller';
 import { RunService } from '../runs/run.service';
 import type { StoredTextFile } from './text-attachments.service';
+import { ownerGrant } from '../../auth/owner-only-access';
 
 const project = { id: 'p1', userId: 'u1' } as ProjectEntity;
+const grant = ownerGrant(project);
 const session = { id: 's1', projectId: 'p1' } as AgentSessionEntity;
 
 const noop = async () => undefined;
@@ -164,7 +166,7 @@ describe('GET …/messages/:messageId/files/:fileId (FA4.3)', () => {
 
   it('returns the file with its text, checked against the project’s chat', async () => {
     const { instance, findInMessage, sessions } = controller(file);
-    expect(await instance.textFile(project, 's1', 'm1', 'f1')).toEqual({
+    expect(await instance.textFile(project, grant, 's1', 'm1', 'f1')).toEqual({
       id: 'f1',
       name: 'menu.md',
       mediaType: 'text/markdown',
@@ -173,13 +175,13 @@ describe('GET …/messages/:messageId/files/:fileId (FA4.3)', () => {
       outlined: false,
       text: '# Menu',
     });
-    expect(sessions.require).toHaveBeenCalledWith('p1', 's1');
+    expect(sessions.require).toHaveBeenCalledWith('p1', 's1', grant);
     expect(findInMessage).toHaveBeenCalledWith('s1', 'm1', 'f1');
   });
 
   it('is a 404 when the file is not there', async () => {
     await expect(
-      controller(null).instance.textFile(project, 's1', 'm1', 'f9'),
+      controller(null).instance.textFile(project, grant, 's1', 'm1', 'f9'),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

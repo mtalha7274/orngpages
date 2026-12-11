@@ -31,8 +31,8 @@ export class DeploymentsController {
   @Post('projects/:projectId/deployments')
   @NeedsRight('publish')
   @ZodSerializerDto(DeploymentDto)
-  create(@CurrentProject() project: ProjectEntity) {
-    return this.deployments.create(project, 'OWNER');
+  create(@CurrentProject() project: ProjectEntity, @CurrentUser() user: CurrentUserPayload) {
+    return this.deployments.create(project, 'OWNER', user.id);
   }
 
   @Get('deployments/:deploymentId')

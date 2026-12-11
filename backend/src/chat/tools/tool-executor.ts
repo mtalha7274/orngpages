@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
-import type { AgentTool, ToolContext, ToolResult } from './agent-tool.interface';
+import type { ProjectRight } from '@repo/shared';
+import type { AgentTool, ToolContext, ToolFailure, ToolResult } from './agent-tool.interface';
 import { parseLooseJson } from './loose-json';
 
 const logger = new Logger('ToolExecutor');
@@ -261,6 +262,47 @@ export function inputHint(schema: z.ZodType, rawArgs: unknown): string | undefin
   }
 }
 
+/** TEAMS-PLAN TM1.3: tools that do what only some people in a project may do, with the right each needs. Live
+ * visitor records are checked where their environment is known (`app.tools.ts`), paid capabilities in
+ * `enable_capability`. */
+const TOOL_RIGHTS: Readonly<Record<string, ProjectRight>> = {
+  publish_site: 'publish',
+  start_domain_connection: 'domains',
+  request_secret: 'secrets',
+  list_secrets: 'secrets',
+  list_orders: 'customers',
+  update_store_settings: 'owner',
+  create_ai_key: 'owner',
+};
+
+/** What the agent hears when the person chatting lacks the right: it tells them, and doesn't try another way. */
+export function notAllowed(what: string): ToolFailure {
+  return {
+    ok: false,
+    error: {
+      code: 'NOT_ALLOWED',
+      message: `The person you're working with can't ${what} in this project: only the owner can, or allow them to. Tell them to ask the owner, and don't try another way.`,
+    },
+  };
+}
+
+const RIGHT_WORDS: Readonly<Record<ProjectRight, string>> = {
+  view: 'see it',
+  chat: 'use the chat',
+  edit: 'edit it',
+  code: 'change its code',
+  publish: 'publish it',
+  customers: "see its customers' data",
+  domains: 'change its domain',
+  secrets: 'change its secrets',
+  owner: 'do that',
+};
+
+function rightRefusal(name: string, ctx: ToolContext): ToolFailure | null {
+  const right = TOOL_RIGHTS[name];
+  return right && ctx.rights && !ctx.rights.has(right) ? notAllowed(RIGHT_WORDS[right]) : null;
+}
+
 /**
  * The execution wrapper every tool call goes through (B9.2.5): validates arguments against the tool's own
  * schema, never lets a tool throw past this point, and times/logs the call. Truncation for the model's
@@ -307,6 +349,9 @@ export async function runTool(
       },
     };
   }
+
+  const refused = rightRefusal(tool.name, ctx);
+  if (refused) return refused;
 
   const start = Date.now();
   try {

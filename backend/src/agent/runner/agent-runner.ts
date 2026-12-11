@@ -119,6 +119,8 @@ import {
 import { featureOutcome } from './stages/requirements';
 import { settledReply, textOf, type LanePass, type RunOutcome, writeText } from './stages/shared';
 import { canContinue } from './stages/shared';
+import { ProjectAccess } from '../../edition/ports';
+import type { ProjectRight } from '@repo/shared';
 import { RunRouting } from './stages/route';
 import { RunCharging } from './stages/charge';
 import { RunPlanning, setPlanStatus } from './stages/plan';
@@ -228,6 +230,7 @@ export class AgentRunner {
     private readonly textAttachments: TextAttachmentsService,
     private readonly cloneStage: CloneStage,
     private readonly chatPolicy: BuilderChatPolicy,
+    private readonly access: ProjectAccess,
   ) {}
 
   async run(runId: string): Promise<void> {
@@ -240,6 +243,14 @@ export class AgentRunner {
       this.sessionsRepo.findOneOrFail({ where: { id: run.sessionId } }),
     ]);
     this.logger.log(`agent.run.started runId=${run.id} projectId=${project.id}`);
+    // TEAMS-PLAN TM1.3: a member's run works with that member's rights, read now; a member removed (or whose chat
+    // right went) since sending stops here (TM0.10).
+    const rights = await this.actorRights(run, project);
+    if (rights === 'gone') {
+      await this.log.append(run.id, { type: 'finish' }).catch(() => undefined);
+      await this.runService.finish(run, 'ABORTED');
+      return;
+    }
     const controller = await this.abortService.register(run.id);
     await this.steer.open(run.id);
     const heartbeat = setInterval(() => {
@@ -250,7 +261,7 @@ export class AgentRunner {
     try {
       // AI-SETTINGS-PLAN AM2: every model call in this turn runs on the tier the owner picked.
       outcome = await withModelTier(run.modelTier, () =>
-        this.execute(run, project, session, controller),
+        this.execute(run, project, session, controller, rights),
       );
     } catch (error) {
       captureException(error);
@@ -316,6 +327,7 @@ export class AgentRunner {
       impersonationId: run.impersonationId,
       // AM2: messages sent during a Capable turn carry on on Capable.
       modelTier: run.modelTier,
+      actorUserId: run.actorUserId,
     });
     for (const item of leftovers) {
       // eslint-disable-next-line no-await-in-loop -- a handful at most
@@ -326,11 +338,24 @@ export class AgentRunner {
     }
   }
 
+  /** The rights of whoever started the run: undefined for the owner (everything), 'gone' once they lost the chat. */
+  private async actorRights(
+    run: AgentRunEntity,
+    project: ProjectEntity,
+  ): Promise<ReadonlySet<ProjectRight> | undefined | 'gone'> {
+    if (!run.actorUserId || run.actorUserId === project.userId) {
+      return undefined;
+    }
+    const grant = await this.access.grant(run.actorUserId, project.id);
+    return grant?.rights.has('chat') ? grant.rights : 'gone';
+  }
+
   private async execute(
     run: AgentRunEntity,
     project: ProjectEntity,
     session: AgentSessionEntity,
     controller: AbortController,
+    rights: ReadonlySet<ProjectRight> | undefined,
   ): Promise<RunOutcome> {
     const aiConfig = this.config.get('ai');
     const history = await this.messages.listForSession(session.id);
@@ -736,6 +761,7 @@ export class AgentRunner {
       const env: ToolRunEnv = {
         context: {
           user: { id: project.userId, email: '' },
+          rights,
           project,
           runId: run.id,
           sessionId: session.id,

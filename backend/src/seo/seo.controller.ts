@@ -63,7 +63,7 @@ export class SeoController {
     @CurrentUser() user: CurrentUserPayload,
     @Body() body: UpdateSeoPageDto,
   ): Promise<void> {
-    await this.review.updatePage(project, user.id, body);
+    await this.review.updatePage(project, project.userId, body, user.id);
   }
 
   @Post('seo/redirects')

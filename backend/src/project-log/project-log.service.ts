@@ -204,6 +204,8 @@ export class ProjectLogService {
       data?: Record<string, unknown>;
       writer?: LogWriter | null;
       clientName?: string | null;
+      /** TEAMS-PLAN TM1.3: the person who wrote an OWNER entry, when someone other than the owner did. */
+      actorUserId?: string | null;
     },
   ): Promise<ProjectLogEntryEntity> {
     if (input.author === 'APP') await this.countToday(project.id);
@@ -216,6 +218,7 @@ export class ProjectLogService {
         data: input.data ?? {},
         grantId: input.writer?.grantId ?? null,
         clientName: input.writer?.clientName ?? input.clientName ?? null,
+        actorUserId: input.actorUserId ?? null,
       }),
     );
     await this.afterWrite(project, entry, entry.text.length);
@@ -223,8 +226,12 @@ export class ProjectLogService {
   }
 
   /** The owner's message to their AI (the description a project starts from), waiting until an app gets it. */
-  postOwnerMessage(project: LogProject, text: string): Promise<ProjectLogEntryEntity> {
-    return this.append(project, { author: 'OWNER', kind: 'MESSAGE', text });
+  postOwnerMessage(
+    project: LogProject,
+    text: string,
+    actorUserId: string | null = null,
+  ): Promise<ProjectLogEntryEntity> {
+    return this.append(project, { author: 'OWNER', kind: 'MESSAGE', text, actorUserId });
   }
 
   /**
@@ -600,6 +607,7 @@ export class ProjectLogService {
     answer: 'saved' | 'skipped',
     text: string,
     data: Record<string, unknown>,
+    actorUserId: string | null = null,
   ): Promise<ProjectLogEntryEntity> {
     await this.entries.update(card.id, { data: { ...card.data, answer } });
     return this.append(project, {
@@ -607,6 +615,7 @@ export class ProjectLogService {
       kind: 'ANSWER',
       text,
       data: { cardId: card.id, ...data },
+      actorUserId,
     });
   }
 

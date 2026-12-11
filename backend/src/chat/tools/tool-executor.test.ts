@@ -152,3 +152,47 @@ describe('wrapUntrusted (B9.4.7)', () => {
     );
   });
 });
+
+describe("runTool: a member's rights (TEAMS-PLAN TM1.3)", () => {
+  const named = (name: string, execute: AgentTool['execute']): AgentTool => ({
+    ...makeTool(execute),
+    name,
+  });
+  const editor = new Set(['view', 'chat', 'edit'] as const);
+
+  it('refuses publishing for a member without the publish right, without running the tool', async () => {
+    let called = false;
+    const tool = named('publish_site', () => {
+      called = true;
+      return Promise.resolve({ ok: true });
+    });
+    const result = await runTool(tool, { ...CTX, rights: editor }, { value: 'x' });
+    expect(result).toMatchObject({ ok: false, error: { code: 'NOT_ALLOWED' } });
+    expect(called).toBe(false);
+  });
+
+  it('runs it for a member who holds the right, and for the owner (no rights set)', async () => {
+    const tool = named('publish_site', () => Promise.resolve({ ok: true }));
+    const publisher = new Set([...editor, 'publish'] as const);
+    await expect(runTool(tool, { ...CTX, rights: publisher }, { value: 'x' })).resolves.toEqual({
+      ok: true,
+    });
+    await expect(runTool(tool, CTX, { value: 'x' })).resolves.toEqual({ ok: true });
+  });
+
+  it("keeps the owner's own tools (AI keys, store settings) from every member", async () => {
+    const all = new Set([
+      'view',
+      'chat',
+      'edit',
+      'code',
+      'publish',
+      'customers',
+      'domains',
+      'secrets',
+    ] as const);
+    const tool = named('create_ai_key', () => Promise.resolve({ ok: true }));
+    const result = await runTool(tool, { ...CTX, rights: all }, { value: 'x' });
+    expect(result).toMatchObject({ ok: false, error: { code: 'NOT_ALLOWED' } });
+  });
+});

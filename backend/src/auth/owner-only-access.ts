@@ -10,7 +10,13 @@ export const ALL_PROJECT_RIGHTS: ReadonlySet<ProjectRight> = new Set(PROJECT_RIG
 
 /** The owner's grant on a project they own. */
 export function ownerGrant(project: ProjectEntity): ProjectGrant {
-  return { project, owner: true, rights: ALL_PROJECT_RIGHTS, ownerName: null };
+  return {
+    project,
+    userId: project.userId,
+    owner: true,
+    rights: ALL_PROJECT_RIGHTS,
+    ownerName: null,
+  };
 }
 
 /**

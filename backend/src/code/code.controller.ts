@@ -294,7 +294,7 @@ export class CodeController {
       }
     }
     const renamed = edits.filter((edit) => edit.kind === 'rename');
-    const result = await this.store.applyEdits(project.id, user.id, edits, {
+    const result = await this.store.applyEdits(project.id, project.userId, edits, {
       source: 'OWNER',
       userId: user.id,
       summary:
@@ -400,7 +400,7 @@ export class CodeController {
     }
     const result = await this.store.applyEdits(
       project.id,
-      user.id,
+      project.userId,
       await Promise.all(
         [...changed].map(async ([path, content]) => ({
           kind: 'write' as const,
@@ -468,7 +468,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Param('versionId') versionId: string,
   ): Promise<{ ok: true; contentVersion: number }> {
-    const result = await this.store.revert(project.id, user.id, versionId);
+    const result = await this.store.revert(project.id, project.userId, versionId);
     throwIfFailed(result);
     await this.auditImpersonated(user, project, 'code.revert', { versionId });
     return { ok: true, contentVersion: result.ok ? result.contentVersion : 0 };
@@ -485,7 +485,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Body() body: RevertManyRequestDto,
   ): Promise<RevertManyResponse> {
-    const result = await this.store.revertMany(project.id, user.id, body.versionIds);
+    const result = await this.store.revertMany(project.id, project.userId, body.versionIds);
     await this.auditImpersonated(user, project, 'code.revert', { versionIds: result.undone });
     return result;
   }
@@ -498,7 +498,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Body() body: RevertManyRequestDto,
   ): Promise<RedoManyResponse> {
-    const result = await this.store.redoMany(project.id, user.id, body.versionIds);
+    const result = await this.store.redoMany(project.id, project.userId, body.versionIds);
     await this.auditImpersonated(user, project, 'code.redo', { versionIds: result.redone });
     return result;
   }
@@ -509,7 +509,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Param('versionId') versionId: string,
   ): Promise<{ ok: true; contentVersion: number }> {
-    const result = await this.store.redo(project.id, user.id, versionId);
+    const result = await this.store.redo(project.id, project.userId, versionId);
     throwIfFailed(result);
     await this.auditImpersonated(user, project, 'code.redo', { versionId });
     return { ok: true, contentVersion: result.ok ? result.contentVersion : 0 };
@@ -535,7 +535,7 @@ export class CodeController {
         .filter((path) => !target.has(path))
         .map((path) => ({ kind: 'delete' as const, path })),
     ];
-    const result = await this.store.applyEdits(project.id, user.id, edits, {
+    const result = await this.store.applyEdits(project.id, project.userId, edits, {
       source: 'REVERT',
       userId: user.id,
       summary: `Restored the version from ${version.createdAt.toISOString().slice(0, 16).replace('T', ' ')}`,

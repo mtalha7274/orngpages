@@ -28,6 +28,10 @@ export class AgentSessionEntity extends BaseEntity {
   @JoinColumn({ name: 'userId' })
   user!: UserEntity;
 
+  /** TEAMS-PLAN TM1.3: the person who did it (null: the owner, or rows from before). */
+  @Column('uuid', { nullable: true })
+  actorUserId!: string | null;
+
   @Column({ type: 'text', default: 'New chat' })
   title!: string;
 

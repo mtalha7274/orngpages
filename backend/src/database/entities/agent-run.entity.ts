@@ -92,6 +92,10 @@ export class AgentRunEntity {
   @Column('uuid')
   userId!: string;
 
+  /** TEAMS-PLAN TM1.3: the person who did it (null: the owner, or rows from before). */
+  @Column('uuid', { nullable: true })
+  actorUserId!: string | null;
+
   @Column('text')
   triggerMessageId!: string;
 

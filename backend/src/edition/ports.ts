@@ -204,6 +204,8 @@ export abstract class EditionInfo {
 /** TEAMS-PLAN TM1: what one person may do in one project. */
 export interface ProjectGrant {
   project: ProjectEntity;
+  /** The person this grant is for. */
+  userId: string;
   /** True for the project's owner (every right). */
   owner: boolean;
   rights: ReadonlySet<ProjectRight>;

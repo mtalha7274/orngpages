@@ -127,7 +127,11 @@ export class DeploymentsService {
   }
 
   /** `POST /projects/:projectId/deployments` (B10.2.1). */
-  async create(project: ProjectEntity, triggeredBy: Actor): Promise<Deployment> {
+  async create(
+    project: ProjectEntity,
+    triggeredBy: Actor,
+    actorUserId: string | null = null,
+  ): Promise<Deployment> {
     // B15.4.6: a `pnpm ops:takedown`'d project stays offline until an operator clears it by hand — the
     // owner's own re-publish attempts (HTTP route and the `publish_site` chat tool both funnel through here)
     // must not be able to undo a moderation action.
@@ -205,6 +209,8 @@ export class DeploymentsService {
       this.deployments.create({
         projectId: project.id,
         status: 'QUEUED',
+        // TEAMS-PLAN TM1.3: who pressed Publish, when it isn't the owner's own account.
+        actorUserId,
         contentVersion: project.contentVersion,
         snapshot: {
           theme: project.theme,
