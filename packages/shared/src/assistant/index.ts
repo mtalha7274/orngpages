@@ -78,6 +78,20 @@ export type AssistantSchedule = z.infer<typeof AssistantScheduleSchema>;
 
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #1f6feb');
 
+/**
+ * ORNGBOT-ONBOARDING-PLAN (hosted) BO0.8: the popup button's icon. `auto`: the owner's logo when there is one, else
+ * OrngBot's mark (its own colours) or a chat bubble (the owner's colour), as before the choice existed.
+ */
+export const AssistantLauncherIconSchema = z.enum([
+  'auto',
+  'chat',
+  'sparkles',
+  'help',
+  'headset',
+  'smile',
+]);
+export type AssistantLauncherIcon = z.infer<typeof AssistantLauncherIconSchema>;
+
 /** A host the popup may run on: `example.com` also allows `www.example.com`. No scheme, path or port. */
 export const AllowedDomainSchema = z
   .string()
@@ -101,6 +115,8 @@ export const AssistantSettingsSchema = z.object({
   /** The owner's brand color for the popup; null uses OrngBot's own colors (ORNGBOT-APP-PLAN BA14). */
   accentColor: hexColor.nullable(),
   position: z.enum(['right', 'left']),
+  /** BO0.8: the popup button's icon. */
+  launcherIcon: AssistantLauncherIconSchema,
   allowedDomains: z.array(AllowedDomainSchema).max(ASSISTANT_LIMITS.allowedDomains),
   dailyCapCredits: z
     .number()
@@ -449,6 +465,8 @@ export const VisitorConfigSchema = z.object({
   /** Null: OrngBot's own colors. */
   accentColor: z.string().nullable(),
   position: z.enum(['right', 'left']),
+  /** BO0.8: the popup button's icon; absent: `auto`. */
+  launcherIcon: AssistantLauncherIconSchema.optional(),
   /** The business's name, used in the popup's copy. */
   business: z.string(),
   /** The owner's logo in the popup's header; null shows OrngBot's mark (or a chat icon on their colour). */

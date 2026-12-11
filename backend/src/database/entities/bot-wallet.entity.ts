@@ -46,6 +46,18 @@ export class BotWalletEntity {
   @Column({ type: 'timestamptz', nullable: true })
   welcomeCreditsAt!: Date | null;
 
+  /** ORNGBOT-ONBOARDING-PLAN BO0.3: an account from OrngBot Free's time answers until then; null: never on Free. */
+  @Column({ type: 'timestamptz', nullable: true })
+  freeUntil!: Date | null;
+
+  /** BO0.2: setup reminders sent to an account that never had a plan (0 to 3). */
+  @Column({ type: 'smallint', default: 0 })
+  setupNotices!: number;
+
+  /** BO3: the answers to the journey's first questions; null when skipped. */
+  @Column({ type: 'jsonb', nullable: true })
+  onboarding!: Record<string, unknown> | null;
+
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt!: Date;
 
