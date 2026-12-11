@@ -603,3 +603,49 @@ export function hostAllowed(host: string, allowedDomains: readonly string[]): bo
   const clean = host.toLowerCase().replace(/\.$/, '');
   return allowedDomains.some((domain) => clean === domain || clean.endsWith(`.${domain}`));
 }
+
+/**
+ * ORNGBOT-ONBOARDING-PLAN (hosted) BO3: what the journey's first questions ask. `goal`: what the bot does first (it
+ * shapes the starting instructions); `heardFrom` and `size`: for our own numbers. Every answer may be skipped.
+ */
+export const ONBOARDING_GOALS = ['support', 'sales', 'bookings', 'other'] as const;
+export const ONBOARDING_HEARD_FROM = [
+  'search',
+  'chatgpt',
+  'claude',
+  'other_ai',
+  'friend',
+  'social',
+  'youtube',
+  'another_site',
+  'orngpages',
+  'other',
+] as const;
+export const ONBOARDING_SIZES = ['solo', 'small', 'medium', 'large'] as const;
+
+export const OnboardingAnswersSchema = z.object({
+  goal: z.enum(ONBOARDING_GOALS).nullable(),
+  /** The owner's own words when `goal` is `other`. */
+  goalText: z.string().trim().max(200).nullable(),
+  heardFrom: z.array(z.enum(ONBOARDING_HEARD_FROM)).max(ONBOARDING_HEARD_FROM.length),
+  size: z.enum(ONBOARDING_SIZES).nullable(),
+});
+export type OnboardingAnswers = z.infer<typeof OnboardingAnswersSchema>;
+
+/** BO3: a website's name, brand colour and icon, read from its home page for the journey's first preview. */
+export const SiteBrandRequestSchema = z.object({ url: z.string().trim().min(3).max(2_000) });
+export const SiteBrandSchema = z.object({
+  /** The home page's address after redirects. */
+  url: z.string(),
+  host: z.string(),
+  /** The site's own name (`og:site_name`, else the title's first part); null when it has none. */
+  name: z.string().nullable(),
+  /** A brand colour (`theme-color` and its kin), as `#rrggbb`; null when the site has none that reads as a brand. */
+  color: z.string().nullable(),
+  /** The best square icon (Apple touch icon, else the largest declared icon); null when there's none. */
+  iconUrl: z.string().nullable(),
+});
+export type SiteBrand = z.infer<typeof SiteBrandSchema>;
+
+/** BO3: the site's icon as the bot's logo. */
+export const LogoFromUrlSchema = z.object({ url: z.url({ protocol: /^https?$/ }).max(2_000) });
