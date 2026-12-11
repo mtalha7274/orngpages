@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client';
 import { getQueueToken } from '@nestjs/bullmq';
-import type { LogPageDto } from '@repo/shared/mcp';
+import type { LogCard, LogPageDto } from '@repo/shared/mcp';
 import type { Queue } from 'bullmq';
 import { DataSource } from 'typeorm';
 import { uuidv7 } from 'uuidv7';
@@ -14,11 +14,7 @@ import {
 } from '../../src/database/entities';
 import { EventBus } from '../../src/events/event-bus.service';
 import { QUEUE_NAMES } from '../../src/queue/queue-names';
-import {
-  FINISH_REMINDER,
-  ProjectLogService,
-  REQUEST_REMINDER,
-} from '../../src/project-log/project-log.service';
+import { FINISH_REMINDER, ProjectLogService } from '../../src/project-log/project-log.service';
 import { SiteSecretsService } from '../../src/secrets/site-secrets.service';
 import { authedAgent, planFactory, projectFactory, userFactory } from '../factories';
 import { callTool, mcpClient } from '../mcp/mcp-client';
@@ -91,7 +87,7 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
     return { user, project, client, http, page };
   }
 
-  it("the owner's message comes in the app's next result, is marked read by it, and its reply shows (MF4.14)", async () => {
+  it("the app's next result says the owner wrote, without their words; read_messages has them and marks them read (MF4.14)", async () => {
     const { user, project, client, http, page } = await setup();
     const bus = testApp.app.get(EventBus);
     const before = (await bus.replay(user.id, '0-0')).length;
@@ -109,16 +105,18 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
 
     const listed = await callTool(client, 'list_projects');
     expect((listed.body.projects as { unreadMessages: number }[])[0]?.unreadMessages).toBe(1);
+    // OpenAI's review (2026-12-10, 6.4): an unrelated result says only that the owner wrote, never what.
     const any = await callTool(client, 'get_project', { projectId: project.id });
-    expect(any.hint.owner).toMatchObject({
-      messages: [{ kind: 'message', text: 'Make the header blue' }],
-    });
-    // Once only.
+    expect(any.hint.owner).toMatchObject({ unread: 1 });
+    expect(JSON.stringify(any.hint)).not.toContain('header');
+    // Nothing but a read of the messages marks them read.
+    await callTool(client, 'list_files', { projectId: project.id });
+    expect((await page()).entries[0]?.readBy).toBeNull();
+    const read = await callTool(client, 'read_messages', { projectId: project.id });
+    expect(read.body.messages).toMatchObject([{ kind: 'message', text: 'Make the header blue' }]);
     expect(
       (await callTool(client, 'get_project', { projectId: project.id })).hint.owner,
     ).toBeUndefined();
-    // MC14.4: read-only calls change nothing the owner sees: the message stays unread until the app writes.
-    expect((await page()).entries[0]?.readBy).toBeNull();
 
     await callTool(client, 'post_message', {
       projectId: project.id,
@@ -176,7 +174,7 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
     ]);
   });
 
-  it("the owner sees the app working; a change for a request the log doesn't show reminds it to post their words", async () => {
+  it("the owner sees the app working; it is never asked to post the owner's words (OpenAI's review, 2026-12-10)", async () => {
     const { project, client, page } = await setup();
     expect((await page()).working).toEqual([]);
     await callTool(client, 'get_project', { projectId: project.id });
@@ -191,33 +189,29 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
         content: `export default function ${text}() {\n  return <p>${text}</p>;\n}\n`,
         expectedSha: null,
       });
-    // Asked in its own chat, not posted: the first change says so.
-    const unrecorded = await write('Hi');
-    expect(unrecorded.isError).toBe(false);
-    expect(unrecorded.hint.reminder).toContain(REQUEST_REMINDER);
+    // Asked in its own chat: the change shows as work, and no reminder asks for the owner's words.
+    const changed = await write('Hi');
+    expect(changed.isError).toBe(false);
+    expect(JSON.stringify(changed.hint ?? {})).not.toMatch(/their words|"request"/);
     const changing = (await page()).working![0];
     expect(changing).toMatchObject({ doing: 'Changing the site', since: reading!.since });
 
-    await callTool(client, 'post_message', {
+    // The old "request" kind is refused: the app posts only its own updates.
+    const request = await callTool(client, 'post_message', {
       projectId: project.id,
       kind: 'request',
       text: 'Say hello on the note',
     });
-    expect((await write('Hello')).hint.reminder ?? '').not.toContain(REQUEST_REMINDER);
+    expect(request).toMatchObject({ isError: true });
 
-    await callTool(client, 'post_message', { projectId: project.id, text: 'The note says Hello.' });
+    await callTool(client, 'post_message', { projectId: project.id, text: 'The note says Hi.' });
     const done = await page();
     expect(done.working).toEqual([]);
     expect(
       done.entries
         .filter((entry) => entry.author === 'APP' && entry.kind !== 'ACTIVITY')
         .map((entry) => [entry.kind, entry.text]),
-    ).toEqual([
-      ['REQUEST', 'Say hello on the note'],
-      ['MESSAGE', 'The note says Hello.'],
-    ]);
-    // The next request starts afresh: a change without its words reminds it again.
-    expect((await write('Bye')).hint.reminder).toContain(REQUEST_REMINDER);
+    ).toEqual([['MESSAGE', 'The note says Hi.']]);
   });
 
   it('every app at work shows, the most recent first; a reply ends only its own (MF4.14)', async () => {
@@ -241,7 +235,7 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
   });
 
   it('a fix and check after its reply end a minute after the last call; a check with unreported changes asks for a reply (MF4.15)', async () => {
-    const { project, client, page } = await setup();
+    const { project, client, http, page } = await setup();
     const write = (name: string) =>
       callTool(client, 'write_file', {
         projectId: project.id,
@@ -249,7 +243,6 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
         content: `export default function ${name}() {\n  return <p>${name}</p>;\n}\n`,
         expectedSha: null,
       });
-    await callTool(client, 'post_message', { projectId: project.id, kind: 'request', text: 'Hi' });
     await write('First');
     expect(span((await page()).working)).toBe(5 * 60_000);
     await callTool(client, 'post_message', { projectId: project.id, text: 'Added First.' });
@@ -261,8 +254,12 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
     expect(check.hint.reminder).toContain(FINISH_REMINDER);
     expect(span((await page()).working)).toBe(60_000);
 
-    // A new request is new work again.
-    await callTool(client, 'post_message', { projectId: project.id, kind: 'request', text: 'Bye' });
+    // The owner's next message is new work again.
+    await http
+      .post(`/api/v1/projects/${project.id}/log/messages`)
+      .send({ text: 'Now add a third' })
+      .expect(201);
+    await callTool(client, 'read_messages', { projectId: project.id });
     await write('Third');
     expect(span((await page()).working)).toBe(5 * 60_000);
   });
@@ -432,7 +429,10 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
       .expect(404);
     const row = await dataSource.getRepository(ProjectEntity).findOneByOrFail({ id: project.id });
     expect(row.siteSettings.phone).toBe('+1 512 834 2671');
-    const read = (await callTool(client, 'get_project', { projectId: project.id })).hint.owner as {
+    expect(
+      (await callTool(client, 'get_project', { projectId: project.id })).hint.owner,
+    ).toMatchObject({ unread: 1 });
+    const read = (await callTool(client, 'read_messages', { projectId: project.id })).body as {
       messages: { text: string }[];
     };
     expect(read.messages).toMatchObject([
@@ -454,16 +454,26 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
     expect(sixth).toMatchObject({ isError: true, body: { error: { code: 'RATE_LIMITED' } } });
   });
 
-  it('a secret goes to encrypted storage; the app only learns its name', async () => {
+  it('a secret card from before the review still saves to encrypted storage; the app only learns its name', async () => {
     const { user, project, client, http } = await setup();
-    const asked = await callTool(client, 'request_secret', {
-      projectId: project.id,
+    // OpenAI's review (2026-12-10) took request_secret out; cards it left in logs still work.
+    const cardId = uuidv7();
+    const card: LogCard = {
+      card: 'secret',
       name: 'MAILCHIMP_API_KEY',
       group: 'Mailchimp',
-      description:
-        'To add people who sign up to your list. Mailchimp → Account → Extras → API keys.',
+      description: 'To add people who sign up to your list.',
+      answer: null,
+    };
+    await dataSource.getRepository(ProjectLogEntryEntity).save({
+      id: cardId,
+      projectId: project.id,
+      author: 'APP',
+      kind: 'CARD',
+      clientName: 'Claude',
+      text: 'Asked for MAILCHIMP_API_KEY',
+      data: card,
     });
-    const cardId = asked.body.cardId as string;
     // "Saved" before the value is: refused.
     await http
       .post(`/api/v1/projects/${project.id}/log/cards/${cardId}/secret`)
@@ -476,18 +486,25 @@ describe('the shared log (MCP-FIRST-PLAN MF4)', () => {
       .post(`/api/v1/projects/${project.id}/log/cards/${cardId}/secret`)
       .send({ answer: 'saved' })
       .expect(200);
-    const read = await callTool(client, 'get_project', { projectId: project.id });
-    expect(JSON.stringify(read.hint)).not.toContain('abc123');
-    expect((read.hint.owner as { messages: unknown[] }).messages).toMatchObject([
-      { kind: 'answer', text: 'Saved MAILCHIMP_API_KEY' },
-    ]);
-    const again = await callTool(client, 'request_secret', {
+    const read = await callTool(client, 'read_messages', { projectId: project.id });
+    expect(JSON.stringify(read)).not.toContain('abc123');
+    expect(read.body.messages).toMatchObject([{ kind: 'answer', text: 'Saved MAILCHIMP_API_KEY' }]);
+  });
+
+  it('get_project links the Secrets page once Secrets is on, and no tool takes a key', async () => {
+    const { project, client } = await setup();
+    const before = await callTool(client, 'get_project', { projectId: project.id });
+    expect(before.body.secretsUrl).toBeUndefined();
+    const enabled = await callTool(client, 'enable_capability', {
       projectId: project.id,
-      name: 'MAILCHIMP_API_KEY',
-      group: 'Mailchimp',
-      description: 'Again',
+      capabilities: ['secrets'],
     });
-    expect(again.body).toMatchObject({ alreadySet: true, cardId: null });
+    expect(enabled.body.secretsUrl).toMatch(new RegExp(`/projects/${project.id}/secrets$`));
+    expect(JSON.stringify(enabled.body)).not.toContain('request_secret');
+    const after = await callTool(client, 'get_project', { projectId: project.id });
+    expect(after.body.secretsUrl).toBe(enabled.body.secretsUrl);
+    const { tools } = await client.listTools();
+    expect(tools.map((tool) => tool.name)).not.toContain('request_secret');
   });
 
   it('refuses text that looks like a key', async () => {

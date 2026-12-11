@@ -20,6 +20,7 @@ import { domainStatus } from './domain-status';
 import { FREE_BROWSER_CHECKS_PER_HOUR, FREE_CALLS, SAVES_PER_HOUR } from './free-limits';
 import { kitReferenceTopic, KIT_TOPICS } from './instructions';
 import { McpToolError } from './mcp-error';
+import { secretsPageUrl } from '../mcp-urls';
 import { mcpPathRefusal } from './paths';
 import { McpProjectAccess } from './project-access';
 import { defineTool, type McpToolDef, READ_ONLY } from './tool-kit';
@@ -50,12 +51,6 @@ const READ_MAX_LINES = 2_000;
 const READ_MAX_FILES = 10;
 /** MC11.1: changes `get_project` lists, newest first. */
 const RECENT_CHANGES = 10;
-
-/** `owner@example.com` as `o***@example.com`: enough to tell accounts apart, nothing more. */
-export function maskEmail(email: string): string {
-  const [name, domain] = email.split('@');
-  return name && domain ? `${name[0]}***@${domain}` : '***';
-}
 
 /** MCP-SERVER-PLAN 5: the read tools (`projects:read`). No credits: nothing here calls a model. */
 @Injectable()
@@ -92,16 +87,14 @@ export class McpReadTools {
       name: 'list_projects',
       title: 'List projects',
       description:
-        'The projects this connection can work on, with unread owner messages on each, plus the account, plan and permissions. `ownerRequest` is what the owner asked for at sign-up, before any project existed.',
+        "The projects this connection can work on, with unread owner messages on each, and this connection's permissions. `ownerRequest` is what the owner asked for at sign-up, before any project existed.",
       scope: 'projects:read',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({}),
       output: z.object({
-        account: z.object({ email: z.string(), plan: z.string().nullable() }),
         /** What the owner typed when signing up, waiting for their AI (also from read_messages). */
         ownerRequest: z.string().nullable(),
-        app: z.string(),
         permissions: z.array(z.string()),
         projectAccess: z.union([z.literal('all'), z.literal('picked')]),
         projects: z.array(
@@ -118,17 +111,14 @@ export class McpReadTools {
       }),
       run: async (ctx) => {
         const core = this.config.get('core');
-        const [user, plan] = await Promise.all([
-          this.users.findOne({
-            where: { id: ctx.auth.userId },
-            select: { id: true, email: true, pendingPrompt: true },
-          }),
-          this.entitlements.currentPlan(ctx.auth.userId),
-        ]);
+        // OpenAI's app review (2026-12-10, guideline 6.4): no account email or plan here; get_project has the limits
+        // that matter for a project.
+        const user = await this.users.findOne({
+          where: { id: ctx.auth.userId },
+          select: { id: true, pendingPrompt: true },
+        });
         return {
-          account: { email: maskEmail(user?.email ?? ''), plan },
           ownerRequest: user?.pendingPrompt ?? null,
-          app: ctx.auth.clientName,
           permissions: ctx.auth.scopes,
           projectAccess: ctx.auth.projectIds === null ? ('all' as const) : ('picked' as const),
           projects: await this.access.list(ctx.auth).then(async (projects) => {
@@ -164,6 +154,8 @@ export class McpReadTools {
           z.object({ path: z.string(), file: z.string(), title: z.string().optional() }),
         ),
         capabilities: z.array(z.string()),
+        /** With Secrets on: the dashboard page where the owner adds API keys themselves (no tool takes one). */
+        secretsUrl: z.string().optional(),
         publish: z.object({
           status: z.string(),
           liveUrl: z.string().nullable(),
@@ -247,6 +239,9 @@ export class McpReadTools {
           name: project.name,
           pages: pages.map((page) => ({ path: page.path, file: page.file, title: page.title })),
           capabilities: project.capabilities ?? [],
+          ...((project.capabilities ?? []).includes('secrets')
+            ? { secretsUrl: secretsPageUrl(this.config, project.id) }
+            : {}),
           publish: {
             status: project.status,
             liveUrl: computeLiveUrl(project, this.config.get('core')),

@@ -1,5 +1,5 @@
 import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
-import { CapabilityIdSchema } from '@repo/shared/app';
+import { CAPABILITIES, CapabilityIdSchema } from '@repo/shared/app';
 import { HttpException, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppRecordsService, MAX_RECORDS_PER_CALL } from '../../apps/app-records.service';
@@ -12,6 +12,8 @@ import {
   recordsFailure,
   withImageAliases,
 } from '../../apps/tools/app.tools';
+import { AppConfigService } from '../../config/app-config.service';
+import { secretsPageUrl } from '../mcp-urls';
 import { agentToolContext, fromAgentResult } from './agent-bridge';
 import { McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
@@ -56,6 +58,7 @@ export class McpDataTools {
     private readonly records: AppRecordsService,
     capabilities: ProjectCapabilitiesService,
     private readonly links: DataLinkService,
+    private readonly config: AppConfigService,
   ) {
     this.listRecordsTool = new ListRecordsTool(records);
     this.enableTool = new EnableCapabilityTool(capabilities);
@@ -216,18 +219,38 @@ export class McpDataTools {
           .min(1)
           .max(6),
       }),
-      output: z.looseObject({ capabilities: z.array(z.string()), added: z.array(z.string()) }),
-      run: async (ctx, input) =>
-        fromAgentResult(
-          await this.enableTool.execute(
-            agentToolContext(ctx.auth, await this.project(ctx, input.projectId)),
-            { capabilities: input.capabilities, reason: '' },
-          ),
+      output: z.looseObject({
+        capabilities: z.array(z.string()),
+        added: z.array(z.string()),
+        /** With Secrets on: the dashboard page where the owner adds API keys themselves. */
+        secretsUrl: z.string().optional(),
+      }),
+      run: async (ctx, input) => {
+        const project = await this.project(ctx, input.projectId);
+        const result = fromAgentResult(
+          await this.enableTool.execute(agentToolContext(ctx.auth, project), {
+            capabilities: input.capabilities,
+            reason: '',
+          }),
           {
             CAPABILITY_UNAVAILABLE:
               "Tell the owner this part can't be built on their account yet, and build the rest.",
           },
-        ) as { capabilities: string[]; added: string[] },
+        ) as { capabilities: string[]; added: string[]; unlocks?: string[] };
+        if (!result.capabilities.includes('secrets')) return result;
+        // OpenAI's app review (2026-12-10): our agent's text names its own secret card; here the owner adds keys on
+        // the Secrets page, and no tool takes one.
+        const secretsUrl = secretsPageUrl(this.config, project.id);
+        return {
+          ...result,
+          unlocks: result.unlocks?.map((line) =>
+            line.startsWith(`${CAPABILITIES.secrets.label}:`)
+              ? `${CAPABILITIES.secrets.label}: encrypted API keys for the owner's own servers. Never ask for a key in the chat: tell the owner to add it on their Secrets page (secretsUrl).`
+              : line,
+          ),
+          secretsUrl,
+        };
+      },
     });
   }
 
