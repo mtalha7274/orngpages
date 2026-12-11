@@ -137,6 +137,8 @@ describe("a member's publish (TEAMS-PLAN TM7)", () => {
       .set('Authorization', `Bearer ${ownerToken}`)
       .expect(200);
     expect(page.body.liveDeploymentId).toBe(memberVersion);
+    // TM7.3: a shared project's timeline shows even where connecting an AI doesn't.
+    expect(page.body.team).toBe(true);
 
     // Only the owner can undo.
     expect((await undo(memberToken, memberVersion)).status).toBe(403);

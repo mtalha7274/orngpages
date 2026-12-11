@@ -643,16 +643,18 @@ export class ProjectLogService {
     });
     const page = rows.slice(0, limit).toReversed();
     const names = await this.memberNames(page, userId);
+    const members = (await this.access?.members(projectId)) ?? [];
     return {
       entries: page.map((entry) => toLogEntryDto(entry, names)),
       before: rows.length > limit ? (page[0]?.id ?? null) : null,
       connections: await this.connections(projectId, [
         userId,
-        ...(await this.membersWithAi(projectId)),
+        ...(await this.membersWithAi(projectId, members)),
       ]),
       working: await this.workingNow(projectId),
       undone: await this.undone(projectId, page),
       liveDeploymentId: await this.liveDeploymentId(projectId),
+      team: members.length > 0,
     };
   }
 
@@ -695,9 +697,8 @@ export class ProjectLogService {
    * TEAMS-PLAN TM1.2: the members whose own AI reaches the project (a Developer's: `code`), so the owner sees their
    * connections too.
    */
-  private async membersWithAi(projectId: string): Promise<string[]> {
+  private async membersWithAi(projectId: string, members: string[]): Promise<string[]> {
     if (!this.access) return [];
-    const members = await this.access.members(projectId);
     const grants = await Promise.all(members.map((id) => this.access!.grant(id, projectId)));
     return grants.flatMap((grant) => (grant?.rights.has('code') ? [grant.userId] : []));
   }
