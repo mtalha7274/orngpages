@@ -98,11 +98,7 @@ export class McpLogBridge implements McpLogHook {
         }
       }
       // MF4.15: a check with changes it hasn't reported: if that's the end, it should say so.
-      return await this.log.hint(projectId, writer, {
-        finishing: ok && def.name === 'run_check',
-        // MC14.4: a read-only call changes nothing the owner sees, so it doesn't mark their messages read.
-        markRead: !def.annotations.readOnlyHint,
-      });
+      return await this.log.hint(projectId, writer, { finishing: ok && def.name === 'run_check' });
     } catch (error) {
       this.logger.warn(
         `mcp.log_hook_failed tool=${def.name} ${error instanceof Error ? error.message : String(error)}`,

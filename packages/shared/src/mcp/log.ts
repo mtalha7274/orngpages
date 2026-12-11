@@ -164,7 +164,7 @@ export const DetailsCardSchema = z.object({
   fields: z.array(DetailFieldSchema).min(1).max(MAX_DETAIL_FIELDS),
   answer: z.enum(['saved', 'skipped']).nullable(),
 });
-/** A secret the app asked for (`request_secret`). The value goes straight to encrypted storage; the app sees only its name. */
+/** A secret an app asked for (the MCP `request_secret`, removed after OpenAI's review on 2026-12-10; old cards still answer). The value goes straight to encrypted storage; the app sees only its name. */
 export const SecretCardSchema = z.object({
   card: z.literal('secret'),
   name: z.string(),
@@ -268,14 +268,17 @@ export type LogSecretAnswer = z.infer<typeof LogSecretAnswerSchema>;
 
 /** MF4 5.4: what every tool result carries when the owner is waiting or a note is due. */
 export interface OwnerHint {
-  /** MF4.14: the owner's unread messages and answers themselves, now marked read by the app that got them. */
-  owner?: { messages: Record<string, unknown>[]; next: string };
+  /**
+   * MF4.14: how many messages and answers the owner left unread. OpenAI's app review (2026-12-10, guideline 6.4): no
+   * message text in unrelated results; read_messages and get_handoff return it.
+   */
+  owner?: { unread: number; next: string };
   compactionDue?: true;
   reminder?: string;
 }
 
 /**
- * MF4 edge cases: text that looks like a key or token. `post_message` refuses it ("use request_secret"). Known shapes,
+ * MF4 edge cases: text that looks like a key or token. `post_message` refuses it (keys go on the Secrets page). Known shapes,
  * plus long unbroken strings of letters and digits that look random.
  */
 const KEY_SHAPES: readonly RegExp[] = [

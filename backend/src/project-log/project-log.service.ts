@@ -28,7 +28,6 @@ import {
   type DataSource,
   type EntityManager,
   In,
-  IsNull,
   LessThan,
   MoreThan,
   type Repository,
@@ -84,15 +83,6 @@ const WORKING = (projectId: string) => `project-log:${projectId}:working`;
 /** MF4.9: the owner's screens hear of a change in what an app is doing at most this often. */
 const WORKING_SENT = (projectId: string) => `project-log:${projectId}:working-sent`;
 const WORKING_EVENT_MS = 10_000;
-/** MF4.10: the connection is on a request the log already shows (its own "request", or the owner's message it read). */
-const ASKED = (projectId: string, grantId: string) => `project-log:${projectId}:asked:${grantId}`;
-const ASKED_TTL_SECONDS = 6 * 3_600;
-/**
- * MC14.4: the newest owner message a read-only call has passed to this connection without marking it read (read-only
- * tools change nothing the owner sees). Each message reaches a connection once; its next write marks them read.
- */
-const SHOWN = (projectId: string, grantId: string) => `project-log:${projectId}:shown:${grantId}`;
-const SHOWN_TTL_SECONDS = 7 * 86_400;
 /** MF4.15: the connection replied in the last 5 minutes: calls now are the tail of the work it reported. */
 const REPLIED = (projectId: string, grantId: string) =>
   `project-log:${projectId}:replied:${grantId}`;
@@ -100,10 +90,6 @@ const REPLIED = (projectId: string, grantId: string) =>
 /** MF4.15: the reminder when an app checks the site with changes it hasn't told the owner about. */
 export const FINISH_REMINDER =
   'If you are done, post a short reply (post_message) saying what you changed: the owner reads the log, not your chat.';
-
-/** MF4.10: the reminder when an app changes the site for a request the owner can't see in the log. */
-export const REQUEST_REMINDER =
-  'Show the owner what they asked you: post_message kind "request" with their words from your chat, as they wrote them.';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -295,14 +281,12 @@ export class ProjectLogService {
     await this.redis.del(UNREPORTED(projectId, grantId));
   }
 
-  /** MF4.10: the connection put the owner's request in the log (or read their message): it's on a request they see. */
+  /**
+   * MF4.10: the connection read the owner's message: a new request is new work, not the tail of the last reply
+   * (MF4.15). OpenAI's app review (2026-12-10): apps no longer post the owner's words from their own chat.
+   */
   async asked(projectId: string, grantId: string): Promise<void> {
-    await this.redis
-      .multi()
-      .set(ASKED(projectId, grantId), '1', 'EX', ASKED_TTL_SECONDS)
-      // A new request is new work, not the tail of the last reply (MF4.15).
-      .del(REPLIED(projectId, grantId))
-      .exec();
+    await this.redis.del(REPLIED(projectId, grantId));
   }
 
   /**
@@ -362,7 +346,6 @@ export class ProjectLogService {
     await this.redis
       .multi()
       .hdel(WORKING(projectId), grantId)
-      .del(ASKED(projectId, grantId))
       .set(REPLIED(projectId, grantId), '1', 'PX', LOG_WORKING_MS)
       .exec();
   }
@@ -380,29 +363,23 @@ export class ProjectLogService {
   }
 
   /**
-   * MF4 5.4: what every tool result on this project carries, from one Redis round trip. MF4.14: the owner's unread
-   * messages and answers come in it, each once per connection. MC14.4: a write marks them read by this connection; a
-   * read-only call (`markRead: false`) only passes them on, so it changes nothing the owner sees.
+   * MF4 5.4: what every tool result on this project carries, from one Redis round trip. OpenAI's app review
+   * (2026-12-10, guideline 6.4): only how many messages and answers the owner left unread, never their text, which
+   * read_messages and get_handoff return. Nothing here marks anything read.
    */
   async hint(
     projectId: string,
     reader: LogWriter,
-    {
-      now = Date.now(),
-      finishing = false,
-      markRead = true,
-    }: { now?: number; finishing?: boolean; markRead?: boolean } = {},
+    { now = Date.now(), finishing = false }: { now?: number; finishing?: boolean } = {},
   ): Promise<OwnerHint | null> {
     const { grantId } = reader;
     const results = await this.redis
       .multi()
       .hmget(HASH(projectId), 'unread', 'chars')
       .get(UNREPORTED(projectId, grantId))
-      .get(ASKED(projectId, grantId))
       .exec();
-    const [counts, unreportedSince, asked] = (results ?? []).map(([, value]) => value) as [
+    const [counts, unreportedSince] = (results ?? []).map(([, value]) => value) as [
       (string | null)[] | undefined,
-      string | null,
       string | null,
     ];
     let unread = Number(counts?.[0]);
@@ -411,16 +388,13 @@ export class ProjectLogService {
       ({ unread, chars } = await this.recount(projectId));
     }
     const hint: OwnerHint = {};
-    const messages = unread > 0 ? await this.newUnread(projectId, reader, markRead) : [];
-    if (messages.length > 0) {
+    if (unread > 0) {
       hint.owner = {
-        messages: messages.map(ownerMessage),
-        next: 'From the owner: do what they ask, and use their answers.',
+        unread,
+        next: 'The owner wrote to you: read_messages or get_handoff on this project has their messages and answers.',
       };
     }
     const reminders: string[] = [];
-    // It changed the site for a request the log doesn't show (asked in its own chat, not recorded).
-    if (unreportedSince && !asked && messages.length === 0) reminders.push(REQUEST_REMINDER);
     if (chars > LOG_COMPACTION_CHARS) {
       hint.compactionDue = true;
       reminders.push(
@@ -453,30 +427,6 @@ export class ProjectLogService {
   }
 
   /** MF4 5.3: the owner's unread messages and answers, now marked read by this connection (oldest first). */
-  /** The unread owner messages this connection hasn't been shown yet; marked read by it when `markRead`. */
-  private async newUnread(
-    projectId: string,
-    reader: LogWriter,
-    markRead: boolean,
-  ): Promise<ProjectLogEntryEntity[]> {
-    const key = SHOWN(projectId, reader.grantId);
-    const shown = await this.redis.get(key);
-    const unread = markRead
-      ? await this.takeUnread(projectId, reader)
-      : await this.entries.find({
-          where: { projectId, author: 'OWNER', readAt: IsNull() },
-          order: { id: 'ASC' },
-        });
-    const fresh = shown ? unread.filter((entry) => entry.id > shown) : unread;
-    if (markRead) {
-      if (shown) await this.redis.del(key);
-    } else if (fresh.length > 0) {
-      await this.redis.set(key, fresh.at(-1)!.id, 'EX', SHOWN_TTL_SECONDS);
-      await this.asked(projectId, reader.grantId);
-    }
-    return fresh;
-  }
-
   async takeUnread(projectId: string, reader: LogWriter): Promise<ProjectLogEntryEntity[]> {
     const updated = await this.entries
       .createQueryBuilder()

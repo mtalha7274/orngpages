@@ -238,7 +238,7 @@ function logHook(answer: OwnerHint | null) {
 }
 
 describe("the owner's hint on results (MCP-FIRST-PLAN MF4 5.4)", () => {
-  const hint = { owner: { messages: [{ id: 'm1', text: 'Add a gallery' }], next: 'do it' } };
+  const hint = { owner: { unread: 1, next: 'read them' } };
 
   it('adds the hint to the structured result (all some hosts show) and as a text block after it', async () => {
     const { calls, log } = logHook(hint);
@@ -289,15 +289,13 @@ describe('the guide for outside AIs (MCP-FIRST-PLAN MF7.1)', () => {
     expect(guide).toContain('restructure it as you like');
     expect(guide).toContain('no remote `@import` or `url()`');
     expect(guide).toContain('200 files, each up to 200 KB');
-    for (const tool of [
-      'get_handoff',
-      'post_message',
-      'ask_owner',
-      'request_secret',
-      'write_handoff_note',
-    ]) {
+    for (const tool of ['get_handoff', 'post_message', 'ask_owner', 'write_handoff_note']) {
       expect([tool, guide.includes(tool)]).toEqual([tool, true]);
     }
+    // OpenAI's app review (2026-12-10): no secret tool, and no copying the owner's words into the log.
+    expect(guide).not.toContain('request_secret');
+    expect(guide).not.toMatch(/kind "request"|as they wrote them/);
+    expect(guide).toContain('Secrets page');
     expect(guide).not.toContain('Keep to what the project already uses');
     // MF4.14: the owner's messages and answers come in the hint; read_messages is back for the request typed at
     // sign-up, before any project existed (you, 2026-12-07).
