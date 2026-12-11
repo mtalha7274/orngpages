@@ -45,6 +45,8 @@ import { transferCompleteEmail, transferInvitationEmail } from '../mail/template
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { SITE_CACHE_INVALIDATE_CHANNEL } from '../publishing/deployments.service';
 import { ArrivalService } from './arrival.service';
+import { ProjectTeamEvents } from '../edition/ports';
+import { NoProjectTeamEvents } from '../edition/self-hosted';
 
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const COOLDOWN_MS = 60_000;
@@ -68,6 +70,8 @@ export class ProjectTransfersService {
     @Optional() private readonly storage?: StorageService,
     // ORNGBOT-CONNECT-PLAN OC2.10: the sender's OrngBot key is given back once the move commits.
     @Optional() @InjectQueue(QUEUE_NAMES.integrations) private readonly integrationsQueue?: Queue,
+    // TEAMS-PLAN TM6: the edition's team (none self-hosted; absent in tests that build the service by hand).
+    @Optional() private readonly teamEvents: ProjectTeamEvents = new NoProjectTeamEvents(),
   ) {}
 
   private summary(row: ProjectTransferEntity): ProjectTransfer {
@@ -78,6 +82,7 @@ export class ProjectTransfersService {
       sentAt: row.sentAt?.toISOString() ?? null,
       lastAttemptAt: row.lastAttemptAt.toISOString(),
       delivery: row.sentAt ? 'sent' : 'failed',
+      keepSender: row.keepSender,
     };
   }
 
@@ -99,7 +104,11 @@ export class ProjectTransfersService {
     return pending?.senderId === project.userId ? this.summary(pending) : null;
   }
 
-  async send(project: ProjectEntity, email?: string): Promise<ProjectTransfer> {
+  async send(
+    project: ProjectEntity,
+    email?: string,
+    keepSender?: boolean,
+  ): Promise<ProjectTransfer> {
     const token = randomBytes(32).toString('base64url');
     const owner = await this.source
       .getRepository(UserEntity)
@@ -143,6 +152,7 @@ export class ProjectTransfersService {
           recipientEmail,
           closedAt: null,
           acceptedBy: null,
+          keepSender: keepSender ?? false,
         });
       Object.assign(next, {
         tokenHash: hash(token),
@@ -222,6 +232,7 @@ export class ProjectTransfersService {
       recipientEmail: row.recipientEmail,
       expiresAt: row.expiresAt.toISOString(),
       published: project.status === 'PUBLISHED',
+      keepSender: row.keepSender,
     };
   }
 
@@ -239,7 +250,11 @@ export class ProjectTransfersService {
     });
   }
 
-  async accept(token: string, userId: string): Promise<{ projectId: string }> {
+  async accept(
+    token: string,
+    userId: string,
+    keepSender?: boolean,
+  ): Promise<{ projectId: string }> {
     const result = await this.source.transaction(async (manager) => {
       const { row, user } = await this.invitation(token, userId, manager);
       if (row.acceptedBy === userId) return { projectId: row.projectId, duplicate: true };
@@ -338,10 +353,18 @@ export class ProjectTransfersService {
         closedAt: new Date(),
         acceptedBy: userId,
       });
-      // TODO Phase 2: keep the sender as a collaborator (teams), or retain a copy (duplicate project).
+      // TEAMS-PLAN TM6 (§7, §8): the project's team (hosted): the recipient leaves it, the sender may join it.
+      // TODO Phase 2: retain a copy (duplicate project).
+      const afterTeam = await this.teamEvents.movedInTx(manager, {
+        projectId: project.id,
+        fromUserId: sender.id,
+        toUserId: userId,
+        keepSender: lockedRow.keepSender && keepSender !== false,
+      });
       return {
         projectId: project.id,
         duplicate: false,
+        afterTeam,
         project,
         sender,
         recipient,
@@ -362,6 +385,7 @@ export class ProjectTransfersService {
         ...(project.customDomain ? [project.customDomain] : []),
       ];
       const effects = await Promise.allSettled([
+        result.afterTeam?.(),
         queueOrngBotKeyRevokes(this.integrationsQueue, result.orngbotKeys ?? []),
         this.redis.publish(SITE_CACHE_INVALIDATE_CHANNEL, JSON.stringify({ hosts })),
         this.redis.del(projectLogCounterKey(project.id)),

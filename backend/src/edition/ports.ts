@@ -207,6 +207,25 @@ export abstract class EditionInfo {
   abstract paymentsMode(): 'off' | 'test' | 'live';
 }
 
+/** TEAMS-PLAN TM6 (§8): a project moving to another account, in the move's transaction. */
+export interface ProjectMove {
+  projectId: string;
+  fromUserId: string;
+  toUserId: string;
+  /** The sender asked to stay on as a developer, and the recipient left it ticked. */
+  keepSender: boolean;
+}
+
+/**
+ * TEAMS-PLAN TM6 (§7, §8): what the people a project is shared with go through when it's deleted or moved (hosted;
+ * self-hosted has no members, so nothing). `deleted` runs after a project is deleted; `movedInTx` runs inside the
+ * transfer's transaction (refusing aborts the move) and returns what runs once it commits.
+ */
+export abstract class ProjectTeamEvents {
+  abstract deleted(project: ProjectEntity): Promise<void>;
+  abstract movedInTx(manager: EntityManager, move: ProjectMove): Promise<() => Promise<void>>;
+}
+
 /** TEAMS-PLAN TM1: what one person may do in one project. */
 export interface ProjectGrant {
   project: ProjectEntity;

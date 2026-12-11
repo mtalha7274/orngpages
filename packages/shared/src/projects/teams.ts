@@ -64,6 +64,8 @@ export const TeamMemberSchema = TeamSwitchesSchema.extend({
   monthlyCreditLimit: z.number().nullable(),
   joinedAt: z.string(),
   you: z.boolean(),
+  /** TEAMS-PLAN TM6 (§7): our team suspended this account, so their membership doesn't work for now. */
+  suspended: z.boolean().optional(),
 });
 export type TeamMember = z.infer<typeof TeamMemberSchema>;
 

@@ -16,6 +16,7 @@ import {
   PlanPricing,
   PreviewChat,
   ProjectAccess,
+  ProjectTeamEvents,
   PublishSafety,
   type ReportLink,
   type SettleResult,
@@ -101,6 +102,18 @@ export class NoAccountDeletionHooks extends AccountDeletionHooks {
   }
 }
 
+/** TEAMS-PLAN TM6: a single-owner install shares no project, so nothing happens to anyone on a delete or move. */
+@Injectable()
+export class NoProjectTeamEvents extends ProjectTeamEvents {
+  deleted(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  movedInTx(): Promise<() => Promise<void>> {
+    return Promise.resolve(() => Promise.resolve());
+  }
+}
+
 /** OS1.3: cloning a website is the hosted product's (OS0.5). */
 @Injectable()
 export class NoCloneStage extends CloneStage {
@@ -153,6 +166,7 @@ export class NoPlanPricing extends PlanPricing {
     { provide: PlanPricing, useClass: NoPlanPricing },
     // TEAMS-PLAN TM1: a single-owner install: the owner and nobody else.
     { provide: ProjectAccess, useClass: OwnerOnlyAccess },
+    { provide: ProjectTeamEvents, useClass: NoProjectTeamEvents },
     {
       provide: EditionInfo,
       useValue: { name: 'self-hosted', paymentsMode: () => 'off' } satisfies EditionInfo,
@@ -167,6 +181,7 @@ export class NoPlanPricing extends PlanPricing {
     PreviewChat,
     PlanPricing,
     ProjectAccess,
+    ProjectTeamEvents,
     EditionInfo,
   ],
 })

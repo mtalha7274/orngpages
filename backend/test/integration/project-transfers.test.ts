@@ -16,6 +16,7 @@ import {
 } from '../../src/database/entities';
 import { SiteSecretsService } from '../../src/secrets/site-secrets.service';
 import { EventBus } from '../../src/events/event-bus.service';
+import { ProjectTeamEvents } from '../../src/edition/ports';
 import { AppConfigService } from '../../src/config/app-config.service';
 import { ProjectTransfersService } from '../../src/projects/project-transfers.service';
 import { OwnershipLockInterceptor } from '../../src/projects/ownership-lock.interceptor';
@@ -186,6 +187,54 @@ describe('project settings and ownership transfer', () => {
     expect(
       (await db.getRepository(ProjectEntity).findOneByOrFail({ id: projectId })).customDomain,
     ).toBe('www.client.example.com');
+  });
+
+  it('hands the sender\'s "keep me on the team" to the edition, which the recipient can untick (TEAMS-PLAN TM6)', async () => {
+    const team = app.app.get(ProjectTeamEvents);
+    const moved = vi.spyOn(team, 'movedInTx');
+    await auth(request(server()).post(ownerUrl()), owner.accessToken)
+      .send({ email: 'recipient@example.com', keepSender: true })
+      .expect(201);
+    const token = tokenFromMail();
+    const settings = await auth(
+      request(server()).get(`/api/v1/projects/${projectId}/settings`),
+      owner.accessToken,
+    ).expect(200);
+    expect(settings.body.transfer.keepSender).toBe(true);
+    const seen = await auth(
+      request(server()).get(recipientUrl(token)),
+      recipient.accessToken,
+    ).expect(200);
+    expect(seen.body.keepSender).toBe(true);
+    await accept(token).send({ keepSender: false }).expect(201);
+    expect(moved).toHaveBeenCalledTimes(1);
+    expect(moved.mock.calls[0]![1]).toEqual({
+      projectId,
+      fromUserId: owner.id,
+      toUserId: recipient.id,
+      keepSender: false,
+    });
+  });
+
+  it("keeps the sender on when the recipient leaves it ticked, and never when the sender didn't ask", async () => {
+    const moved = vi.spyOn(app.app.get(ProjectTeamEvents), 'movedInTx');
+    await auth(request(server()).post(ownerUrl()), owner.accessToken)
+      .send({ email: 'recipient@example.com', keepSender: true })
+      .expect(201);
+    await accept(tokenFromMail()).send({}).expect(201);
+    expect(moved.mock.calls[0]![1].keepSender).toBe(true);
+
+    const other = await auth(request(server()).post('/api/v1/projects'), recipient.accessToken)
+      .send({ name: 'Second' })
+      .expect(201);
+    await auth(
+      request(server()).post(`/api/v1/projects/${other.body.id}/transfer`),
+      recipient.accessToken,
+    )
+      .send({ email: 'owner@example.com' })
+      .expect(201);
+    await accept(tokenFromMail(), owner).send({ keepSender: true }).expect(201);
+    expect(moved.mock.calls[1]![1].keepSender).toBe(false);
   });
 
   it('hides invitation data from unrelated and unverified accounts', async () => {

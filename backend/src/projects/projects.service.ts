@@ -1,4 +1,4 @@
-import { ProjectAccess, type ProjectGrant } from '../edition/ports';
+import { ProjectAccess, type ProjectGrant, ProjectTeamEvents } from '../edition/ports';
 import { DEFAULT_PROJECT_NAME } from './project-name';
 import {
   IntakeAnswersSchema,
@@ -74,6 +74,7 @@ export class ProjectsService {
     private readonly events: EventBus,
     private readonly chatPolicy: BuilderChatPolicy,
     private readonly access: ProjectAccess,
+    private readonly teamEvents: ProjectTeamEvents,
   ) {}
 
   /** MCP-FIRST-PLAN MF5: "Your sites" in the owner's other tabs (and a connected AI's new project) shows at once. */
@@ -300,6 +301,8 @@ export class ProjectsService {
   async delete(project: ProjectEntity): Promise<void> {
     await this.lifecycle.softDelete(project);
     await this.listChanged(project.userId);
+    // TEAMS-PLAN TM6 (§7): the people it's shared with lose it now and are told; its invites end.
+    await this.teamEvents.deleted(project);
   }
 
   async patchIntake(project: ProjectEntity, patch: IntakeDraft) {

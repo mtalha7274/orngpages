@@ -6,7 +6,11 @@ export const RenameProjectRequestSchema = z.object({
 });
 export const CreateProjectTransferSchema = z.object({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  /** TEAMS-PLAN TM6 (§8): stay on the project as a developer once it's accepted (hosted only). */
+  keepSender: z.boolean().optional(),
 });
+/** TM6 (§8): the recipient's answer to the sender's "keep me on the team" (they can only untick it). */
+export const AcceptProjectTransferSchema = z.object({ keepSender: z.boolean().optional() });
 export const ProjectTransferSchema = z.object({
   id: z.string(),
   recipientEmail: z.string(),
@@ -14,6 +18,8 @@ export const ProjectTransferSchema = z.object({
   sentAt: date.nullable(),
   lastAttemptAt: date,
   delivery: z.enum(['sent', 'failed']),
+  /** TEAMS-PLAN TM6: the sender asked to stay on as a developer. */
+  keepSender: z.boolean(),
 });
 export type ProjectTransfer = z.infer<typeof ProjectTransferSchema>;
 export const ProjectSettingsSchema = z.object({
@@ -29,6 +35,8 @@ export const TransferInvitationSchema = z.object({
   recipientEmail: z.string(),
   expiresAt: date,
   published: z.boolean(),
+  /** TEAMS-PLAN TM6: the sender asked to stay on as a developer; the recipient can untick it. */
+  keepSender: z.boolean(),
 });
 export type TransferInvitation = z.infer<typeof TransferInvitationSchema>;
 export const TransferAcceptedSchema = z.object({ projectId: z.string() });

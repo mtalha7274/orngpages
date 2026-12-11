@@ -278,6 +278,11 @@ function PendingTransfer({
           .
         </p>
       </div>
+      {transfer.keepSender && (
+        <p className="text-xs text-muted-foreground">
+          You asked to stay on the team as a developer.
+        </p>
+      )}
       {transfer.delivery === 'failed' && (
         <p role="alert" className="text-xs text-destructive">
           The invitation email could not be sent. Resend to try again. Ownership has not changed.
@@ -300,12 +305,15 @@ function Ownership({ projectId }: { projectId: string }) {
   const query = useQuery(settingsQuery(projectId));
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
+  // TEAMS-PLAN TM6 (§8): only where projects can be shared (the edition's Team section).
+  const teams = Boolean(edition().ProjectTeam);
+  const [keepMe, setKeepMe] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const actions = useMutation({
     meta: { suppressErrorToast: true },
     mutationFn: async (action: 'send' | 'resend' | 'cancel') => {
-      if (action === 'send') await sendTransfer(projectId, email.trim());
+      if (action === 'send') await sendTransfer(projectId, email.trim(), teams && keepMe);
       else if (action === 'resend') await resendTransfer(projectId);
       else await cancelTransfer(projectId);
     },
@@ -318,6 +326,7 @@ function Ownership({ projectId }: { projectId: string }) {
   const close = () => {
     setOpen(false);
     setEmail('');
+    setKeepMe(false);
     setProblem(null);
   };
 
@@ -388,8 +397,20 @@ function Ownership({ projectId }: { projectId: string }) {
                   </Button>
                 </div>
               </div>
+              {teams && (
+                <label className="flex items-center gap-2 text-[13px]">
+                  <input
+                    type="checkbox"
+                    checked={keepMe}
+                    onChange={(event) => setKeepMe(event.target.checked)}
+                    className="size-4 accent-primary"
+                  />
+                  Keep me on the team as a developer
+                </label>
+              )}
               <p className="text-xs text-muted-foreground">
                 They can create an account before accepting. Invitations expire after seven days.
+                {teams && ' They can untick keeping you on when they accept.'}
               </p>
             </form>
           ) : (
