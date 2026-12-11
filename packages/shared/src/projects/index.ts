@@ -1,6 +1,7 @@
 import { z } from 'zod';
 export * from './settings';
 export * from './access';
+export * from './teams';
 import { IntakeDraftSchema } from '../site-settings';
 import { CapabilityIdSchema } from '../app/capabilities';
 import { SharedAccessSchema } from './access';
