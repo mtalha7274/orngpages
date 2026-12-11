@@ -188,6 +188,9 @@ export interface LogEntryDto {
   readAt: string | null;
   readBy: string | null;
   createdAt: string;
+  /** TEAMS-PLAN TM3: the name of the person the project is shared with who wrote it or made the change; absent for
+   * the owner's own entries and the apps'. */
+  actorName?: string | null;
 }
 
 export interface LogPageDto {

@@ -162,8 +162,13 @@ export function ownerMessage(entry: ProjectLogEntryEntity): OwnerMessage {
   };
 }
 
-export function toLogEntryDto(entry: ProjectLogEntryEntity): LogEntryDto {
+export function toLogEntryDto(
+  entry: ProjectLogEntryEntity,
+  names?: ReadonlyMap<string, string | null>,
+): LogEntryDto {
+  const actorName = entry.actorUserId ? names?.get(entry.actorUserId) : undefined;
   return {
+    ...(actorName !== undefined ? { actorName } : {}),
     id: entry.id,
     author: entry.author,
     kind: entry.kind,
@@ -643,6 +648,26 @@ export class ProjectLogService {
     });
   }
 
+  /** TEAMS-PLAN TM3: the names of the people other than the owner behind these entries (never their emails). */
+  private async memberNames(
+    entries: readonly ProjectLogEntryEntity[],
+    ownerId: string,
+  ): Promise<Map<string, string | null>> {
+    const ids = [
+      ...new Set(
+        entries.flatMap((entry) =>
+          entry.actorUserId && entry.actorUserId !== ownerId ? [entry.actorUserId] : [],
+        ),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    const rows: { id: string; name: string | null }[] = await this.dataSource.query(
+      `SELECT id, name FROM users WHERE id = ANY($1)`,
+      [ids],
+    );
+    return new Map(rows.map((row) => [row.id, row.name ?? 'A member']));
+  }
+
   /** The dashboard's page: the newest `limit` entries before `before`, oldest first (MF4 edge cases: 200). */
   async page(
     projectId: string,
@@ -656,8 +681,9 @@ export class ProjectLogService {
       take: limit + 1,
     });
     const page = rows.slice(0, limit).toReversed();
+    const names = await this.memberNames(page, userId);
     return {
-      entries: page.map(toLogEntryDto),
+      entries: page.map((entry) => toLogEntryDto(entry, names)),
       before: rows.length > limit ? (page[0]?.id ?? null) : null,
       connections: await this.connections(projectId, userId),
       working: await this.workingNow(projectId),

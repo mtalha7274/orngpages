@@ -129,6 +129,10 @@ function OwnerBubble({ entry, app }: { entry: LogEntryDto; app: string | null })
       <div className="max-w-[85%] rounded-2xl bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
         {entry.text}
       </div>
+      {entry.actorName && (
+        // TEAMS-PLAN TM3: written by someone the project is shared with.
+        <p className="mt-1 text-xs text-muted-foreground">{entry.actorName}</p>
+      )}
       {entry.kind === 'REQUEST' ? (
         <p className="mt-1 text-xs text-muted-foreground">In {entry.clientName ?? 'your AI'}</p>
       ) : (
@@ -182,7 +186,7 @@ export function LogEntryView({ entry, app }: { entry: LogEntryDto; app: string |
   return (
     <div className="text-sm">
       <p className="mb-1 text-xs text-muted-foreground">
-        {entry.clientName ?? 'Your AI'}
+        {entry.actorName ?? entry.clientName ?? 'Your AI'}
         {entry.author === 'SYSTEM' && ' · note'}
       </p>
       <MarkdownText text={entry.text} />

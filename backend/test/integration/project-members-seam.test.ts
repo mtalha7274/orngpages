@@ -178,6 +178,19 @@ describe('a project shared with someone (TEAMS-PLAN TM1)', () => {
     expect(JSON.stringify(entries)).not.toContain('member-value');
   });
 
+  it('names the member on their timeline messages for the owner (TM3)', async () => {
+    share(EDITOR);
+    await as(memberToken)
+      .post(`/projects/${projectId}/log/messages`)
+      .send({ text: 'Please make the header blue' })
+      .expect(201);
+    const page = await as(ownerToken).get(`/projects/${projectId}/log`).expect(200);
+    const message = (page.body.entries as { text: string; actorName?: string }[]).find(
+      (entry) => entry.text === 'Please make the header blue',
+    );
+    expect(message?.actorName).toBe('A member');
+  });
+
   it('closes the project the moment the member is removed', async () => {
     share(EDITOR);
     await as(memberToken).get(`/projects/${projectId}`).expect(200);
