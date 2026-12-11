@@ -88,12 +88,9 @@ async function send<T>(path: string, options: RequestOptions<T>): Promise<Respon
   const { method = 'GET', body, signal, timeoutMs = DEFAULT_TIMEOUT_MS, idempotencyKey } = options;
 
   const headers = new Headers({ Accept: 'application/json', ...options.headers });
-  // A file upload (FormData) sets its own multipart boundary; raw bytes (a part of a project file) go as they are.
+  // A file upload (FormData) sets its own multipart boundary.
   const form = body instanceof FormData;
-  const bytes = body instanceof Blob || body instanceof ArrayBuffer;
-  if (bytes) {
-    headers.set('Content-Type', 'application/octet-stream');
-  } else if (body !== undefined && !form) {
+  if (body !== undefined && !form) {
     headers.set('Content-Type', 'application/json');
   }
   if (idempotencyKey) {
@@ -120,8 +117,7 @@ async function send<T>(path: string, options: RequestOptions<T>): Promise<Respon
     const response = await fetch(buildUrl(path), {
       method,
       headers,
-      body:
-        body === undefined ? undefined : form || bytes ? (body as BodyInit) : JSON.stringify(body),
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
       credentials: 'include',
       signal: controller.signal,
     });

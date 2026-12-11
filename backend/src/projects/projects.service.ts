@@ -37,7 +37,6 @@ import type { Queue } from 'bullmq';
 import { QUEUE_NAMES } from '../queue/queue-names';
 import type Redis from 'ioredis';
 import { projectCap } from '../plans/owner-plan';
-import { importingProjectIds } from '../project-packages/importing';
 
 function deepMergeIntake(previous: IntakeDraft, patch: IntakeDraft): IntakeDraft {
   // Arrays replace rather than merge (B4.3.1); everything else is a shallow object merge one level deep.
@@ -174,11 +173,9 @@ export class ProjectsService {
         (project) => project.id,
       ),
     );
-    // SELF-HOSTED-TO-HOSTED OS6.22: a project still being imported shows once it's whole.
-    const importing = await importingProjectIds(this.projects.manager, userId);
     const projects = (
       await this.projects.find({ where: { userId }, order: { updatedAt: 'DESC' } })
-    ).filter((project) => !empty.has(project.id) && !importing.has(project.id));
+    ).filter((project) => !empty.has(project.id));
     // M1.5: a designed site without a current thumbnail gets one taken in the background (deduplicated per site).
     // A draft is never published, so its picture is renewed here once the site has changed since it was taken.
     await Promise.all(

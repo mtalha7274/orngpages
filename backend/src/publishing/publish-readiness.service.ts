@@ -169,19 +169,6 @@ export class PublishReadinessService {
         message: `${sampleCount} sample ${label} still show${sampleCount === 1 ? 's' : ''} on your project. Replace them with your own, or remove them.`,
       });
     }
-    // SELF-HOSTED-TO-HOSTED OS6.21: a project moved in by file carries its secrets by name only.
-    const waiting = project.awaitingSecrets ?? [];
-    if (waiting.length > 0) {
-      warnings.push({
-        code: 'SECRETS_MISSING',
-        message: `${waiting.length === 1 ? 'A secret this site uses has' : `${waiting.length} secrets this site uses have`} no value yet (${waiting
-          .slice(0, 3)
-          .map((secret) => secret.name)
-          .join(
-            ', ',
-          )}${waiting.length > 3 ? '…' : ''}). Fill ${waiting.length === 1 ? 'it' : 'them'} in under Secrets, or what needs ${waiting.length === 1 ? 'it' : 'them'} won't work.`,
-      });
-    }
     // BUILDER-ENHANCEMENTS K4: an app still on sample data publishes as a demo unless it's made real first.
     const sampleData = isApp && isSampleMode(await this.code.readFiles(project.id));
     if (sampleData) {

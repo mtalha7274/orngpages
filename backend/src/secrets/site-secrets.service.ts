@@ -154,17 +154,6 @@ export class SiteSecretsService {
     return row?.hint ?? null;
   }
 
-  /** OS6.21: a name a moved-in project was waiting for got its value (or was removed): it's no longer missing. */
-  async settleAwaiting(projectId: string, name: string): Promise<void> {
-    await this.secrets.manager.query(
-      `UPDATE projects SET "awaitingSecrets" = COALESCE(
-         (SELECT jsonb_agg(entry) FROM jsonb_array_elements("awaitingSecrets") entry WHERE entry->>'name' <> $2),
-         '[]'::jsonb)
-       WHERE id = $1 AND "awaitingSecrets" @> jsonb_build_array(jsonb_build_object('name', $2::text))`,
-      [projectId, name],
-    );
-  }
-
   async delete(
     projectId: string,
     names: SecretName[],

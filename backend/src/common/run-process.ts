@@ -15,6 +15,10 @@ export async function runProcess(name: string, start: () => Promise<void>): Prom
     } else {
       logger.error('Failed to start', error instanceof Error ? error.stack : String(error));
     }
+    // Exit, not just set the code: open Redis and queue connections would keep a half-started process alive, and
+    // a container that stays "up" doing nothing hides the failure (the worker, 2026-12-11). Exiting lets Docker
+    // restart it and a deploy's health wait fail and roll back. The short wait lets the log line out.
     process.exitCode = 1;
+    setTimeout(() => process.exit(1), 500).unref();
   }
 }

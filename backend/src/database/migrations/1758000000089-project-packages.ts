@@ -5,6 +5,7 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * - `project_packages`: one export or import, its stored file and its progress.
  * - `projects.awaitingSecrets`: the secrets an imported project used, by name, waiting for their values (values never
  *   travel in a package); the Secrets page lists them and publishing warns until they're filled in.
+ * Both dropped by migration 090 (the project file was removed the same day).
  */
 export class ProjectPackages1758000000089 implements MigrationInterface {
   name = 'ProjectPackages1758000000089';

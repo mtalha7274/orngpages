@@ -159,11 +159,6 @@ export interface ProjectSecret {
   updatedAt: string;
   /** Set by a connection (Stripe), changed only there. */
   managed: boolean;
-  /**
-   * SELF-HOSTED-TO-HOSTED OS6.21: the site uses it, but it has no value here yet (a project moved in by file
-   * carries secrets by name only). `hint` is empty until the owner fills it in.
-   */
-  missing?: boolean;
 }
 
 /** Secrets our own connections keep (Settings → Store → Card payments), shown in the Stripe group. */

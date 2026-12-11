@@ -192,20 +192,9 @@ export class ProjectEntity extends BaseEntity {
     match?: { score: number; pages: { path: string; score: number }[]; passes: number; at: string };
   } | null;
 
-  /** SELF-HOSTED-TO-HOSTED OS6.5: secrets an imported project used, by name only, until the owner fills them in. */
-  @Column({ type: 'jsonb', default: () => `'[]'::jsonb` })
-  awaitingSecrets!: AwaitingSecret[];
-
   /** CLONE-IMPORT-PLAN IM4.4: the zip (or, later, the GitHub repo) this project was imported from. */
   @Column({ type: 'jsonb', nullable: true })
   importedFrom!: { source: 'zip' | 'github'; name: string; at: string } | null;
-}
-
-/** A secret a moved project needs: its name, and the group and note it had. */
-export interface AwaitingSecret {
-  name: string;
-  group: string | null;
-  description: string | null;
 }
 
 /** DY4.3: what we know about an owner's Stripe account; nothing in it is secret. */
