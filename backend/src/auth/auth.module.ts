@@ -18,13 +18,14 @@ import { AuthService } from './auth.service';
 import { EntitlementGuard } from './entitlement.guard';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { PasswordService } from './password.service';
-import { ProjectOwnerGuard } from './project-owner.guard';
+import { ProjectAccessGuard } from './project-access.guard';
 import { TokenService } from './token.service';
 
 /**
  * Guard order (B3.3.4), outside-in:
  * 1. `JwtAuthGuard` — global (`APP_GUARD` here). Populates `req.user` or rejects with 401.
- * 2. `ProjectOwnerGuard` — per-controller, on any route with a `:projectId` param. Needs `req.user`.
+ * 2. `ProjectAccessGuard` — per-controller, on any route with a `:projectId` param. Needs `req.user`; asks
+ *    `ProjectAccess` for the route's right (`@NeedsRight`, else the owner's; TEAMS-PLAN TM1).
  * 3. `EntitlementGuard` — per-route, only on routes that require an active subscription (e.g. `publish_site`,
  *    B13.4). Needs `req.project` when it checks per-project entitlement, so it always comes after guard 2.
  */
@@ -47,7 +48,7 @@ import { TokenService } from './token.service';
     GoogleAuthService,
     PasswordService,
     TokenService,
-    ProjectOwnerGuard,
+    ProjectAccessGuard,
     EntitlementGuard,
     { provide: APP_GUARD, useClass: JwtAuthGuard },
   ],
@@ -56,7 +57,7 @@ import { TokenService } from './token.service';
     GoogleAuthService,
     PasswordService,
     TokenService,
-    ProjectOwnerGuard,
+    ProjectAccessGuard,
     EntitlementGuard,
     // Re-exports the whole module (rather than `EntitlementService` directly, which Nest refuses since this
     // module only imports it) so `ChatModule`'s `PublishSiteTool` can inject it via `AuthModule` too.

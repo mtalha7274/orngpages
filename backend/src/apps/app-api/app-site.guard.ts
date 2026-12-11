@@ -11,7 +11,12 @@ import type { Request } from 'express';
 import type { DataSource } from 'typeorm';
 import { AppConfigService } from '../../config/app-config.service';
 import { updateContext } from '../../observability/request-context';
-import { previewHostSuffix, previewSecret, verifyPreviewLabel } from '../../preview/preview-token';
+import {
+  previewEpochOf,
+  previewHostSuffix,
+  previewSecret,
+  verifyPreviewLabel,
+} from '../../preview/preview-token';
 import { type AppSite, AppSiteService } from './app-site.service';
 
 interface RequestWithAppSite extends Request {
@@ -59,7 +64,11 @@ export class AppSiteGuard implements CanActivate {
     if (!host.endsWith(suffix)) {
       return null;
     }
-    const projectId = verifyPreviewLabel(host.slice(0, -suffix.length), previewSecret(this.config));
+    const projectId = await verifyPreviewLabel(
+      host.slice(0, -suffix.length),
+      previewSecret(this.config),
+      (id) => previewEpochOf(this.db, id),
+    );
     if (!projectId) {
       throw new NotFoundException('This preview has expired.');
     }

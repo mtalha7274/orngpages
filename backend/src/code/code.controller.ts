@@ -58,7 +58,7 @@ import { CurrentProject } from '../auth/current-project.decorator';
 import { previewUrlFor } from '../preview/preview-token';
 import { AppConfigService } from '../config/app-config.service';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import { Public } from '../auth/public.decorator';
 import type { CodeVersionEntity, ProjectEntity } from '../database/entities';
 import { SiteBuildService } from './build/site-build.service';
@@ -106,7 +106,8 @@ function throwIfFailed(result: EditResult): void {
 }
 
 /** CODE-SITE-PLAN C2.4 / C6 / C8: the site's code, its preview build, owner edits and version history. */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('code')
 @Controller('projects/:projectId/code')
 export class CodeController {
   constructor(
@@ -231,6 +232,7 @@ export class CodeController {
 
   /** The latest build for the preview iframe. A broken head can't exist (every edit builds first). */
   @Get('preview')
+  @NeedsRight('view')
   async preview(@CurrentProject() project: ProjectEntity): Promise<CodePreviewDto> {
     const build = await this.store.buildCurrent(project.id);
     const head = await this.store.head(project.id);
@@ -251,7 +253,7 @@ export class CodeController {
       manifest: build.manifest,
       vendorUrl: `/code-runtime/vendor.${vendor.browserHash}.js`,
       placeholders: sitePlaceholders(await this.store.readFiles(project.id)),
-      ...previewFields(this.config, project.id),
+      ...previewFields(this.config, project),
     };
   }
 
@@ -292,7 +294,7 @@ export class CodeController {
       }
     }
     const renamed = edits.filter((edit) => edit.kind === 'rename');
-    const result = await this.store.applyEdits(project.id, user.id, edits, {
+    const result = await this.store.applyEdits(project.id, project.userId, edits, {
       source: 'OWNER',
       userId: user.id,
       summary:
@@ -380,6 +382,7 @@ export class CodeController {
   /** The owner's Content panel: change a text, link, image or section style without the AI. Applied to the
    * latest code on the server and saved through the same build gate, as one Undo-able owner version. */
   @Post('content-edit')
+  @NeedsRight('edit')
   async contentEdit(
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,
@@ -397,7 +400,7 @@ export class CodeController {
     }
     const result = await this.store.applyEdits(
       project.id,
-      user.id,
+      project.userId,
       await Promise.all(
         [...changed].map(async ([path, content]) => ({
           kind: 'write' as const,
@@ -465,7 +468,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Param('versionId') versionId: string,
   ): Promise<{ ok: true; contentVersion: number }> {
-    const result = await this.store.revert(project.id, user.id, versionId);
+    const result = await this.store.revert(project.id, project.userId, versionId);
     throwIfFailed(result);
     await this.auditImpersonated(user, project, 'code.revert', { versionId });
     return { ok: true, contentVersion: result.ok ? result.contentVersion : 0 };
@@ -482,7 +485,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Body() body: RevertManyRequestDto,
   ): Promise<RevertManyResponse> {
-    const result = await this.store.revertMany(project.id, user.id, body.versionIds);
+    const result = await this.store.revertMany(project.id, project.userId, body.versionIds);
     await this.auditImpersonated(user, project, 'code.revert', { versionIds: result.undone });
     return result;
   }
@@ -495,7 +498,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Body() body: RevertManyRequestDto,
   ): Promise<RedoManyResponse> {
-    const result = await this.store.redoMany(project.id, user.id, body.versionIds);
+    const result = await this.store.redoMany(project.id, project.userId, body.versionIds);
     await this.auditImpersonated(user, project, 'code.redo', { versionIds: result.redone });
     return result;
   }
@@ -506,7 +509,7 @@ export class CodeController {
     @CurrentUser() user: CurrentUserPayload,
     @Param('versionId') versionId: string,
   ): Promise<{ ok: true; contentVersion: number }> {
-    const result = await this.store.redo(project.id, user.id, versionId);
+    const result = await this.store.redo(project.id, project.userId, versionId);
     throwIfFailed(result);
     await this.auditImpersonated(user, project, 'code.redo', { versionId });
     return { ok: true, contentVersion: result.ok ? result.contentVersion : 0 };
@@ -532,7 +535,7 @@ export class CodeController {
         .filter((path) => !target.has(path))
         .map((path) => ({ kind: 'delete' as const, path })),
     ];
-    const result = await this.store.applyEdits(project.id, user.id, edits, {
+    const result = await this.store.applyEdits(project.id, project.userId, edits, {
       source: 'REVERT',
       userId: user.id,
       summary: `Restored the version from ${version.createdAt.toISOString().slice(0, 16).replace('T', ' ')}`,
@@ -566,7 +569,7 @@ export class CodeRuntimeController {
 }
 
 /** PREVIEW-PLAN V2.2: the draft's real address for the builder's mini browser. */
-function previewFields(config: AppConfigService, projectId: string) {
-  const { url, expiresAt } = previewUrlFor(config, projectId);
+function previewFields(config: AppConfigService, project: { id: string; previewEpoch: number }) {
+  const { url, expiresAt } = previewUrlFor(config, project);
   return { previewUrl: url, previewExpiresAt: expiresAt.toISOString() };
 }

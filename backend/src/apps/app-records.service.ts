@@ -137,6 +137,46 @@ export class AppRecordsService {
     return parsed.success ? parsed.data : null;
   }
 
+  /**
+   * TEAMS-PLAN §9 S2, TM8.3: whether a collection's live records are the owner's customers' (sign-ups, bookings,
+   * orders: the `customers` right's) rather than the owner's own content (a menu, products). Content only when the
+   * saved schema *and* the published one both say so: a member who may change the draft can't relabel customers'
+   * data to read it. The store's orders table, absent from the schema, is customers' data.
+   */
+  async customerData(projectId: string, collection: string): Promise<boolean> {
+    if ((await this.schema(projectId))?.collections[collection]?.kind !== 'content') return true;
+    const published = await this.db.publishedKinds(await this.db.dataProjectId(projectId));
+    return published[collection] !== 'content';
+  }
+
+  /**
+   * TM8.3: whether someone without `customers` may undo this data change set: a change to the preview's test data, or
+   * to the owner's content only. False for an unknown one (the caller's own "not found" follows).
+   */
+  async undoableWithoutCustomers(projectId: string, changeSetId: string): Promise<boolean> {
+    const home = await this.db.dataProjectId(projectId);
+    for (const env of ['live', 'preview'] as const) {
+      // eslint-disable-next-line no-await-in-loop -- live first, as `revert` does
+      const collections = await this.db.withAppScope(home, env, async (scope) =>
+        (
+          await scope.manager.query<{ collection: string }[]>(
+            `SELECT DISTINCT COALESCE(after, before) ->> 'collection' AS collection
+               FROM app_record_changes WHERE "projectId" = $1 AND env = $2 AND "changeSetId" = $3`,
+            [scope.projectId, scope.env, changeSetId],
+          )
+        ).map((row) => row.collection),
+      );
+      if (collections.length === 0) continue;
+      if (env === 'preview') return true;
+      for (const collection of collections) {
+        // eslint-disable-next-line no-await-in-loop -- a change set touches one or two collections
+        if (await this.customerData(projectId, collection)) return false;
+      }
+      return true;
+    }
+    return true;
+  }
+
   async settings(projectId: string): Promise<AppSettings | null> {
     // SHARED-DATA-PLAN SD4: a project using another's data reads and writes its home's.
     projectId = await this.db.dataProjectId(projectId);
@@ -539,13 +579,17 @@ export class AppRecordsService {
   async listChangeSets(
     projectId: string,
     limit = 10,
+    /** TM8.3: leave out changes to customers' data (for someone without `customers`). */
+    { withoutCustomers = false }: { withoutCustomers?: boolean } = {},
   ): Promise<{ changeSetId: string; summary: string; createdAt: string; source: string }[]> {
+    const asked = projectId;
     // SHARED-DATA-PLAN SD4: a project using another's data reads and writes its home's.
     projectId = await this.db.dataProjectId(projectId);
-    return this.db.withAppScope(projectId, 'live', async (scope) => {
+    const sets = await this.db.withAppScope(projectId, 'live', async (scope) => {
       const rows = (await scope.manager.query(
         `SELECT "changeSetId", min("createdAt") AS "createdAt", min(source) AS source, count(*)::int AS n,
                 min((COALESCE(after, before)) ->> 'collection') AS collection,
+                array_agg(DISTINCT (COALESCE(after, before)) ->> 'collection') AS collections,
                 bool_and(before IS NULL) AS added,
                 bool_and(after ->> 'deletedAt' IS NOT NULL AND before ->> 'deletedAt' IS NULL) AS removed,
                 bool_and(before ->> 'deletedAt' IS NOT NULL AND after ->> 'deletedAt' IS NULL) AS restored
@@ -561,6 +605,7 @@ export class AppRecordsService {
         source: string;
         n: number;
         collection: string;
+        collections: string[];
         added: boolean;
         removed: boolean;
         restored: boolean;
@@ -570,8 +615,24 @@ export class AppRecordsService {
         summary: `${row.added ? 'Added' : row.removed ? 'Removed' : row.restored ? 'Brought back' : 'Changed'} ${row.n} ${row.n === 1 ? singular(row.collection) : row.collection}`,
         createdAt: new Date(row.createdAt).toISOString(),
         source: row.source,
+        collections: row.collections,
       }));
     });
+    const kept: typeof sets = [];
+    for (const set of sets) {
+      // eslint-disable-next-line no-await-in-loop -- at most `limit` sets, each one or two collections
+      const customers = withoutCustomers && (await this.anyCustomerData(asked, set.collections));
+      if (!customers) kept.push(set);
+    }
+    return kept.map(({ collections: _collections, ...set }) => set);
+  }
+
+  private async anyCustomerData(projectId: string, collections: string[]): Promise<boolean> {
+    for (const collection of collections) {
+      // eslint-disable-next-line no-await-in-loop -- one or two collections
+      if (await this.customerData(projectId, collection)) return true;
+    }
+    return false;
   }
 
   /**

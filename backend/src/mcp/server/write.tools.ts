@@ -145,8 +145,7 @@ export class McpWriteTools {
     changes: Change[],
     summary: string | undefined,
   ): Promise<z.infer<typeof SaveOutput>> {
-    const project = await this.access.resolve(ctx.auth, projectId);
-    ctx.projectId = project.id;
+    const project = await this.access.resolve(ctx, projectId);
     const expect: Record<string, string | null> = {};
     const edits: FileEdit[] = [];
     // MC11.3: deleting a component takes its import and tags off the files that use it, as our builder's delete does.
@@ -240,7 +239,7 @@ export class McpWriteTools {
         ...checked.problems,
         ...(typeof checked.warning === 'string' ? [checked.warning] : []),
       ],
-      previewUrl: previewUrlFor(this.config, project.id).url,
+      previewUrl: previewUrlFor(this.config, project).url,
     };
   }
 
@@ -262,6 +261,7 @@ export class McpWriteTools {
       description:
         'Create a file, or replace a whole file with new content. Saved only if the site still builds; the owner can undo it.',
       scope: 'projects:write',
+      right: 'code',
       effects: ['code'],
       annotations: {
         readOnlyHint: false,
@@ -301,6 +301,7 @@ export class McpWriteTools {
       description:
         'Replace exact text in one file. Saved only if the site still builds; the owner can undo it.',
       scope: 'projects:write',
+      right: 'code',
       effects: ['code'],
       annotations: {
         readOnlyHint: false,
@@ -344,6 +345,7 @@ export class McpWriteTools {
       description:
         'Delete a file. Deleting a section also takes it off every page that uses it, so the site still builds.',
       scope: 'projects:write',
+      right: 'code',
       effects: ['code'],
       annotations: {
         readOnlyHint: false,
@@ -375,6 +377,7 @@ export class McpWriteTools {
       description:
         "Writes, edits and renames across several files, saved together as one change, for changes that only build together, like a new page and site.json. It doesn't delete files.",
       scope: 'projects:write',
+      right: 'code',
       effects: ['code'],
       annotations: {
         readOnlyHint: false,
@@ -399,6 +402,7 @@ export class McpWriteTools {
       description:
         "Undo a saved change: the project's latest one, or the one with the given versionId from its recent changes, whoever made it (the owner, the builder or an app).",
       scope: 'projects:write',
+      right: 'code',
       effects: ['code'],
       annotations: {
         readOnlyHint: false,
@@ -426,8 +430,7 @@ export class McpWriteTools {
         previewUrl: z.string(),
       }),
       run: async (ctx, input) => {
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
+        const project = await this.access.resolve(ctx, input.projectId);
         const target = input.versionId
           ? await this.code.getVersion(project.id, input.versionId)
           : // The latest change still in place: not an undo itself, not one already undone, not the starting point.
@@ -473,7 +476,7 @@ export class McpWriteTools {
         return {
           versionId: result.versionId,
           reverted: toMcpChange(reverted ?? target),
-          previewUrl: previewUrlFor(this.config, project.id).url,
+          previewUrl: previewUrlFor(this.config, project).url,
         };
       },
     });

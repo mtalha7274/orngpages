@@ -15,7 +15,12 @@ import {
 import { AppConfigService } from '../../config/app-config.service';
 import { AppDbService } from '../app-db.service';
 import { AppSiteService } from '../app-api/app-site.service';
-import { previewHostSuffix, previewSecret, verifyPreviewLabel } from '../../preview/preview-token';
+import {
+  previewEpochOf,
+  previewHostSuffix,
+  previewSecret,
+  verifyPreviewLabel,
+} from '../../preview/preview-token';
 import { touchPreview } from './preview-activity';
 import type { RuntimeSite } from './runtime-data.service';
 
@@ -39,7 +44,11 @@ export class RuntimeSiteGuard implements CanActivate {
     const host = (req.headers.host ?? '').toLowerCase().replace(/:\d+$/, '');
     const suffix = previewHostSuffix(this.config);
     if (host.endsWith(suffix)) {
-      const id = verifyPreviewLabel(host.slice(0, -suffix.length), previewSecret(this.config));
+      const id = await verifyPreviewLabel(
+        host.slice(0, -suffix.length),
+        previewSecret(this.config),
+        (projectId) => previewEpochOf(this.db, projectId),
+      );
       if (!id) throw new NotFoundException('Preview expired');
       // Preview API runs in the owner's API process, never grants the visitor owner privileges.
       // SHARED-DATA-PLAN SD3: a project using another's data previews with its home's preview data and setup.

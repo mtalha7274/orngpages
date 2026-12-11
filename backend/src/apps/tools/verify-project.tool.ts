@@ -362,7 +362,7 @@ export class VerifyProjectTool implements IAgentTool<z.infer<typeof Input>> {
     const requirementFor = (id: string | undefined): ProjectRequirement | null =>
       requirements.find((r) => r.id === id) ?? umbrella;
 
-    const origin = new URL(previewUrlFor(this.config, project.id).url).origin;
+    const origin = new URL(previewUrlFor(this.config, project).url).origin;
     const browser = await chromium.launch();
     const contexts: BrowserContext[] = [];
     const results: JourneyResult[] = [];

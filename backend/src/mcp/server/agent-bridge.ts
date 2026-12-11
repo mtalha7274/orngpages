@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import type { ProjectRight } from '@repo/shared';
 import type { ToolContext, ToolResult } from '../../chat/tools/agent-tool.interface';
 import type { ProjectEntity } from '../../database/entities';
 import type { McpAuth } from '../oauth/oauth.service';
@@ -10,10 +11,16 @@ import { type McpErrorCode, McpToolError } from './mcp-error';
  * discovers providers, and a second instance would break it. The agent's tools, prompts and results are unchanged.
  */
 export function agentToolContext(
-  auth: Pick<McpAuth, 'userId' | 'grantId'>,
+  ctx: {
+    auth: Pick<McpAuth, 'userId' | 'grantId'>;
+    /** TEAMS-PLAN TM1.2: a shared project's person's rights, which the agent's tools check too; null for the owner. */
+    rights?: ReadonlySet<ProjectRight> | null;
+  },
   project: ProjectEntity,
 ): ToolContext {
+  const { auth } = ctx;
   return {
+    ...(ctx.rights ? { rights: ctx.rights } : {}),
     user: { id: auth.userId, email: '' },
     project,
     // Not a run: an outside app's call. Kept recognisable wherever a tool notes it (verify_project's evidence).

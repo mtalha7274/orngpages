@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { CAPABILITIES, CapabilityIdSchema, type CapabilityId } from '@repo/shared/app';
+import { OWNER_ONLY_CAPABILITIES } from '@repo/shared';
+import { notAllowed } from '../../chat/tools/tool-executor';
 import { AgentTool } from '../../chat/tools/agent-tool.decorator';
 import type {
   AgentTool as IAgentTool,
@@ -43,6 +45,11 @@ export class EnableCapabilityTool implements IAgentTool<EnableCapabilityInput> {
   }
 
   async execute(ctx: ToolContext, input: EnableCapabilityInput): Promise<ToolResult> {
+    // TEAMS-PLAN §3: capabilities that take money or keys are the owner's to turn on.
+    if (ctx.rights && !ctx.rights.has('owner')) {
+      const owners = input.capabilities.filter((id) => OWNER_ONLY_CAPABILITIES.includes(id));
+      if (owners.length > 0) return notAllowed(`turn on ${labels(owners)}`);
+    }
     try {
       const { enabled, added } = await this.capabilities.enable(
         ctx.project.id,

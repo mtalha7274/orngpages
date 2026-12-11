@@ -145,7 +145,9 @@ describe('J12 the app set in the browser (tier 1)', () => {
       }
     }
     await testApp.app.get(AppSeedService).ensureLoaded(project.id);
-    const url = new URL(previewUrlFor(testApp.app.get(AppConfigService), project.id).url);
+    const url = new URL(
+      previewUrlFor(testApp.app.get(AppConfigService), { id: project.id, previewEpoch: 0 }).url,
+    );
     return { base: `http://${url.hostname}:${port}`, projectId: project.id };
   }
 

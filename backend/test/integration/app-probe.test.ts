@@ -231,7 +231,9 @@ describe('the interaction probe', () => {
     );
     if (!result.ok) throw new Error(`saving ${label} failed: ${result.message}`);
     await testApp.app.get(AppSeedService).ensureLoaded(project.id);
-    const url = new URL(previewUrlFor(testApp.app.get(AppConfigService), project.id).url);
+    const url = new URL(
+      previewUrlFor(testApp.app.get(AppConfigService), { id: project.id, previewEpoch: 0 }).url,
+    );
     // Each probe starts under the per-minute request limits.
     const redis = testApp.app.get<Redis>(REDIS_CLIENT);
     const limits = await redis.keys('app-rate:*');

@@ -989,16 +989,19 @@ export class CodeStoreService {
         return { version: saved, notes };
       });
       const { version, notes } = result;
-      await this.events.publish(ownerId, {
-        type: 'page.updated',
-        projectId,
-        contentVersion: version.contentVersion,
-        // The owner's own edits (Edit text, Select) aren't highlighted: the preview scrolled to the section and
-        // flashed it after every word they changed (BUILDER-UI-PLAN BU6.8).
-        ...(meta.source === 'OWNER'
-          ? {}
-          : { changeSetId: version.id, affectedSectionIds: version.affectedSectionIds }),
-      });
+      await this.events.publishProject(
+        { id: projectId, userId: ownerId },
+        {
+          type: 'page.updated',
+          projectId,
+          contentVersion: version.contentVersion,
+          // The owner's own edits (Edit text, Select) aren't highlighted: the preview scrolled to the section and
+          // flashed it after every word they changed (BUILDER-UI-PLAN BU6.8).
+          ...(meta.source === 'OWNER'
+            ? {}
+            : { changeSetId: version.id, affectedSectionIds: version.affectedSectionIds }),
+        },
+      );
       await this.savedHooks.emit({
         projectId,
         ownerId,

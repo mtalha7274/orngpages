@@ -1,7 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
 import { type Browser, type BrowserContext, chromium, type Page } from 'playwright';
+import type { DataSource } from 'typeorm';
 import { AppConfigService } from '../../config/app-config.service';
-import { previewUrlFor } from '../../preview/preview-token';
+import { previewUrlForId } from '../../preview/preview-token';
 
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -31,7 +33,10 @@ class PreviewUnreachable extends Error {}
 export class StoreJourneyService {
   private readonly logger = new Logger(StoreJourneyService.name);
 
-  constructor(private readonly config: AppConfigService) {}
+  constructor(
+    private readonly config: AppConfigService,
+    @InjectDataSource() private readonly db: DataSource,
+  ) {}
 
   async run(projectId: string, expectedProducts: number): Promise<string[] | null> {
     let browser: Browser;
@@ -41,7 +46,7 @@ export class StoreJourneyService {
       this.logger.warn(`store_journey.no_browser ${String(error).slice(0, 200)}`);
       return null;
     }
-    const origin = new URL(previewUrlFor(this.config, projectId).url).origin;
+    const origin = new URL((await previewUrlForId(this.config, this.db, projectId)).url).origin;
     const started = Date.now();
     try {
       const journeys = Promise.all([

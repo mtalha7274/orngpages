@@ -15,7 +15,7 @@ import { ZodSerializerDto, ZodValidationPipe, createZodDto } from 'nestjs-zod';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
 import { NoImpersonation } from '../../auth/no-impersonation.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import { ProjectEntity } from '../../database/entities';
 import { OrngBotConnectClient } from './orngbot-connect.service';
 import { OrngBotIntegrationService } from './orngbot-integration.service';
@@ -27,7 +27,7 @@ class ProjectChatbotDto extends createZodDto(ProjectChatbotSchema) {}
  * chooses whether its popup shows on the site; everything else about the bot is managed in OrngBot.
  */
 @Controller('projects/:projectId/chatbot')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class OrngBotIntegrationController {
   constructor(
     private readonly integration: OrngBotIntegrationService,
@@ -35,6 +35,7 @@ export class OrngBotIntegrationController {
   ) {}
 
   @Get()
+  @NeedsRight('view')
   @ZodSerializerDto(ProjectChatbotDto)
   get(@CurrentProject() project: ProjectEntity) {
     return this.integration.state(project);

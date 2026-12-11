@@ -16,7 +16,8 @@ export interface McpConsentView {
     verified: boolean;
   };
   scopes: { id: McpScope; label: string }[];
-  projects: { id: string; name: string; status: string }[];
+  /** `sharedBy`: the owner's name, on a project someone shared with this account (TEAMS-PLAN TM1.2). */
+  projects: { id: string; name: string; status: string; sharedBy?: string }[];
   /** MCP-FIRST-PLAN MF3.4: the project the owner opened the connect card from (within 15 minutes), pre-ticked. */
   preselectedProjectIds: string[];
 }

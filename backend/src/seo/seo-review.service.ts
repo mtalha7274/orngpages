@@ -115,6 +115,7 @@ export class SeoReviewService {
     project: ProjectEntity,
     userId: string,
     change: UpdateSeoPageRequest,
+    actorUserId?: string,
   ): Promise<void> {
     const files = await this.code.readFiles(project.id);
     const raw = files.get(SITE_MANIFEST_PATH);
@@ -143,6 +144,7 @@ export class SeoReviewService {
       ],
       {
         source: 'OWNER',
+        ...(actorUserId ? { userId: actorUserId } : {}),
         summary: `Search ${change.title !== undefined && change.description !== undefined ? 'title and description' : change.title !== undefined ? 'title' : 'description'} for ${change.path === '/' ? 'the home page' : change.path}`,
       },
     );

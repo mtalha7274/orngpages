@@ -1,13 +1,14 @@
 import { type AnalyticsResponse, AnalyticsQuerySchema } from '@repo/shared';
 import { BadRequestException, Controller, Get, Header, Query, UseGuards } from '@nestjs/common';
 import { CurrentProject } from '../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { AnalyticsQueryService } from './analytics-query.service';
 import { AnalyticsCollectorService } from './collector.service';
 
 /** ANALYTICS-SEO-PLAN AS3.2: the owner's Analytics page. */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('view')
 @Controller('projects/:projectId/analytics')
 export class AnalyticsController {
   constructor(

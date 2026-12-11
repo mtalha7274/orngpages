@@ -4,13 +4,20 @@ import { InlineError } from '@/components/common/InlineError';
 import { isApiError } from '@/lib/api/errors';
 import { reportError } from '@/lib/sentry';
 import { NotFound } from './NotFound';
-import { isNotFoundError, isStaleBuildError, reloadForNewRelease } from './route-errors';
+import {
+  isNotFoundError,
+  isStaleBuildError,
+  reloadForNewRelease,
+  teamPausedOwner,
+} from './route-errors';
+import { TeamPaused } from './TeamPaused';
 
 /** Error element for a route segment: keeps the failure local and offers a retry. */
 export function RouteError() {
   const error = useRouteError();
   const revalidator = useRevalidator();
-  const notFound = isNotFoundError(error);
+  const paused = teamPausedOwner(error);
+  const notFound = isNotFoundError(error) || paused !== null;
 
   useEffect(() => {
     // A tab opened before a release asks for a file the release removed: load the new release instead.
@@ -20,6 +27,9 @@ export function RouteError() {
     }
   }, [error, notFound]);
 
+  if (paused) {
+    return <TeamPaused ownerName={paused.ownerName} />;
+  }
   if (notFound) {
     return <NotFound />;
   }

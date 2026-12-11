@@ -130,6 +130,7 @@ describe('project settings', () => {
       sentAt: null,
       lastAttemptAt: new Date().toISOString(),
       delivery: 'failed',
+      keepSender: false,
     };
     const { project, client } = setup(transfer);
     let cancelled = false;

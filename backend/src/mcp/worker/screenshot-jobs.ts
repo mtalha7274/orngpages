@@ -30,6 +30,7 @@ export const MCP_CHANGE_PICTURE_JOB = 'change-picture';
 
 export interface McpChangePictureJob {
   projectId: string;
+  /** The project's owner, whose screens (and members') hear the new picture. */
   userId: string;
   grantId: string;
 }

@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { askOwner, can } from '@/features/projects/access';
 import { useCanGoLive } from './can-go-live';
 import { changesSincePublish, PUBLISH_BUTTON_LABEL, publishButtonState } from './button-state';
 
@@ -82,14 +83,22 @@ export function PublishButton({ project, className }: PublishButtonProps) {
         collisionPadding={12}
         className="w-[min(22rem,calc(100vw-1.5rem))] p-4"
       >
-        <Suspense fallback={<div className="h-32" />}>
-          <PublishPanel
-            project={project}
-            autoStart={autoStart}
-            onClose={() => setOpen(false)}
-            onLockChange={setLocked}
-          />
-        </Suspense>
+        {can(project, 'publish') ? (
+          <Suspense fallback={<div className="h-32" />}>
+            <PublishPanel
+              project={project}
+              autoStart={autoStart}
+              onClose={() => setOpen(false)}
+              onLockChange={setLocked}
+            />
+          </Suspense>
+        ) : (
+          // TEAMS-PLAN §3: where a member looks for Publish, it says who turns it on.
+          <p className="text-sm text-muted-foreground">
+            Only people the owner lets publish can put changes live. Ask {askOwner(project)} to
+            publish, or to turn publishing on for you.
+          </p>
+        )}
       </PopoverContent>
     </Popover>
   );

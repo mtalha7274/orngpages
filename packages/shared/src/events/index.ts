@@ -107,6 +107,15 @@ export const ServerEventSchema = z.discriminatedUnion('type', [
     name: z.string(),
     clientName: z.string(),
   }),
+  /**
+   * TEAMS-PLAN TM1.4: the owner changed this person's access to a project they share: `removed` (or paused) closes
+   * it on their screens; `rights` reloads it with what they may do now.
+   */
+  z.object({
+    type: z.literal('project.access'),
+    projectId: z.string().min(1),
+    change: z.enum(['removed', 'rights']),
+  }),
   z.object({ type: z.literal('ping') }),
 ]);
 export type ServerEvent = z.infer<typeof ServerEventSchema>;

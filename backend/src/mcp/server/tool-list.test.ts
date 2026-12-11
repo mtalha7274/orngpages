@@ -49,6 +49,26 @@ describe('the tool list (MCP-FIRST-PLAN MF6.8)', () => {
     expect(names.toSorted()).toEqual([...TOOL_ORDER].toSorted());
   });
 
+  it("needs a right on a shared project for every tool with one (TEAMS-PLAN TM1.2), as the dashboard's", () => {
+    const rights = Object.fromEntries(tools.map((tool) => [tool.name, tool.right]));
+    // Reading or changing the code needs `code`; customers' data, publishing and the domain their switches.
+    expect(rights).toMatchObject({
+      read_files: 'code',
+      write_file: 'code',
+      apply_changes: 'code',
+      undo: 'code',
+      publish_project: 'publish',
+      connect_domain: 'domains',
+      list_contacts: 'customers',
+      use_project_data: 'owner',
+      update_project: 'owner',
+      create_project: null,
+      list_projects: null,
+    });
+    expect(tools.filter((tool) => tool.right === undefined)).toEqual([]);
+    expect(rights).toMatchSnapshot();
+  });
+
   it('keeps each description under 300 characters, ending in a full stop (MC11.8)', () => {
     for (const tool of tools) {
       expect([tool.name, tool.description.length <= 300, tool.description.endsWith('.')]).toEqual([

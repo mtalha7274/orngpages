@@ -3,7 +3,7 @@ import { ZodSerializerDto } from 'nestjs-zod';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
 import { EntitlementGuard } from '../auth/entitlement.guard';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { toProjectResponse } from '../projects/project-mapper';
 import { AppConfigService } from '../config/app-config.service';
@@ -19,18 +19,20 @@ export class DeploymentsController {
     private readonly config: AppConfigService,
   ) {}
 
-  @UseGuards(ProjectOwnerGuard)
+  @UseGuards(ProjectAccessGuard)
   @Get('projects/:projectId/publish-readiness')
+  @NeedsRight('view')
   @ZodSerializerDto(PublishReadinessDto)
   checkReadiness(@CurrentProject() project: ProjectEntity) {
     return this.readiness.check(project);
   }
 
-  @UseGuards(ProjectOwnerGuard, EntitlementGuard)
+  @UseGuards(ProjectAccessGuard, EntitlementGuard)
   @Post('projects/:projectId/deployments')
+  @NeedsRight('publish')
   @ZodSerializerDto(DeploymentDto)
-  create(@CurrentProject() project: ProjectEntity) {
-    return this.deployments.create(project, 'OWNER');
+  create(@CurrentProject() project: ProjectEntity, @CurrentUser() user: CurrentUserPayload) {
+    return this.deployments.create(project, 'OWNER', user.id);
   }
 
   @Get('deployments/:deploymentId')
@@ -39,8 +41,20 @@ export class DeploymentsController {
     return this.deployments.getForOwner(deploymentId, user.id);
   }
 
-  @UseGuards(ProjectOwnerGuard)
+  /** TEAMS-PLAN TM7: the owner's Undo on a member's publish (no `NeedsRight`: the owner's alone). */
+  @UseGuards(ProjectAccessGuard)
+  @Post('projects/:projectId/deployments/:deploymentId/undo-member-publish')
+  @HttpCode(204)
+  async undoMemberPublish(
+    @CurrentProject() project: ProjectEntity,
+    @Param('deploymentId') deploymentId: string,
+  ): Promise<void> {
+    await this.deployments.undoMemberPublish(project, deploymentId);
+  }
+
+  @UseGuards(ProjectAccessGuard)
   @Post('projects/:projectId/unpublish')
+  @NeedsRight('publish')
   @HttpCode(200)
   @ZodSerializerDto(UnpublishResponseDto)
   async unpublish(@CurrentProject() project: ProjectEntity) {

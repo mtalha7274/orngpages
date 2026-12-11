@@ -24,7 +24,7 @@ import type { Queue } from 'bullmq';
 import { createZodDto, ZodSerializerDto } from 'nestjs-zod';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { queueSiteRerender } from '../publishing/project-jobs';
 import { QUEUE_NAMES } from '../queue/queue-names';
@@ -38,7 +38,8 @@ class UpdateSeoPageDto extends createZodDto(UpdateSeoPageRequestSchema) {}
 class AddRedirectDto extends createZodDto(AddRedirectRequestSchema) {}
 
 /** ANALYTICS-SEO-PLAN AS1.7.6, AS1.9-AS1.11, AS4.3: the SEO & AI search page. */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('edit')
 @Controller('projects/:projectId')
 export class SeoController {
   constructor(
@@ -49,6 +50,7 @@ export class SeoController {
   ) {}
 
   @Get('seo')
+  @NeedsRight('view')
   @Header('Cache-Control', 'no-store')
   read(@CurrentProject() project: ProjectEntity): Promise<SeoReviewResponse> {
     return this.review.review(project);
@@ -61,7 +63,7 @@ export class SeoController {
     @CurrentUser() user: CurrentUserPayload,
     @Body() body: UpdateSeoPageDto,
   ): Promise<void> {
-    await this.review.updatePage(project, user.id, body);
+    await this.review.updatePage(project, project.userId, body, user.id);
   }
 
   @Post('seo/redirects')
@@ -99,6 +101,7 @@ export class SeoController {
   }
 
   @Get('search-settings')
+  @NeedsRight('view')
   @ZodSerializerDto(SearchSettingsDto)
   getSettings(@CurrentProject() project: ProjectEntity) {
     return this.settings.get(project);

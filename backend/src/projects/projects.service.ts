@@ -1,3 +1,4 @@
+import { ProjectAccess, type ProjectGrant, ProjectTeamEvents } from '../edition/ports';
 import { DEFAULT_PROJECT_NAME } from './project-name';
 import {
   IntakeAnswersSchema,
@@ -72,6 +73,8 @@ export class ProjectsService {
     @InjectQueue(QUEUE_NAMES.publishing) private readonly publishQueue: Queue,
     private readonly events: EventBus,
     private readonly chatPolicy: BuilderChatPolicy,
+    private readonly access: ProjectAccess,
+    private readonly teamEvents: ProjectTeamEvents,
   ) {}
 
   /** MCP-FIRST-PLAN MF5: "Your sites" in the owner's other tabs (and a connected AI's new project) shows at once. */
@@ -183,8 +186,13 @@ export class ProjectsService {
         .filter((project) => project.codeVersionId && thumbnailStale(project))
         .map((project) => this.lifecycle.requestThumbnail(project.id).catch(() => undefined)),
     );
+    // TEAMS-PLAN TM1: projects others share with this person ("Shared with you"; none on a single-owner install).
+    const shared = await this.access.shared(userId);
     return {
       items: await Promise.all(projects.map((project) => this.toResponse(project))),
+      shared: await Promise.all(
+        shared.map(async (grant) => this.withAccess(grant, await this.toResponse(grant.project))),
+      ),
       deleted: await this.lifecycle.listDeleted(userId),
       // OS1.4: left out when there's no limit (a single-owner install).
       maxProjects: (await projectCap(this.projects.manager, this.config, userId)) ?? undefined,
@@ -198,8 +206,15 @@ export class ProjectsService {
     return this.toResponse(restored);
   }
 
-  async get(project: ProjectEntity) {
-    return this.toResponse(project);
+  /** TEAMS-PLAN TM1: a project someone else owns carries the person's rights (the dashboard hides the rest). */
+  async get(grant: ProjectGrant) {
+    return this.withAccess(grant, await this.toResponse(grant.project));
+  }
+
+  private withAccess<T extends object>(grant: ProjectGrant, response: T) {
+    return grant.owner
+      ? response
+      : { ...response, access: { rights: [...grant.rights], ownerName: grant.ownerName } };
   }
 
   /** The browser tab icon the owner picked (an uploaded image), and what a live site shows without one. */
@@ -286,6 +301,8 @@ export class ProjectsService {
   async delete(project: ProjectEntity): Promise<void> {
     await this.lifecycle.softDelete(project);
     await this.listChanged(project.userId);
+    // TEAMS-PLAN TM6 (§7): the people it's shared with lose it now and are told; its invites end.
+    await this.teamEvents.deleted(project);
   }
 
   async patchIntake(project: ProjectEntity, patch: IntakeDraft) {

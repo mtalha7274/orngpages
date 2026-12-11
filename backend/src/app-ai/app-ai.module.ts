@@ -18,7 +18,7 @@ import { AppAiService } from './app-ai.service';
  */
 @Module({
   imports: [
-    // ProjectEntity: the owner tab's `ProjectOwnerGuard`.
+    // ProjectEntity: the owner tab's `ProjectAccessGuard`.
     TypeOrmModule.forFeature([AiKeyEntity, ProjectEntity]),
     AiModule,
     RedisModule,

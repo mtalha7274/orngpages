@@ -11,6 +11,10 @@ export interface OutOfCreditsProps {
   debtMicros?: number;
   onContinue?: () => void;
   resumable?: boolean;
+  /** TEAMS-PLAN TM4: set on a member's run: the credits are this owner's, so the card says to ask them. */
+  ownerName?: string;
+  /** TM4: the owner's monthly limit for this member is reached. */
+  memberLimit?: boolean;
 }
 
 /** Plans and credits (hosted, OS0.2). Null in an edition without them: every owner may publish, nothing is metered. */
@@ -99,4 +103,9 @@ export interface DashboardEdition {
   ProjectsNudge: ComponentType | null;
   /** Other ways to start a project (none self-hosted). */
   startChoices: StartChoice[];
+  /**
+   * TEAMS-PLAN TM1.5: the Team section in a project's settings (hosted): members and invites for the owner, Leave for
+   * someone the project is shared with. None self-hosted: one owner per install.
+   */
+  ProjectTeam: ComponentType<{ project: Project }> | null;
 }

@@ -60,6 +60,30 @@ describe('app routes', () => {
     ).toBeInTheDocument();
   });
 
+  it('tells a paused member why the shared project is closed (TEAMS-PLAN TM8.4)', async () => {
+    useAuthStore.getState().setSession(testSession);
+    server.use(
+      http.get(apiUrl('/projects/shared-paused'), () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'TEAM_PAUSED',
+              message: 'Paused',
+              details: { ownerName: 'Pat' },
+            },
+          },
+          { status: 403 },
+        ),
+      ),
+    );
+    renderApp('/projects/shared-paused');
+
+    expect(
+      await screen.findByRole('heading', { name: 'This project is paused for you' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Pat’s plan doesn’t include a team right now/)).toBeInTheDocument();
+  });
+
   it('shows the 404 page for unknown URLs', async () => {
     renderApp('/definitely/not/a/page');
 

@@ -15,7 +15,7 @@ import type { AppFile } from '@repo/shared/app';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { CurrentProject } from '../../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import type { ProjectEntity } from '../../database/entities';
 import { StorageService } from '../../storage/storage.service';
 import { AppDbService } from '../app-db.service';
@@ -43,8 +43,9 @@ function uploadedAt(id: string): string {
 }
 
 /** CAPABILITIES-PLAN CB10: Cloud → Files, the uploads visitors made on the project's app (preview or live). */
+@NeedsRight('customers')
 @Controller('projects/:projectId/app/files')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class RuntimeFilesController {
   constructor(
     private readonly db: AppDbService,

@@ -23,6 +23,7 @@ import { projectHomePath } from '@/features/projects/home-redirect';
 import { SITE_STATUS_LABEL, siteStatus } from '@/features/projects/site-status';
 import { cn } from '@/lib/utils';
 import { PublishButton } from '@/features/publish/PublishButton';
+import { can } from '@/features/projects/access';
 import { ShareMenu } from '@/features/share/ShareMenu';
 import { SidebarToggleButton } from '@/features/app-shell/SidebarToggle';
 import { TABLET_CHAT_PX, useChatWidthStore } from './chat-width-store';
@@ -231,8 +232,8 @@ export function TopBar({
           <ViewToggle
             projectId={project.id}
             view={view}
-            showCode={project.codeView !== false}
-            showTerminal={project.terminal === true}
+            showCode={project.codeView !== false && can(project, 'code')}
+            showTerminal={project.terminal === true && can(project, 'owner')}
           />
         </div>
         {view === 'code' ? (

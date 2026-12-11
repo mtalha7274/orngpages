@@ -19,7 +19,7 @@ export function getContext(): RequestContext {
   return storage.getStore() ?? {};
 }
 
-/** Adds to the *current* request's context — used by `JwtAuthGuard`/`ProjectOwnerGuard` once they know
+/** Adds to the *current* request's context — used by `JwtAuthGuard`/`ProjectAccessGuard` once they know
  * `userId`/`projectId`, which isn't yet available when the context is first opened in middleware. A no-op
  * outside a `runWithContext` call (e.g. in a unit test that constructs a guard directly). */
 export function updateContext(patch: Partial<RequestContext>): void {

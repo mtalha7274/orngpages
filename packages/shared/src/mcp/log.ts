@@ -188,6 +188,9 @@ export interface LogEntryDto {
   readAt: string | null;
   readBy: string | null;
   createdAt: string;
+  /** TEAMS-PLAN TM3: the name of the person the project is shared with who wrote it or made the change; absent for
+   * the owner's own entries and the apps'. */
+  actorName?: string | null;
 }
 
 export interface LogPageDto {
@@ -204,6 +207,11 @@ export interface LogPageDto {
   working?: LogWorking[];
   /** MF11.8: the saved changes on this page's cards that were undone since. */
   undone?: string[];
+  /** TEAMS-PLAN TM7: the live deployment (null when unpublished), so a member's publish card offers Undo only while
+   * its version is still the one live. */
+  liveDeploymentId?: string | null;
+  /** TEAMS-PLAN TM7.3: the project is shared with someone, so the timeline shows even where connecting an AI doesn't. */
+  team?: boolean;
 }
 
 /** MF4.9: what the owner sees while their AI works: who, since when, and what it's doing now in plain words. */

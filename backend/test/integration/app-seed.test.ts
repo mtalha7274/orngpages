@@ -74,7 +74,9 @@ describe('app sample data in the preview (J4, J5)', () => {
 
   /** The runtime API as the builder's preview frame calls it. */
   function preview(projectId: string, method: 'get' | 'post', path: string, session?: string) {
-    const url = new URL(previewUrlFor(testApp.app.get(AppConfigService), projectId).url);
+    const url = new URL(
+      previewUrlFor(testApp.app.get(AppConfigService), { id: projectId, previewEpoch: 0 }).url,
+    );
     const client = request(server());
     const req = client[method](`/_api/v1/${path}`)
       .set('Host', url.host)

@@ -29,9 +29,10 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { AiBudgetService } from '../ai/ai-budget.service';
-import { CurrentProject } from '../auth/current-project.decorator';
+import { CurrentGrant, CurrentProject } from '../auth/current-project.decorator';
+import type { ProjectGrant } from '../edition/ports';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import { AppConfigService } from '../config/app-config.service';
 import type { ProjectEntity } from '../database/entities';
 import { TextAttachmentsService } from './attachments/text-attachments.service';
@@ -57,7 +58,8 @@ const PING_INTERVAL_MS = 15_000;
 
 /** AGENT-PLAN §6: chats, messages, runs and the resumable run stream. Every route is project-scoped and
  * owner-guarded. */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('chat')
 @Controller('projects/:projectId')
 export class AgentController {
   constructor(
@@ -80,10 +82,11 @@ export class AgentController {
   @Throttle(SUBMIT_THROTTLE)
   async saveDetails(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Body() body: DetailsSubmissionDto,
   ): Promise<SaveDetailsResponse> {
     if (body.sessionId) {
-      await this.sessions.require(project.id, body.sessionId);
+      await this.sessions.require(project.id, body.sessionId, grant);
     }
     return this.details.save(project, body);
   }
@@ -93,45 +96,50 @@ export class AgentController {
   @HttpCode(204)
   async skipDetails(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('sessionId') sessionId: string,
     @Param('formId') formId: string,
   ): Promise<void> {
-    const session = await this.sessions.require(project.id, sessionId);
+    const session = await this.sessions.require(project.id, sessionId, grant);
     await this.details.skip(session.id, formId);
   }
 
   @Get('sessions')
   async listSessions(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Query() query: ListSessionsQueryDto,
   ): Promise<AgentSessionList> {
-    return { items: await this.sessions.list(project.id, query.status) };
+    return { items: await this.sessions.list(project.id, query.status, grant) };
   }
 
   @Post('sessions')
   createSession(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Body() body: CreateSessionRequestDto,
   ): Promise<AgentSession> {
-    return this.sessions.create(project, body.title);
+    return this.sessions.create(project, body.title, grant.userId);
   }
 
   @Patch('sessions/:sessionId')
   updateSession(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('sessionId') sessionId: string,
     @Body() body: UpdateSessionRequestDto,
   ): Promise<AgentSession> {
-    return this.sessions.update(project, sessionId, body);
+    return this.sessions.update(project, sessionId, body, grant);
   }
 
   @Get('sessions/:sessionId/messages')
   async listMessages(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('sessionId') sessionId: string,
     @Query() query: ListMessagesQueryDto,
   ): Promise<MessagesPage> {
-    const session = await this.sessions.require(project.id, sessionId);
+    const session = await this.sessions.require(project.id, sessionId, grant);
     const live = await this.runs.liveRunIds(session.id);
     return this.messages.page(session.id, query.before ?? null, query.limit, live);
   }
@@ -140,11 +148,12 @@ export class AgentController {
   @Get('sessions/:sessionId/messages/:messageId/files/:fileId')
   async textFile(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('sessionId') sessionId: string,
     @Param('messageId') messageId: string,
     @Param('fileId') fileId: string,
   ): Promise<TextFileDto> {
-    const session = await this.sessions.require(project.id, sessionId);
+    const session = await this.sessions.require(project.id, sessionId, grant);
     const file = await this.textAttachments.findInMessage(session.id, messageId, fileId);
     if (!file) {
       throw new NotFoundException({
@@ -170,11 +179,12 @@ export class AgentController {
   @Throttle(SUBMIT_THROTTLE)
   async submit(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @CurrentUser() user: CurrentUserPayload,
     @Param('sessionId') sessionId: string,
     @Body() body: SubmitMessageRequestDto,
   ): Promise<SubmitMessageResponse> {
-    const session = await this.sessions.require(project.id, sessionId);
+    const session = await this.sessions.require(project.id, sessionId, grant);
     await this.budget.assertWithinBudget(project.userId);
     // MCP-SERVER-PLAN 6.3 (MC0.3): an outside AI tool is changing the project; the owner takes over first. Only with
     // the MCP server on (otherwise this isn't reached), and one Redis read when nobody holds the project.
@@ -198,13 +208,14 @@ export class AgentController {
   @Get('sessions/:sessionId/stream')
   async stream(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('sessionId') sessionId: string,
     @Headers('last-event-id') lastEventId: string | undefined,
     @Query('runId') runIdParam: string | undefined,
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
-    const session = await this.sessions.require(project.id, sessionId);
+    const session = await this.sessions.require(project.id, sessionId, grant);
     const [, runPart, entryPart] = /^(?:([^:]+):)?(.+)$/.exec(lastEventId ?? '') ?? [];
     const requested = runIdParam ?? runPart;
     const run = requested
@@ -258,9 +269,10 @@ export class AgentController {
   @HttpCode(200)
   async abort(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('runId') runId: string,
   ): Promise<{ ok: true }> {
-    await this.runs.abort(project, runId);
+    await this.runs.abort(project, runId, grant);
     return { ok: true };
   }
 
@@ -268,9 +280,10 @@ export class AgentController {
   @HttpCode(200)
   async cancel(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('runId') runId: string,
   ): Promise<{ ok: true }> {
-    await this.runs.cancelQueued(project, runId);
+    await this.runs.cancelQueued(project, runId, grant);
     return { ok: true };
   }
 
@@ -278,12 +291,13 @@ export class AgentController {
   @HttpCode(202)
   async approve(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @CurrentUser() user: CurrentUserPayload,
     @Param('runId') runId: string,
     @Body() body: ApprovalRequestDto,
   ): Promise<SubmitMessageResponse> {
     await this.budget.assertWithinBudget(project.userId);
-    return this.runs.answerApproval(project, runId, body, user.impersonationId ?? null);
+    return this.runs.answerApproval(project, runId, body, grant, user.impersonationId ?? null);
   }
 
   /** Ops/test only (§6): force-compact a chat. Refused in production. */
@@ -291,12 +305,13 @@ export class AgentController {
   @HttpCode(202)
   async compact(
     @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
     @Param('sessionId') sessionId: string,
   ): Promise<{ queued: true }> {
     if (this.config.get('core').NODE_ENV === 'production') {
       throw new ForbiddenException({ code: 'FORBIDDEN', message: 'Not available.' });
     }
-    const session = await this.sessions.require(project.id, sessionId);
+    const session = await this.sessions.require(project.id, sessionId, grant);
     await this.runs.requestCompaction(session.id);
     return { queued: true };
   }

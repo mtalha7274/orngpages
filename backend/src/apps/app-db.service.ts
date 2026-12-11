@@ -88,6 +88,19 @@ export class AppDbService implements OnModuleInit, OnModuleDestroy {
     return this.own !== null;
   }
 
+  /** TEAMS-PLAN TM8.3: the collections' kinds the live site runs with (the active deployment's), none before a
+   * publish. Read from the main login: deployments aren't app data. */
+  async publishedKinds(projectId: string): Promise<Record<string, string>> {
+    const rows = await this.main.query<{ kinds: Record<string, string> | null }[]>(
+      `SELECT (SELECT jsonb_object_agg(c.key, c.value ->> 'kind')
+                 FROM jsonb_each(d."appDefinition" -> 'schema' -> 'collections') c) AS kinds
+         FROM projects p JOIN deployments d ON d.id = p."activeDeploymentId"
+        WHERE p.id = $1`,
+      [projectId],
+    );
+    return rows[0]?.kinds ?? {};
+  }
+
   /**
    * SHARED-DATA-PLAN SD1.2: the project whose data `projectId` uses: its data home when it's linked to one (same owner,
    * home not deleted), else itself. Read through a short cache; `forgetDataHomes` drops an entry when a link changes.
