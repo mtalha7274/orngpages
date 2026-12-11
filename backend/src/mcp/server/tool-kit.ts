@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { ProjectPart, ServerEvent } from '@repo/shared';
+import type { ProjectPart, ProjectRight, ServerEvent } from '@repo/shared';
 import type { McpScope, OwnerHint } from '@repo/shared/mcp';
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
@@ -35,6 +35,12 @@ export interface McpCallContext {
   auth: McpAuth;
   /** Set by a tool once it resolved its project, for the audit row. */
   projectId: string | null;
+  /** TEAMS-PLAN TM1.2: the resolved project's owner, whose screens (and members') hear the call's effects. */
+  ownerId: string | null;
+  /** TEAMS-PLAN TM1.2: the rights of someone the project is shared with; null for the owner (every right). */
+  rights: ReadonlySet<ProjectRight> | null;
+  /** The right the tool needs on a shared project (`McpToolDef.right`). */
+  right: ProjectRight | null;
 }
 
 /**
@@ -43,9 +49,10 @@ export interface McpCallContext {
  */
 export type McpEffect = ProjectPart | 'projects';
 
-/** Where the effects go: the owner's live event stream (`EventBus`). */
+/** Where the effects go: the account's own live stream, and a project's (its owner and members, TM1.4). */
 export interface McpEventSink {
   publish(userId: string, event: ServerEvent): Promise<void>;
+  publishProject(project: { id: string; userId: string }, event: ServerEvent): Promise<void>;
 }
 
 /** One MCP tool: its scope, schemas, hints and what it does. Results are structured JSON, never instructions. */
@@ -54,6 +61,11 @@ export interface McpToolDef<I extends z.ZodObject = z.ZodObject, O extends z.Zod
   title: string;
   description: string;
   scope: McpScope;
+  /**
+   * TEAMS-PLAN TM1.2 (§3): the right it needs on a project someone shared with this account; null for a tool with no
+   * project (or one that checks per project itself). The owner holds every right.
+   */
+  right: ProjectRight | null;
   annotations: McpToolHints;
   input: I;
   output: O;
@@ -150,20 +162,28 @@ export function effectEvents(
 async function publishEffects(
   sink: McpEventSink | undefined,
   def: McpToolDef,
-  auth: McpAuth,
-  projectId: string | null,
+  ctx: McpCallContext,
 ): Promise<void> {
   if (!sink || def.effectsSentByService) return;
-  for (const event of effectEvents(def.effects, projectId)) {
+  for (const event of effectEvents(def.effects, ctx.projectId)) {
     try {
       // oxlint-disable-next-line no-await-in-loop -- at most two events, in order
-      await sink.publish(auth.userId, event);
+      await (event.type === 'project.changed' && ctx.ownerId
+        ? sink.publishProject({ id: event.projectId, userId: ctx.ownerId }, event)
+        : sink.publish(ctx.auth.userId, event));
     } catch (error) {
       logger.warn(
         `mcp.tool.event_failed tool=${def.name} ${error instanceof Error ? error.message : String(error)}`,
       );
     }
   }
+}
+
+/** The `projectId` a call sent, before it's checked (the allowance only reads it). */
+function sentProjectId(input: unknown): string | null {
+  if (!input || typeof input !== 'object') return null;
+  const value = (input as { projectId?: unknown }).projectId;
+  return typeof value === 'string' ? value : null;
 }
 
 /**
@@ -183,12 +203,21 @@ export async function runTool(
     events?: McpEventSink;
     /** MF4: the project's log (activity) and the owner's hint on the result. */
     log?: McpLogHook;
-    /** The account's own allowance (Free's calls an hour and a day); throws `McpToolError` once it's used up. */
-    allowance?: (userId: string) => Promise<void>;
+    /**
+     * The account's own allowance (Free's calls an hour and a day); throws `McpToolError` once it's used up. Gets the
+     * call's `projectId` as sent (unchecked): work on a project shared with the account counts against its owner.
+     */
+    allowance?: (userId: string, projectId: string | null) => Promise<void>;
   },
 ): Promise<CallToolResultLike> {
   const started = Date.now();
-  const ctx: McpCallContext = { auth, projectId: null };
+  const ctx: McpCallContext = {
+    auth,
+    projectId: null,
+    ownerId: null,
+    rights: null,
+    right: def.right,
+  };
   let result: CallToolResultLike;
   let code: string | null = null;
   let output: unknown;
@@ -220,7 +249,7 @@ export async function runTool(
       }
     }
     // Counted only once the per-minute limits let the call through.
-    await deps.allowance?.(auth.userId);
+    await deps.allowance?.(auth.userId, sentProjectId(input));
     const parsed = def.input.safeParse(input ?? {});
     if (!parsed.success) {
       throw new McpToolError(
@@ -272,9 +301,15 @@ export async function runTool(
       );
     }
   }
-  if (code === null) await publishEffects(deps.events, def, auth, ctx.projectId);
-  if (deps.log && ctx.projectId) {
-    const hint = await deps.log.afterCall(def, auth, ctx.projectId, output, code === null);
+  if (code === null) await publishEffects(deps.events, def, ctx);
+  if (deps.log && ctx.projectId && ctx.ownerId) {
+    const hint = await deps.log.afterCall(
+      def,
+      auth,
+      { id: ctx.projectId, userId: ctx.ownerId },
+      output,
+      code === null,
+    );
     if (hint) result = addOwnerHint(result, hint);
   }
   await deps.audit.record({

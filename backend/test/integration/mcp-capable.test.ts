@@ -228,7 +228,7 @@ describe('MCP tools as capable as our chat (MCP-FIRST-PLAN MF6, MF8)', () => {
     });
     const fromAgent = await new ListRecordsTool(testApp.app.get(AppRecordsService)).execute(
       agentToolContext(
-        { userId: user.id, grantId: 'g' },
+        { auth: { userId: user.id, grantId: 'g' } },
         await dataSource.getRepository(ProjectEntity).findOneByOrFail({ id: project.id }),
       ),
       { collection: 'menu' },

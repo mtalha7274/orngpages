@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminAuditModule } from '../admin/admin-audit.module';
 import { AppRecordsModule } from '../apps/app-records.module';
 import { StoreOwnerModule } from '../apps/store/store-owner.module';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { ContactEntity, ProjectEntity, ProjectLogEntryEntity } from '../database/entities';
 import { DataExportController } from './data-export.controller';
 import { DataExportService } from './data-export.service';
@@ -17,6 +17,6 @@ import { DataExportService } from './data-export.service';
     AdminAuditModule,
   ],
   controllers: [DataExportController],
-  providers: [DataExportService, ProjectOwnerGuard],
+  providers: [DataExportService, ProjectAccessGuard],
 })
 export class DataExportModule {}

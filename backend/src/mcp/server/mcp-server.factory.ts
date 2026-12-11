@@ -20,6 +20,7 @@ import { assertFreeCallAllowed } from './free-limits';
 import { KIT_TOPICS, kitReferenceTopic } from './instructions';
 import { McpLogBridge } from './log-bridge';
 import { McpLogTools } from './log.tools';
+import { McpProjectAccess } from './project-access';
 import { McpReadTools } from './read.tools';
 import { McpProjectTools } from './project.tools';
 import { McpBusinessTools } from './business.tools';
@@ -121,6 +122,7 @@ export class McpServerFactory implements OnModuleDestroy {
     private readonly config: AppConfigService,
     private readonly events: EventBus,
     private readonly entitlements: EntitlementService,
+    private readonly projectAccess: McpProjectAccess,
   ) {}
 
   /** Every tool, in a fixed order (the spec asks for a deterministic `tools/list`): MCP-SERVER-PLAN 15.2's. */
@@ -183,12 +185,14 @@ export class McpServerFactory implements OnModuleDestroy {
             audit: this.audit,
             events: this.events,
             log: this.logBridge,
-            allowance: async (userId) =>
-              assertFreeCallAllowed(
+            allowance: async (userId, projectId) => {
+              if (await this.projectAccess.onSharedProject(userId, projectId)) return;
+              await assertFreeCallAllowed(
                 this.limiter,
                 userId,
                 await this.entitlements.currentPlan(userId),
-              ),
+              );
+            },
             challenge: (scope, description) =>
               bearerChallenge(mcpUrls(this.config), 'insufficient_scope', [scope], description),
           }) as never,

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { ProjectEntity } from '../database/entities';
 import { ContactsController } from './contacts.controller';
 import { ContactsModule } from './contacts.module';
@@ -9,6 +9,6 @@ import { ContactsModule } from './contacts.module';
 @Module({
   imports: [TypeOrmModule.forFeature([ProjectEntity]), ContactsModule],
   controllers: [ContactsController],
-  providers: [ProjectOwnerGuard],
+  providers: [ProjectAccessGuard],
 })
 export class ContactsApiModule {}

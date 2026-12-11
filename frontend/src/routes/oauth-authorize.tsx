@@ -130,7 +130,15 @@ function ConsentForm({ requestId, view }: { requestId: string; view: McpConsentV
                         )
                       }
                     />
-                    <span>{project.name}</span>
+                    <span>
+                      {project.name}
+                      {project.sharedBy ? (
+                        <span className="text-muted-foreground">
+                          {' '}
+                          · shared by {project.sharedBy}
+                        </span>
+                      ) : null}
+                    </span>
                   </label>
                 </li>
               ))}
@@ -143,7 +151,11 @@ function ConsentForm({ requestId, view }: { requestId: string; view: McpConsentV
               checked={allProjects}
               onChange={(event) => setAllProjects(event.target.checked)}
             />
-            <span>All my projects, including new ones</span>
+            <span>
+              {projects.some((project) => project.sharedBy)
+                ? 'All my projects and those shared with me, including new ones'
+                : 'All my projects, including new ones'}
+            </span>
           </label>
 
           <p className="mt-8 text-sm text-muted-foreground">

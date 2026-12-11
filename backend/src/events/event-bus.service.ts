@@ -1,6 +1,7 @@
 import type { ServerEvent } from '@repo/shared';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type Redis from 'ioredis';
+import { ProjectAccess } from '../edition/ports';
 import { REDIS_CLIENT, REDIS_SUBSCRIBER } from '../redis/redis.module';
 
 function channelFor(userId: string): string {
@@ -37,6 +38,8 @@ export class EventBus {
   constructor(
     @Inject(REDIS_CLIENT) private readonly client: Redis,
     @Inject(REDIS_SUBSCRIBER) private readonly subscriber: Redis,
+    // Absent in the sites host, which has no edition ports and publishes only the owner's notifications.
+    @Optional() private readonly access?: ProjectAccess,
   ) {
     this.subscriber.on('message', (channel: string, message: string) => {
       const listeners = this.listeners.get(channel);
@@ -69,6 +72,17 @@ export class EventBus {
       channelFor(userId),
       JSON.stringify({ id, event } satisfies ReplayedEvent),
     );
+  }
+
+  /**
+   * TEAMS-PLAN TM1.4: a change to one project, for everyone who sees it: the owner and the people it's shared with,
+   * read at each publish (no cache), so a removed member's stream gets nothing more. Each lands in the person's own
+   * stream, so a reconnect replays it as before.
+   */
+  async publishProject(project: { id: string; userId: string }, event: ServerEvent): Promise<void> {
+    const members = (await this.access?.members(project.id)) ?? [];
+    const audience = new Set([project.userId, ...members]);
+    await Promise.all([...audience].map((userId) => this.publish(userId, event)));
   }
 
   /** Events strictly after `afterId` (exclusive), oldest first — for a reconnecting client's `Last-Event-ID`

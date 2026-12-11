@@ -1,8 +1,9 @@
+import type { Project } from '@repo/shared';
 import type { LogEntryDto, LogPageDto } from '@repo/shared/mcp';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it, vi } from 'vitest';
-import { testSession } from '@/test/fixtures';
+import { buildProject, testSession } from '@/test/fixtures';
 import { server } from '@/test/msw/server';
 import { renderWithProviders } from '@/test/render';
 import { useLiveStore } from '@/features/agent/live-store';
@@ -506,5 +507,58 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+function serveProject(project: Partial<Project>) {
+  server.use(
+    http.get('*/api/v1/projects/:projectId', () => HttpResponse.json(buildProject(project))),
+  );
+}
+
+describe("a member's publish (TEAMS-PLAN TM7)", () => {
+  const card = entry({
+    id: 'p1',
+    author: 'SYSTEM',
+    clientName: null,
+    text: 'Published the site',
+    data: { memberChange: 'publish', deploymentId: 'dep-2' },
+    actorName: 'Sam',
+  });
+
+  it('offers the owner Undo while the version is live, and sends it', async () => {
+    serve({ entries: [card], liveDeploymentId: 'dep-2' });
+    serveProject({});
+    const undone: string[] = [];
+    server.use(
+      http.post(
+        '*/api/v1/projects/:projectId/deployments/:deploymentId/undo-member-publish',
+        ({ params }) => {
+          undone.push(String(params.deploymentId));
+          return new HttpResponse(null, { status: 204 });
+        },
+      ),
+    );
+    renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
+    expect(await screen.findByText('published the site')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(undone).toEqual(['dep-2']));
+  });
+
+  it('shows no Undo once another version is live, or to a member', async () => {
+    serve({ entries: [card], liveDeploymentId: 'dep-3' });
+    serveProject({});
+    const view = renderWithProviders(<ProjectLogPanel projectId="project-1" />, {
+      session: testSession,
+    });
+    await screen.findByText('published the site');
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+    view.unmount();
+
+    serve({ entries: [card], liveDeploymentId: 'dep-2' });
+    serveProject({ access: { rights: ['view', 'publish'], ownerName: 'Pat' } });
+    renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
+    await screen.findByText('published the site');
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
   });
 });

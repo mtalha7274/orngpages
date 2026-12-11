@@ -12,14 +12,15 @@ import {
 import type { Response } from 'express';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import { Public } from '../../auth/public.decorator';
 import type { ProjectEntity } from '../../database/entities';
 import { CodeViewEnabledGuard } from '../code-view-enabled.guard';
 import { CodeExportService } from './code-export.service';
 
 /** CODE-EXPORT-PLAN CE3: what the download holds, and a one-time link to it. Every plan, Free included (CE0.4). */
-@UseGuards(CodeViewEnabledGuard, ProjectOwnerGuard)
+@UseGuards(CodeViewEnabledGuard, ProjectAccessGuard)
+@NeedsRight('code')
 @Controller('projects/:projectId/code/export')
 export class CodeExportController {
   constructor(private readonly exports: CodeExportService) {}

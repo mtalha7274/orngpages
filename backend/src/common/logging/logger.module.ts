@@ -74,7 +74,7 @@ export function redactUrlSecrets(url: string): string {
             genReqId: (req) =>
               (req as { headers: Record<string, string> }).headers['x-request-id'] || randomUUID(),
             // B14.2.2: merges the current request's async-local context (requestId, userId once
-            // JwtAuthGuard sets it, projectId once ProjectOwnerGuard sets it) onto every log line emitted
+            // JwtAuthGuard sets it, projectId once ProjectAccessGuard sets it) onto every log line emitted
             // during that request — not just pino-http's own request/response lines — without threading it
             // through every individual `Logger.log()` call by hand.
             mixin: () => getContext(),

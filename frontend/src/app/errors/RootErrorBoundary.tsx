@@ -4,11 +4,18 @@ import { Button } from '@/components/ui/button';
 import { revealApp } from '@/lib/prerender-handoff';
 import { reportError } from '@/lib/sentry';
 import { NotFound } from './NotFound';
-import { isNotFoundError, isStaleBuildError, reloadForNewRelease } from './route-errors';
+import {
+  isNotFoundError,
+  isStaleBuildError,
+  reloadForNewRelease,
+  teamPausedOwner,
+} from './route-errors';
+import { TeamPaused } from './TeamPaused';
 
 export function RootErrorBoundary() {
   const error = useRouteError();
-  const notFound = isNotFoundError(error);
+  const paused = teamPausedOwner(error);
+  const notFound = isNotFoundError(error) || paused !== null;
   // The app failed before its first screen: show this instead of leaving the prerendered page up (MS2.6).
   useLayoutEffect(() => revealApp(), []);
 
@@ -20,6 +27,9 @@ export function RootErrorBoundary() {
     }
   }, [error, notFound]);
 
+  if (paused) {
+    return <TeamPaused ownerName={paused.ownerName} />;
+  }
   if (notFound) {
     return <NotFound />;
   }

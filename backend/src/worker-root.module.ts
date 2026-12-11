@@ -48,7 +48,7 @@ export class WorkerRootModule {
             'redis',
             'storage',
             'mail',
-            // The agent's tools import `AuthModule` (for `ProjectOwnerGuard` in their own modules).
+            // The agent's tools import `AuthModule` (for `ProjectAccessGuard` in their own modules).
             'auth',
             'stock',
             'ai',

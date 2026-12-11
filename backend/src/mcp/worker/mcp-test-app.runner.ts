@@ -28,15 +28,14 @@ export class McpTestAppRunner {
   }
 
   async run(job: McpTestAppJob): Promise<ToolResult> {
-    const project = await this.projects.findOne({
-      where: { id: job.projectId, userId: job.userId },
-    });
+    // The tool checked the person's access when it queued the job (TEAMS-PLAN TM1.2: a member's AI too).
+    const project = await this.projects.findOne({ where: { id: job.projectId } });
     if (!project || project.deletedAt) {
       return { ok: false, error: { code: 'NOT_FOUND', message: 'The project is gone.' } };
     }
     const input = VerifyProjectInputSchema.parse(job.input);
     return this.verify.execute(
-      agentToolContext({ userId: job.userId, grantId: job.grantId }, project),
+      agentToolContext({ auth: { userId: job.userId, grantId: job.grantId } }, project),
       input,
     );
   }

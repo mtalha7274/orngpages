@@ -63,6 +63,13 @@ export class ProjectEntity extends BaseEntity {
   @Column({ type: 'text', array: true, default: () => "'{}'" })
   codeLockedPaths!: string[];
 
+  /**
+   * TEAMS-PLAN TM1.2: signed into the preview address; bumped when someone is removed from the project or it moves,
+   * which ends every address handed out before (`bumpPreviewEpoch`).
+   */
+  @Column({ type: 'integer', default: 0 })
+  previewEpoch!: number;
+
   @Column({ type: 'timestamptz', nullable: true })
   intakeCompletedAt!: Date | null;
 

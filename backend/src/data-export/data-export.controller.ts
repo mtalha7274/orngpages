@@ -5,7 +5,7 @@ import type { Response } from 'express';
 import { AdminAuditService } from '../admin/admin-audit.service';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { objectsToCsv, USER_COLUMNS, usersCsv } from './data-export.format';
 import { DataExportService } from './data-export.service';
@@ -16,7 +16,8 @@ function format(value: string): DataExportFormat {
 }
 
 /** CODE-EXPORT-PLAN CE6.1: Project → Settings → Download your data. Owner only (404 for anyone else's project). */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('customers')
 @Controller('projects/:projectId/data-export')
 export class DataExportController {
   constructor(

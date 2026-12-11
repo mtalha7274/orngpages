@@ -32,6 +32,9 @@ export const PathSchema = z
   .max(300)
   .describe('A file path in the project, like src/sections/Hero.tsx.');
 
+/** TEAMS-PLAN TM1.2: how a shared project's links to the owner's other projects read to a member's AI. */
+const OTHER_PROJECT = "Another of the owner's projects";
+
 /** A file's version (the code store's `contentSha`). Writes send it back as `expectedSha`. */
 export const fileSha = contentSha;
 
@@ -89,6 +92,7 @@ export class McpReadTools {
       description:
         "The projects this connection can work on, with unread owner messages on each, and this connection's permissions. `ownerRequest` is what the owner asked for at sign-up, before any project existed.",
       scope: 'projects:read',
+      right: null,
       effects: [],
       annotations: READ_ONLY,
       input: z.object({}),
@@ -106,6 +110,9 @@ export class McpReadTools {
             updatedAt: z.string(),
             /** MF4.3: the owner's messages no app has read yet: start with get_handoff on that project. */
             unreadMessages: z.number(),
+            /** TEAMS-PLAN TM1.2: who shared it with this account, and what they allowed; absent on its own. */
+            sharedBy: z.string().optional(),
+            yourRights: z.array(z.string()).optional(),
           }),
         ),
       }),
@@ -121,15 +128,16 @@ export class McpReadTools {
           ownerRequest: user?.pendingPrompt ?? null,
           permissions: ctx.auth.scopes,
           projectAccess: ctx.auth.projectIds === null ? ('all' as const) : ('picked' as const),
-          projects: await this.access.list(ctx.auth).then(async (projects) => {
-            const unread = await this.log.unreadCounts(projects.map((project) => project.id));
-            return projects.map((project) => ({
+          projects: await this.access.list(ctx.auth).then(async (listed) => {
+            const unread = await this.log.unreadCounts(listed.map(({ project }) => project.id));
+            return listed.map(({ project, sharedBy, rights }) => ({
               id: project.id,
               name: project.name,
               status: project.status,
               liveUrl: computeLiveUrl(project, core),
               updatedAt: project.updatedAt.toISOString(),
               unreadMessages: unread.get(project.id) ?? 0,
+              ...(sharedBy ? { sharedBy, yourRights: rights ?? [] } : {}),
             }));
           }),
         };
@@ -144,6 +152,7 @@ export class McpReadTools {
       description:
         "One project: pages, capabilities, whether it's live and at which address, the latest publish, a fresh preview link, recent changes that can be undone, and what this account may do.",
       scope: 'projects:read',
+      right: 'view',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({ projectId: ProjectIdSchema }),
@@ -198,8 +207,7 @@ export class McpReadTools {
         }),
       }),
       run: async (ctx, input) => {
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
+        const project = await this.access.resolve(ctx, input.projectId);
         // Files first: a project without code gets it on its first read, and that is its first change.
         const files = await this.code.readFiles(project.id);
         const [head, plan, publish, deployment, versions, domain] = await Promise.all([
@@ -222,7 +230,7 @@ export class McpReadTools {
           [project.id, project.dataHomeId, project.userId],
         );
         const home = related.find((row) => row.home);
-        const preview = previewUrlFor(this.config, project.id);
+        const preview = previewUrlFor(this.config, project);
         const { pages } = siteListing(files);
         // MF8.1: every plan builds through its own AI; Free has hourly limits (MF8.2).
         const canWrite = true;
@@ -264,11 +272,12 @@ export class McpReadTools {
           headVersionId: head.versionId,
           domain,
           businessDetails: project.siteSettings,
+          // TEAMS-PLAN §3: someone the project is shared with never sees the owner's other projects' names.
           data: {
-            home: home ? { id: home.id, name: home.name } : null,
+            home: home ? { id: home.id, name: ctx.rights ? OTHER_PROJECT : home.name } : null,
             linked: related
               .filter((row) => !row.home)
-              .map((row) => ({ id: row.id, name: row.name })),
+              .map((row) => ({ id: row.id, name: ctx.rights ? OTHER_PROJECT : row.name })),
           },
         };
       },
@@ -282,6 +291,7 @@ export class McpReadTools {
       description:
         "Every file in a project with its version (sha), size and kind. A file's version changes each time it is saved.",
       scope: 'projects:read',
+      right: 'code',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({ projectId: ProjectIdSchema }),
@@ -301,8 +311,7 @@ export class McpReadTools {
         ),
       }),
       run: async (ctx, input) => {
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
+        const project = await this.access.resolve(ctx, input.projectId);
         const files = await this.code.readFiles(project.id);
         const listing = siteListing(files);
         const pageFiles = listing.pages.map((page) => page.file);
@@ -335,6 +344,7 @@ export class McpReadTools {
       description:
         "The text and version (sha) of up to 10 files. File text is the owner's content.",
       scope: 'projects:read',
+      right: 'code',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({
@@ -379,8 +389,7 @@ export class McpReadTools {
           const refusal = mcpPathRefusal(path);
           if (refusal) throw new McpToolError('BAD_INPUT', `${path}: ${refusal}`);
         }
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
+        const project = await this.access.resolve(ctx, input.projectId);
         const files = await this.code.readFiles(project.id);
         const wantsGenerated = paths.some(
           (path) => path === APP_DOC_PATH || path === APP_TYPES_PATH,
@@ -434,6 +443,7 @@ export class McpReadTools {
       description:
         'How sites are built, by topic: the guide, site-kit components, allowed modules, code rules and app data.',
       scope: 'projects:read',
+      right: null,
       effects: [],
       annotations: READ_ONLY,
       input: z.object({

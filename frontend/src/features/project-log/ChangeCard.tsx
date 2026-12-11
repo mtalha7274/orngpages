@@ -150,6 +150,8 @@ export function ChangeCard({
   const [confirming, setConfirming] = useState<{ card: true } | { versionId: string } | null>(null);
   const { ref: replyRef, ...replyMore } = useReplyMore();
   const app = entries[0]!.clientName ?? 'Your AI';
+  // TEAMS-PLAN TM1.2: the AI of someone the project is shared with.
+  const person = entries[0]!.actorName;
   const lines = cardLines(entries);
   // A picture whose file is gone (replaced by a newer one moments ago) is left out, never shown broken; the newer
   // one arrives with the log's next refresh.
@@ -180,8 +182,8 @@ export function ChangeCard({
       <header className="flex items-center gap-2">
         <AppLogo host={hostForClient(app) ?? { id: 'generic', name: app }} className="size-4" />
         <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{app}</span> ·{' '}
-          {timeText(entries[0]!.createdAt)}
+          <span className="font-medium text-foreground">{app}</span>
+          {person && ` (${person})`} · {timeText(entries[0]!.createdAt)}
           {span && ` · ${span}`}
         </p>
         {changed && toUndo.length === 0 && (

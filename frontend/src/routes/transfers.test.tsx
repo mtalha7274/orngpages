@@ -16,6 +16,7 @@ const invitation = {
   recipientEmail: testSession.user.email,
   expiresAt: new Date(Date.now() + 86400000).toISOString(),
   published: true,
+  keepSender: false,
 };
 function setup(signedIn = true) {
   return renderWithProviders(

@@ -28,7 +28,7 @@ import { AdminAuditService } from '../admin/admin-audit.service';
 import { DetailsService } from '../agent/details/details.service';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { fileSlug } from '../data-export/data-export.format';
 import { SiteSecretsService } from '../secrets/site-secrets.service';
@@ -50,7 +50,7 @@ function valueText(value: unknown): string {
  * downloads the whole log. Owner only (404 for anyone else's project). Our team, signed in as the owner, leaves an
  * audit row for every read, as for chats and downloads.
  */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 @Controller('projects/:projectId/log')
 export class ProjectLogController {
   constructor(
@@ -61,6 +61,7 @@ export class ProjectLogController {
   ) {}
 
   @Get()
+  @NeedsRight('view')
   async page(
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,
@@ -73,6 +74,7 @@ export class ProjectLogController {
   }
 
   @Get('download')
+  @NeedsRight('view')
   async download(
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,
@@ -89,19 +91,23 @@ export class ProjectLogController {
   }
 
   @Post('messages')
+  @NeedsRight('chat')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async message(
     @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
     @Body() body: OwnerLogMessageDto,
   ): Promise<LogEntryDto> {
-    return toLogEntryDto(await this.log.postOwnerMessage(project, body.text));
+    return toLogEntryDto(await this.log.postOwnerMessage(project, body.text, user.id));
   }
 
   /** A form card answered (business details saved to the settings, as in our chat) or skipped. */
   @Post('cards/:entryId/details')
+  @NeedsRight('chat')
   @HttpCode(200)
   async answerDetails(
     @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
     @Param('entryId') entryId: string,
     @Body() raw: unknown,
   ): Promise<LogEntryDto> {
@@ -113,9 +119,14 @@ export class ProjectLogController {
       throw new BadRequestException({ code: 'BAD_INPUT', message: 'Send values or skip.' });
     if ('skip' in body.data) {
       return toLogEntryDto(
-        await this.log.answerCard(project, card, 'skipped', `Skipped: ${form.data.title}`, {
-          skipped: true,
-        }),
+        await this.log.answerCard(
+          project,
+          card,
+          'skipped',
+          `Skipped: ${form.data.title}`,
+          { skipped: true },
+          user.id,
+        ),
       );
     }
     // The dock gives one text answer per field; the same conversion as our chat keeps each field's type when it fits.
@@ -137,14 +148,18 @@ export class ProjectLogController {
       form.data.title,
       ...answer.values.map((value) => `- ${value.label}: ${valueText(value.value)}`),
     ].join('\n');
-    return toLogEntryDto(await this.log.answerCard(project, card, 'saved', text, { answer }));
+    return toLogEntryDto(
+      await this.log.answerCard(project, card, 'saved', text, { answer }, user.id),
+    );
   }
 
   /** A secret card: the value was already saved through the secrets route (never here), or skipped. */
   @Post('cards/:entryId/secret')
+  @NeedsRight('secrets')
   @HttpCode(200)
   async answerSecret(
     @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
     @Param('entryId') entryId: string,
     @Body() body: LogSecretAnswerDto,
   ): Promise<LogEntryDto> {
@@ -160,10 +175,14 @@ export class ProjectLogController {
     const text =
       body.answer === 'saved' ? `Saved ${request.data.name}` : `Skipped ${request.data.name}`;
     return toLogEntryDto(
-      await this.log.answerCard(project, card, body.answer, text, {
-        secret: request.data.name,
-        answer: body.answer,
-      }),
+      await this.log.answerCard(
+        project,
+        card,
+        body.answer,
+        text,
+        { secret: request.data.name, answer: body.answer },
+        user.id,
+      ),
     );
   }
 

@@ -21,7 +21,7 @@ import {
   workingState,
   type OwnerHint,
 } from '@repo/shared/mcp';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
 import {
@@ -37,6 +37,7 @@ import {
   McpGrantProjectEntity,
   ProjectLogEntryEntity,
 } from '../database/entities';
+import { ProjectAccess } from '../edition/ports';
 import { EventBus } from '../events/event-bus.service';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { activityText, canMerge, type LogLine, withStep, workingLabel } from './log-format';
@@ -45,6 +46,8 @@ import { activityText, canMerge, type LogLine, withStep, workingLabel } from './
 export interface LogWriter {
   grantId: string;
   clientName: string;
+  /** TEAMS-PLAN TM1.2: the person whose AI it is, when the project was shared with them (not the owner). */
+  actorUserId?: string | null;
 }
 
 /** The project an entry belongs to, and whose screens hear about it. */
@@ -148,8 +151,16 @@ export function ownerMessage(entry: ProjectLogEntryEntity): OwnerMessage {
   };
 }
 
-export function toLogEntryDto(entry: ProjectLogEntryEntity): LogEntryDto {
+/** TEAMS-PLAN TM6.2 (§7): what the timeline calls someone who deleted their account. */
+export const FORMER_MEMBER = 'Former member';
+
+export function toLogEntryDto(
+  entry: ProjectLogEntryEntity,
+  names?: ReadonlyMap<string, string | null>,
+): LogEntryDto {
+  const actorName = entry.actorUserId ? names?.get(entry.actorUserId) : undefined;
   return {
+    ...(actorName !== undefined ? { actorName } : {}),
     id: entry.id,
     author: entry.author,
     kind: entry.kind,
@@ -178,6 +189,8 @@ export class ProjectLogService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly events: EventBus,
+    /** TEAMS-PLAN TM1.2: the project's members, whose own AI connections it lists; absent in the sites root. */
+    @Optional() private readonly access?: ProjectAccess,
   ) {}
 
   /** Adds one entry. An app's entries count toward the project's daily limit. */
@@ -190,6 +203,8 @@ export class ProjectLogService {
       data?: Record<string, unknown>;
       writer?: LogWriter | null;
       clientName?: string | null;
+      /** TEAMS-PLAN TM1.3: the person who wrote an OWNER entry, when someone other than the owner did. */
+      actorUserId?: string | null;
     },
   ): Promise<ProjectLogEntryEntity> {
     if (input.author === 'APP') await this.countToday(project.id);
@@ -202,15 +217,44 @@ export class ProjectLogService {
         data: input.data ?? {},
         grantId: input.writer?.grantId ?? null,
         clientName: input.writer?.clientName ?? input.clientName ?? null,
+        actorUserId: input.actorUserId ?? input.writer?.actorUserId ?? null,
       }),
     );
     await this.afterWrite(project, entry, entry.text.length);
     return entry;
   }
 
+  /**
+   * TEAMS-PLAN TM1.6 (§9 S3, S4): someone the project is shared with changed where customers' data goes, a secret or
+   * the domain; TM7 (S9): or published (the owner's card has Undo). The owner sees it in the timeline with who did it (`actorUserId`), the old and the new value. The
+   * owner's own changes write nothing: one owner, as self-hosted, sees no change. Never fails the change itself.
+   */
+  async memberChange(
+    project: LogProject,
+    actorUserId: string,
+    change: 'form-endpoint' | 'form-origins' | 'secret' | 'domain' | 'publish',
+    text: string,
+    data: Record<string, unknown> = {},
+  ): Promise<void> {
+    if (actorUserId === project.userId) return;
+    await this.append(project, {
+      author: 'SYSTEM',
+      kind: 'MESSAGE',
+      text,
+      data: { memberChange: change, ...data },
+      actorUserId,
+    }).catch((error: unknown) => {
+      this.logger.warn(`log.member_change_failed projectId=${project.id} ${String(error)}`);
+    });
+  }
+
   /** The owner's message to their AI (the description a project starts from), waiting until an app gets it. */
-  postOwnerMessage(project: LogProject, text: string): Promise<ProjectLogEntryEntity> {
-    return this.append(project, { author: 'OWNER', kind: 'MESSAGE', text });
+  postOwnerMessage(
+    project: LogProject,
+    text: string,
+    actorUserId: string | null = null,
+  ): Promise<ProjectLogEntryEntity> {
+    return this.append(project, { author: 'OWNER', kind: 'MESSAGE', text, actorUserId });
   }
 
   /**
@@ -550,6 +594,7 @@ export class ProjectLogService {
     answer: 'saved' | 'skipped',
     text: string,
     data: Record<string, unknown>,
+    actorUserId: string | null = null,
   ): Promise<ProjectLogEntryEntity> {
     await this.entries.update(card.id, { data: { ...card.data, answer } });
     return this.append(project, {
@@ -557,7 +602,31 @@ export class ProjectLogService {
       kind: 'ANSWER',
       text,
       data: { cardId: card.id, ...data },
+      actorUserId,
     });
+  }
+
+  /** TEAMS-PLAN TM3: the names of the people other than the owner behind these entries (never their emails). TM6.2:
+   * someone whose account is gone is "Former member" (no name kept). */
+  private async memberNames(
+    entries: readonly ProjectLogEntryEntity[],
+    ownerId: string,
+  ): Promise<Map<string, string | null>> {
+    const ids = [
+      ...new Set(
+        entries.flatMap((entry) =>
+          entry.actorUserId && entry.actorUserId !== ownerId ? [entry.actorUserId] : [],
+        ),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    const rows: { id: string; name: string | null }[] = await this.dataSource.query(
+      `SELECT id, name FROM users WHERE id = ANY($1)`,
+      [ids],
+    );
+    const names = new Map<string, string | null>(ids.map((id) => [id, FORMER_MEMBER]));
+    for (const row of rows) names.set(row.id, row.name ?? 'A member');
+    return names;
   }
 
   /** The dashboard's page: the newest `limit` entries before `before`, oldest first (MF4 edge cases: 200). */
@@ -573,13 +642,31 @@ export class ProjectLogService {
       take: limit + 1,
     });
     const page = rows.slice(0, limit).toReversed();
+    const names = await this.memberNames(page, userId);
+    const members = (await this.access?.members(projectId)) ?? [];
     return {
-      entries: page.map(toLogEntryDto),
+      entries: page.map((entry) => toLogEntryDto(entry, names)),
       before: rows.length > limit ? (page[0]?.id ?? null) : null,
-      connections: await this.connections(projectId, userId),
+      connections: await this.connections(projectId, [
+        userId,
+        ...(await this.membersWithAi(projectId, members)),
+      ]),
       working: await this.workingNow(projectId),
       undone: await this.undone(projectId, page),
+      liveDeploymentId: await this.liveDeploymentId(projectId),
+      team: members.length > 0,
     };
+  }
+
+  /** TEAMS-PLAN TM7: what's live now, for a member's publish card's Undo. */
+  private async liveDeploymentId(projectId: string): Promise<string | null> {
+    const rows: { activeDeploymentId: string | null; status: string }[] =
+      await this.dataSource.query(
+        `SELECT "activeDeploymentId", status FROM projects WHERE id = $1`,
+        [projectId],
+      );
+    const row = rows[0];
+    return row?.status === 'PUBLISHED' ? row.activeDeploymentId : null;
   }
 
   /** MF11.8: which saved changes on these entries' steps were undone since (a card's "Undone", the download's). */
@@ -606,18 +693,31 @@ export class ProjectLogService {
     return rows.map((row) => row.id);
   }
 
-  /** The apps connected to the project now: not revoked, and given all projects or this one. */
-  async connections(projectId: string, userId: string): Promise<LogPageDto['connections']> {
+  /**
+   * TEAMS-PLAN TM1.2: the members whose own AI reaches the project (a Developer's: `code`), so the owner sees their
+   * connections too.
+   */
+  private async membersWithAi(projectId: string, members: string[]): Promise<string[]> {
+    if (!this.access) return [];
+    const grants = await Promise.all(members.map((id) => this.access!.grant(id, projectId)));
+    return grants.flatMap((grant) => (grant?.rights.has('code') ? [grant.userId] : []));
+  }
+
+  /**
+   * The apps connected to the project now: not revoked, and given all projects or this one, by the owner or a member
+   * whose AI reaches it (`userIds`).
+   */
+  async connections(projectId: string, userIds: string[]): Promise<LogPageDto['connections']> {
     const rows: { grantId: string; clientName: string; lastUsedAt: Date | null }[] =
       await this.dataSource.query(
         `SELECT g.id AS "grantId", c.name AS "clientName", g."lastUsedAt" AS "lastUsedAt"
            FROM mcp_grants g
            JOIN mcp_clients c ON c.id = g."clientId"
-          WHERE g."userId" = $1 AND g."revokedAt" IS NULL
+          WHERE g."userId" = ANY($1) AND g."revokedAt" IS NULL
             AND (g."allProjects" OR EXISTS (
               SELECT 1 FROM mcp_grant_projects p WHERE p."grantId" = g.id AND p."projectId" = $2))
           ORDER BY g."lastUsedAt" DESC NULLS LAST, g."createdAt" DESC`,
-        [userId, projectId],
+        [userIds, projectId],
       );
     return rows.map((row) => ({
       grantId: row.grantId,
@@ -764,7 +864,10 @@ export class ProjectLogService {
           )
         )[0]?.userId;
       if (owner)
-        await this.events.publish(owner, { type: 'project.changed', projectId, parts: ['log'] });
+        await this.events.publishProject(
+          { id: projectId, userId: owner },
+          { type: 'project.changed', projectId, parts: ['log'] },
+        );
     } catch (error) {
       this.logger.warn(
         `project_log.event_failed project=${projectId} ${error instanceof Error ? error.message : String(error)}`,

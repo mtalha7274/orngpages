@@ -42,6 +42,7 @@ import { Injectable } from '@nestjs/common';
 import { ModuleRef } from '@nestjs/core';
 import { APP_DOC_PATH, APP_TYPES_PATH, AppDocService } from '../../apps/app-doc.service';
 import { AppRecordsService } from '../../apps/app-records.service';
+import { notAllowed } from '../../chat/tools/tool-executor';
 import { AgentTool } from '../../chat/tools/agent-tool.decorator';
 import type {
   AgentTool as IAgentTool,
@@ -1042,6 +1043,14 @@ export class RevertChangeCodeTool implements IAgentTool<RevertChangeInput> {
     if (!/^[0-9a-f-]{36}$/i.test(changeSetId)) {
       return null;
     }
+    // TEAMS-PLAN TM8.3: a run without `customers` can't undo changes to customers' live data.
+    if (
+      ctx.rights &&
+      !ctx.rights.has('customers') &&
+      !(await records.undoableWithoutCustomers(ctx.project.id, changeSetId))
+    ) {
+      return notAllowed("change its customers' live data");
+    }
     const result = await records.revert(ctx.project.id, changeSetId, {
       source: 'AI',
       runId: ctx.runId,
@@ -1092,7 +1101,11 @@ export class ListRecentChangesCodeTool implements IAgentTool<ListRecentChangesIn
     // DYNAMIC-SITES-PLAN DY2.6: changes to the site's records too, for sites that have them.
     if ((await this.store.readFiles(ctx.project.id)).has(APP_SCHEMA_PATH)) {
       const records = this.moduleRef.get(AppRecordsService, { strict: false });
-      for (const set of await records.listChangeSets(ctx.project.id, input.limit)) {
+      const sets = await records.listChangeSets(ctx.project.id, input.limit, {
+        // TM8.3: a run without `customers` doesn't see changes to customers' live data.
+        withoutCustomers: Boolean(ctx.rights && !ctx.rights.has('customers')),
+      });
+      for (const set of sets) {
         changes.push({ ...set, kind: 'records' });
       }
       changes.sort((a, b) => b.createdAt.localeCompare(a.createdAt));

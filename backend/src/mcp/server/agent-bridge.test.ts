@@ -17,7 +17,7 @@ function caught(work: () => unknown): unknown {
 describe("running our agent's tools for an outside app (MCP-FIRST-PLAN MF6)", () => {
   it('gives the agent tool the owner and project, marked as an outside call, not a run', () => {
     const project = { id: 'p1' } as ProjectEntity;
-    const ctx = agentToolContext({ userId: 'u1', grantId: 'g1' }, project);
+    const ctx = agentToolContext({ auth: { userId: 'u1', grantId: 'g1' } }, project);
     expect(ctx).toMatchObject({
       user: { id: 'u1' },
       project,

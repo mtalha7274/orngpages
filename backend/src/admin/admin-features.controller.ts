@@ -188,8 +188,8 @@ export class AdminFeaturesController {
           .findOneByOrFail({ id: run.projectId });
         // oxlint-disable-next-line no-await-in-loop -- as above
         await (run.status === 'QUEUED'
-          ? this.runs.cancelQueued(project, run.id)
-          : this.runs.abort(project, run.id));
+          ? this.runs.cancelQueued(project, run.id, null)
+          : this.runs.abort(project, run.id, null));
         cancelled += 1;
       } catch (error) {
         // Started meanwhile: it finishes like any running turn.

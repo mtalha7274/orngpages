@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../../auth/project-access.guard';
 import { ProjectEntity } from '../../database/entities';
 import { DataLinkController } from './data-link.controller';
 
@@ -8,6 +8,6 @@ import { DataLinkController } from './data-link.controller';
 @Module({
   imports: [TypeOrmModule.forFeature([ProjectEntity])],
   controllers: [DataLinkController],
-  providers: [ProjectOwnerGuard],
+  providers: [ProjectAccessGuard],
 })
 export class DataLinkApiModule {}

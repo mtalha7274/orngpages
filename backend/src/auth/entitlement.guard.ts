@@ -20,7 +20,7 @@ interface RequestWithProject extends Request {
   project?: ProjectEntity;
 }
 
-/** Requires an active subscription for publishing, after ProjectOwnerGuard resolves the owned project. */
+/** Requires an active subscription for publishing, after ProjectAccessGuard resolves the owned project. */
 @Injectable()
 export class EntitlementGuard implements CanActivate {
   constructor(private readonly entitlements: EntitlementService) {}

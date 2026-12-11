@@ -27,7 +27,7 @@ import { z } from 'zod';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
 import { NoImpersonation } from '../../auth/no-impersonation.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../../auth/project-access.guard';
 import { Public } from '../../auth/public.decorator';
 import type { ProjectEntity } from '../../database/entities';
 import { GitHubService } from './github.service';
@@ -37,7 +37,7 @@ const RepoQuerySchema = z.object({ installationId: z.coerce.number().int().posit
 
 /** CODE-EXPORT-PLAN CE5.9: one project's GitHub card. */
 @Controller('projects/:projectId/github')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class ProjectGitHubController {
   constructor(private readonly github: GitHubService) {}
 

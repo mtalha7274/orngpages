@@ -246,6 +246,35 @@ describe('the Changes tab with the chat on (MCP-FIRST-PLAN MF4, MF11.9)', () => 
     expect(screen.queryByRole('tab', { name: 'Your AI' })).not.toBeInTheDocument();
   });
 
+  it("shows a shared project's timeline without the connect card when the account can't connect (TEAMS-PLAN TM7.3)", async () => {
+    signIn(true);
+    seedProject();
+    const publish = {
+      id: 'p1',
+      author: 'SYSTEM',
+      kind: 'MESSAGE',
+      clientName: null,
+      text: 'Published the site',
+      data: { memberChange: 'publish', deploymentId: 'dep-1' },
+      readAt: null,
+      readBy: null,
+      createdAt: new Date().toISOString(),
+      actorName: 'Sam',
+    };
+    server.use(
+      http.get('*/api/v1/projects/:projectId/log', () =>
+        HttpResponse.json({ entries: [publish], before: null, connections: [], team: true }),
+      ),
+    );
+    // The owner's email opens the timeline.
+    renderApp('/projects/project-1?timeline=1');
+    const tabs = await screen.findAllByRole('tab', undefined, timeout);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Timeline', 'AI chat']);
+    await waitFor(() => expect(tabs[0]).toHaveAttribute('aria-selected', 'true'));
+    expect(await screen.findByText('published the site')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Connect your AI' })).not.toBeInTheDocument();
+  });
+
   it('with the chat off, the preview shows the AI at work until its first saved change, not the empty project (MF4.12)', async () => {
     signIn(false, ['mcp']);
     seedProject({ firstSiteReady: false, capabilities: ['database', 'users'] });

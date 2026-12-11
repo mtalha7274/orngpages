@@ -24,6 +24,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { EntitlementService } from '../../plans/entitlement.service';
 import { AgentTool } from '../../chat/tools/agent-tool.decorator';
+import { notAllowed } from '../../chat/tools/tool-executor';
 import type {
   AgentTool as IAgentTool,
   ToolContext,
@@ -229,6 +230,21 @@ export async function recordsEnv(
   return found.kind === 'user-data' ? (requested ?? 'preview') : 'live';
 }
 
+/** TEAMS-PLAN TM1.3 (§9 S2): live visitor data is the owner's customers'; a run started by someone without
+ * `customers` works on the preview's test data and the owner's content only. */
+async function customersRefusal(
+  records: AppRecordsService,
+  ctx: ToolContext,
+  collection: string,
+  env: AppEnv,
+): Promise<ToolResult | null> {
+  if (env !== 'live' || !ctx.rights || ctx.rights.has('customers')) return null;
+  // TM8.3: from the saved and the published schema, so the run can't relabel the data first.
+  return (await records.customerData(ctx.project.id, collection))
+    ? notAllowed("see or change its customers' live data")
+    : null;
+}
+
 const PREVIEW_NOTE =
   "These are in the preview's test data, which the preview shows at once; the published app keeps its own data.";
 const LIVE_NOTE = 'The live pages update within a minute.';
@@ -262,6 +278,8 @@ export class ListRecordsTool implements IAgentTool<ListRecordsInput> {
   async execute(ctx: ToolContext, input: ListRecordsInput): Promise<ToolResult> {
     try {
       const env = await recordsEnv(this.records, ctx.project.id, input.collection, input.env);
+      const refused = await customersRefusal(this.records, ctx, input.collection, env);
+      if (refused) return refused;
       const { records, total } = await this.records.list(ctx.project.id, input.collection, {
         search: input.search,
         limit: input.limit ?? 25,
@@ -332,6 +350,8 @@ export class AddRecordsTool implements IAgentTool<AddRecordsInput> {
   async execute(ctx: ToolContext, input: AddRecordsInput): Promise<ToolResult> {
     try {
       const env = await recordsEnv(this.records, ctx.project.id, input.collection, input.env);
+      const refused = await customersRefusal(this.records, ctx, input.collection, env);
+      if (refused) return refused;
       const fields = (await this.records.schema(ctx.project.id))?.collections[input.collection]
         ?.fields;
       const result = await this.records.create(
@@ -400,6 +420,8 @@ export class UpdateRecordsTool implements IAgentTool<UpdateRecordsInput> {
   async execute(ctx: ToolContext, input: UpdateRecordsInput): Promise<ToolResult> {
     try {
       const env = await recordsEnv(this.records, ctx.project.id, input.collection, input.env);
+      const refused = await customersRefusal(this.records, ctx, input.collection, env);
+      if (refused) return refused;
       const result = await this.records.update(
         ctx.project.id,
         input.collection,
@@ -451,6 +473,8 @@ export class DeleteRecordsTool implements IAgentTool<DeleteRecordsInput> {
   async execute(ctx: ToolContext, input: DeleteRecordsInput): Promise<ToolResult> {
     try {
       const env = await recordsEnv(this.records, ctx.project.id, input.collection, input.env);
+      const refused = await customersRefusal(this.records, ctx, input.collection, env);
+      if (refused) return refused;
       const result = await this.records.remove(
         ctx.project.id,
         input.collection,

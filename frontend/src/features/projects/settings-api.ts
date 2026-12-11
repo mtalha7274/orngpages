@@ -18,10 +18,10 @@ export function settingsQuery(id: string) {
     refetchInterval: 30_000,
   });
 }
-export function sendTransfer(id: string, email: string) {
+export function sendTransfer(id: string, email: string, keepSender = false) {
   return apiRequest(`${base(id)}/transfer`, {
     method: 'POST',
-    body: { email },
+    body: { email, ...(keepSender ? { keepSender } : {}) },
     schema: ProjectTransferSchema,
   });
 }
@@ -45,9 +45,10 @@ export function invitationQuery(token: string) {
     retry: false,
   });
 }
-export function acceptTransfer(token: string) {
+export function acceptTransfer(token: string, keepSender?: boolean) {
   return apiRequest(`/project-transfers/${encodeURIComponent(token)}/accept`, {
     method: 'POST',
+    body: keepSender === undefined ? {} : { keepSender },
     schema: TransferAcceptedSchema,
   });
 }

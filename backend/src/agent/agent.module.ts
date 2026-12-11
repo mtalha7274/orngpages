@@ -17,7 +17,7 @@ import { AgentStreamRegistry } from './stream/agent-stream.registry';
  * the worker (`AgentWorkerModule`). */
 @Module({
   imports: [
-    // Only for `ProjectOwnerGuard`'s own `@InjectRepository(ProjectEntity)`.
+    // Only for `ProjectAccessGuard`'s own `@InjectRepository(ProjectEntity)`.
     TypeOrmModule.forFeature([ProjectEntity]),
     AuthModule,
     AiModule,
