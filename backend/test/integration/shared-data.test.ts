@@ -429,7 +429,9 @@ describe('one database, two sites (SHARED-DATA-PLAN)', () => {
       { env: 'preview' },
     );
     const preview = (projectId: string, method: 'get' | 'post', path: string, session?: string) => {
-      const url = new URL(previewUrlFor(testApp.app.get(AppConfigService), projectId).url);
+      const url = new URL(
+        previewUrlFor(testApp.app.get(AppConfigService), { id: projectId, previewEpoch: 0 }).url,
+      );
       const client = request(server());
       const req = client[method](`/_api/v1/${path}`)
         .set('Host', url.host)
@@ -471,7 +473,12 @@ describe('one database, two sites (SHARED-DATA-PLAN)', () => {
     // The dashboard takes no orders.
     const store = await request(server())
       .get('/_api/v1/store')
-      .set('Host', new URL(previewUrlFor(testApp.app.get(AppConfigService), guestId).url).host);
+      .set(
+        'Host',
+        new URL(
+          previewUrlFor(testApp.app.get(AppConfigService), { id: guestId, previewEpoch: 0 }).url,
+        ).host,
+      );
     expect(store.status).toBe(404);
 
     // Back to its own data: its own record is there again, and it keeps its copy of the setup.

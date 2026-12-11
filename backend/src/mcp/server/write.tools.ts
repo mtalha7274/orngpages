@@ -239,7 +239,7 @@ export class McpWriteTools {
         ...checked.problems,
         ...(typeof checked.warning === 'string' ? [checked.warning] : []),
       ],
-      previewUrl: previewUrlFor(this.config, project.id).url,
+      previewUrl: previewUrlFor(this.config, project).url,
     };
   }
 
@@ -476,7 +476,7 @@ export class McpWriteTools {
         return {
           versionId: result.versionId,
           reverted: toMcpChange(reverted ?? target),
-          previewUrl: previewUrlFor(this.config, project.id).url,
+          previewUrl: previewUrlFor(this.config, project).url,
         };
       },
     });
