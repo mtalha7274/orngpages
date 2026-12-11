@@ -217,4 +217,31 @@ describe("customers' live data and members without the switch (TEAMS-PLAN TM8.3)
       .expect(200);
     access.shares.set(`${projectId}:${editor.id}`, new Set(EDITOR));
   });
+
+  it('shows only the owner the other projects this one could use the data of', async () => {
+    const other = await projectFactory(dataSource)({ userId: ownerId, name: 'Secret client' });
+    await code.ensureCode(other.id);
+    const saved = await code.applyEdits(
+      other.id,
+      ownerId,
+      [
+        {
+          kind: 'write',
+          path: 'app/schema.json',
+          content: json({ version: 1, collections: { menu: SCHEMA.collections.menu } }),
+        },
+      ],
+      { source: 'OWNER', summary: 'Data setup' },
+    );
+    if (!saved.ok) throw new Error(`save failed: ${saved.message}`);
+
+    const owner = await as({ id: ownerId })
+      .get(`/api/v1/projects/${projectId}/data-home`)
+      .expect(200);
+    expect(owner.body.candidates.map((row: { name: string }) => row.name)).toContain(
+      'Secret client',
+    );
+    const member = await as(developer).get(`/api/v1/projects/${projectId}/data-home`).expect(200);
+    expect(member.body.candidates).toEqual([]);
+  });
 });

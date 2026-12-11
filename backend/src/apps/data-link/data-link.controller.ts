@@ -1,10 +1,11 @@
 import { type DataHomeDto, type DataLinkResult, SetDataHomeSchema } from '@repo/shared/app';
 import { Body, Controller, Delete, Get, Put, UseGuards } from '@nestjs/common';
 import { createZodDto } from 'nestjs-zod';
-import { CurrentProject } from '../../auth/current-project.decorator';
+import { CurrentGrant, CurrentProject } from '../../auth/current-project.decorator';
 import { NoImpersonation } from '../../auth/no-impersonation.decorator';
 import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import type { ProjectEntity } from '../../database/entities';
+import type { ProjectGrant } from '../../edition/ports';
 import { DataLinkService } from './data-link.service';
 
 class SetDataHomeDto extends createZodDto(SetDataHomeSchema) {}
@@ -20,8 +21,13 @@ export class DataLinkController {
 
   @Get()
   @NeedsRight('view')
-  state(@CurrentProject() project: ProjectEntity): Promise<DataHomeDto> {
-    return this.links.state(project.userId, project.id);
+  async state(
+    @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
+  ): Promise<DataHomeDto> {
+    const state = await this.links.state(project.userId, project.id);
+    // TEAMS-PLAN TM8.3: only the owner links, so only the owner sees their other projects' names.
+    return grant.rights.has('owner') ? state : { ...state, candidates: [] };
   }
 
   @Put()
