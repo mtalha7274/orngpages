@@ -40,4 +40,8 @@ export class OwnerOnlyAccess extends ProjectAccess {
   shared(): Promise<ProjectGrant[]> {
     return Promise.resolve([]);
   }
+
+  members(): Promise<string[]> {
+    return Promise.resolve([]);
+  }
 }

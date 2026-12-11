@@ -225,4 +225,6 @@ export abstract class ProjectAccess {
   abstract grant(userId: string, projectId: string): Promise<ProjectGrant | null>;
   /** The live projects someone else owns that this person can see, newest first. */
   abstract shared(userId: string): Promise<ProjectGrant[]>;
+  /** The people besides the owner who see the project now (paused ones not), for its live updates (TM1.4). */
+  abstract members(projectId: string): Promise<string[]>;
 }

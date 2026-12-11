@@ -323,7 +323,7 @@ export class DeploymentsService {
         (startedAt - deployment.createdAt.getTime()) / 1000,
       );
       await this.deployments.update(deployment.id, { status: 'BUILDING' });
-      await this.events.publish(project.userId, {
+      await this.events.publishProject(project, {
         type: 'deployment.updated',
         projectId: project.id,
         deploymentId: deployment.id,
@@ -389,7 +389,7 @@ export class DeploymentsService {
       publishOutcomes.inc({ outcome: 'failed' });
       const message = error instanceof Error ? error.message : 'Something went wrong publishing.';
       await this.deployments.update(deployment.id, { status: 'FAILED', error: message });
-      await this.events.publish(project.userId, {
+      await this.events.publishProject(project, {
         type: 'deployment.updated',
         projectId: project.id,
         deploymentId: deployment.id,
@@ -439,7 +439,7 @@ export class DeploymentsService {
     });
 
     await this.redis.publish(SITE_CACHE_INVALIDATE_CHANNEL, JSON.stringify({ hosts: [host] }));
-    await this.events.publish(project.userId, {
+    await this.events.publishProject(project, {
       type: 'deployment.updated',
       projectId: project.id,
       deploymentId: deployment.id,

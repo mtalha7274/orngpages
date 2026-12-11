@@ -253,12 +253,15 @@ export class AssetsService {
       select: { userId: true },
     });
     if (project) {
-      await this.events.publish(project.userId, {
-        type: 'asset.updated',
-        projectId,
-        assetId: asset.id,
-        status: asset.status,
-      });
+      await this.events.publishProject(
+        { id: projectId, userId: project.userId },
+        {
+          type: 'asset.updated',
+          projectId,
+          assetId: asset.id,
+          status: asset.status,
+        },
+      );
     }
   }
 

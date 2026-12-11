@@ -823,7 +823,10 @@ export class ProjectLogService {
           )
         )[0]?.userId;
       if (owner)
-        await this.events.publish(owner, { type: 'project.changed', projectId, parts: ['log'] });
+        await this.events.publishProject(
+          { id: projectId, userId: owner },
+          { type: 'project.changed', projectId, parts: ['log'] },
+        );
     } catch (error) {
       this.logger.warn(
         `project_log.event_failed project=${projectId} ${error instanceof Error ? error.message : String(error)}`,

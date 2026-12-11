@@ -37,8 +37,8 @@ function fakeRedis(): Redis {
 function fakeBus(): { bus: EventBus; sent: [string, string][] } {
   const sent: [string, string][] = [];
   const bus = {
-    publish: (userId: string, event: ServerEvent) => {
-      if (event.type === 'mcp.lease.updated') sent.push([userId, event.projectId]);
+    publishProject: (project: { userId: string }, event: ServerEvent) => {
+      if (event.type === 'mcp.lease.updated') sent.push([project.userId, event.projectId]);
       return Promise.resolve();
     },
   } as unknown as EventBus;
@@ -96,7 +96,9 @@ describe('the write lease (MCP-SERVER-PLAN 6.3)', () => {
   });
 
   it('keeps working when the event stream is down', async () => {
-    const bus = { publish: () => Promise.reject(new Error('redis down')) } as unknown as EventBus;
+    const bus = {
+      publishProject: () => Promise.reject(new Error('redis down')),
+    } as unknown as EventBus;
     const lease = new McpLeaseService(fakeRedis(), bus);
     await lease.acquire('p1', 'g1', 'Claude Code', 'owner');
     expect(await lease.holder('p1')).toMatchObject({ grantId: 'g1' });
