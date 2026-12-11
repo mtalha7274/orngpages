@@ -253,7 +253,7 @@ export class CodeController {
       manifest: build.manifest,
       vendorUrl: `/code-runtime/vendor.${vendor.browserHash}.js`,
       placeholders: sitePlaceholders(await this.store.readFiles(project.id)),
-      ...previewFields(this.config, project.id),
+      ...previewFields(this.config, project),
     };
   }
 
@@ -569,7 +569,7 @@ export class CodeRuntimeController {
 }
 
 /** PREVIEW-PLAN V2.2: the draft's real address for the builder's mini browser. */
-function previewFields(config: AppConfigService, projectId: string) {
-  const { url, expiresAt } = previewUrlFor(config, projectId);
+function previewFields(config: AppConfigService, project: { id: string; previewEpoch: number }) {
+  const { url, expiresAt } = previewUrlFor(config, project);
   return { previewUrl: url, previewExpiresAt: expiresAt.toISOString() };
 }

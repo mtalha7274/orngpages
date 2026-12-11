@@ -1,3 +1,4 @@
+import { bumpPreviewEpoch } from '../preview/preview-token';
 import {
   changePicturesPrefix,
   ProjectLogService,
@@ -311,6 +312,8 @@ export class ProjectTransfersService {
         userId,
         ...(project.unpublishReason === 'SUBSCRIPTION_ENDED' ? { unpublishReason: 'OWNER' } : {}),
       });
+      // TEAMS-PLAN TM1.2: the old owner's preview addresses stop working now, not when they expire.
+      await bumpPreviewEpoch(manager, project.id);
       await manager.update(AgentSessionEntity, { projectId: project.id }, { userId });
       // ORNGBOT-APP-PLAN BA7.5: the sender's bot stays with the sender; their key is given back after the commit.
       const orngbotKeys = await OrngBotIntegrationService.dropInTx(manager, project.id);

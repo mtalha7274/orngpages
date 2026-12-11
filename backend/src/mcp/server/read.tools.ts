@@ -230,7 +230,7 @@ export class McpReadTools {
           [project.id, project.dataHomeId, project.userId],
         );
         const home = related.find((row) => row.home);
-        const preview = previewUrlFor(this.config, project.id);
+        const preview = previewUrlFor(this.config, project);
         const { pages } = siteListing(files);
         // MF8.1: every plan builds through its own AI; Free has hourly limits (MF8.2).
         const canWrite = true;
