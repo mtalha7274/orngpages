@@ -6,7 +6,7 @@ import {
 } from '@repo/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { CopyButton } from '@/components/common/CopyButton';
@@ -472,7 +472,11 @@ export function Component() {
         {/* CODE-EXPORT-PLAN CE6.1 */}
         {can(project, 'customers') && <DataExportSettings projectId={project.id} />}
         {/* The Team (hosted): members and invites for the owner, Leave for a member. */}
-        {ProjectTeam && <ProjectTeam project={project} />}
+        {ProjectTeam && (
+          <Suspense fallback={null}>
+            <ProjectTeam project={project} />
+          </Suspense>
+        )}
         {owner && <Ownership key={project.id} projectId={project.id} />}
         {project.status === 'PUBLISHED' && can(project, 'publish') && (
           <SettingsGroup id="publishing" title="Publishing">
