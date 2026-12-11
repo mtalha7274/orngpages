@@ -106,8 +106,8 @@ export class McpDataTools {
     env: string,
   ): Promise<void> {
     if (env !== 'live' || !ctx.rights || ctx.rights.has('customers')) return;
-    const kind = (await this.records.schema(projectId))?.collections[collection]?.kind;
-    if (kind === 'content') return;
+    // TM8.3: from the saved and the published schema, so a member's AI can't relabel the data first.
+    if (!(await this.records.customerData(projectId, collection))) return;
     throw new McpToolError(
       'FORBIDDEN_RIGHT',
       `${collection} holds what this site's visitors sent, which the project's owner hasn't shared with you.`,

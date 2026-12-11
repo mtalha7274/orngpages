@@ -109,9 +109,8 @@ export class AppOwnerController {
     env: 'live' | 'preview',
   ): Promise<void> {
     if (env === 'preview' || grant.rights.has('customers')) return;
-    if (await this.ordersTable(projectId, collection)) return assertRight(grant, 'customers');
-    const kind = (await this.records.schema(projectId))?.collections[collection]?.kind;
-    if (kind !== 'content') assertRight(grant, 'customers');
+    // TM8.3: decided from the saved and the published schema, so a member can't relabel the data to read it.
+    if (await this.records.customerData(projectId, collection)) assertRight(grant, 'customers');
   }
 
   /** APP-INTENT-PLAN (Cloud → Secrets): the project's stored secrets, names and hints only. */
@@ -374,8 +373,14 @@ export class AppOwnerController {
 
   @Get('changes')
   @NeedsRight('view')
-  changes(@CurrentProject() project: ProjectEntity): Promise<AppChangeSet[]> {
-    return this.records.listChangeSets(project.id, 20);
+  changes(
+    @CurrentProject() project: ProjectEntity,
+    @CurrentGrant() grant: ProjectGrant,
+  ): Promise<AppChangeSet[]> {
+    // TM8.3: without `customers`, changes to customers' live data aren't listed (nor their ids).
+    return this.records.listChangeSets(project.id, 20, {
+      withoutCustomers: !grant.rights.has('customers'),
+    });
   }
 
   @Post('changes/:changeSetId/revert')
@@ -385,7 +390,15 @@ export class AppOwnerController {
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,
     @Param('changeSetId', ParseUUIDPipe) changeSetId: string,
+    @CurrentGrant() grant: ProjectGrant,
   ): Promise<WriteRecordsResponse> {
+    // TM8.3: undoing a change to customers' live data rewrites it and answers with the records: `customers`'s.
+    if (
+      !grant.rights.has('customers') &&
+      !(await this.records.undoableWithoutCustomers(project.id, changeSetId))
+    ) {
+      assertRight(grant, 'customers');
+    }
     const result = await mapErrors(() =>
       this.records.revert(project.id, changeSetId, { source: 'OWNER', userId: user.id }),
     );

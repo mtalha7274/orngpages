@@ -239,8 +239,10 @@ async function customersRefusal(
   env: AppEnv,
 ): Promise<ToolResult | null> {
   if (env !== 'live' || !ctx.rights || ctx.rights.has('customers')) return null;
-  const found = await records.collection(ctx.project.id, collection);
-  return found.kind === 'content' ? null : notAllowed("see or change its customers' live data");
+  // TM8.3: from the saved and the published schema, so the run can't relabel the data first.
+  return (await records.customerData(ctx.project.id, collection))
+    ? notAllowed("see or change its customers' live data")
+    : null;
 }
 
 const PREVIEW_NOTE =
