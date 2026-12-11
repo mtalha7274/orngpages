@@ -224,7 +224,14 @@ function SecretRow({ secret, onOpen }: { secret: ProjectSecret; onOpen: () => vo
       className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors outline-none hover:bg-foreground/[0.025] focus-visible:bg-foreground/[0.04]"
     >
       <span className="min-w-0 flex-1 truncate font-mono text-xs font-medium">{secret.name}</span>
-      <span className="shrink-0 font-mono text-xs text-muted-foreground">{secret.hint}</span>
+      {secret.missing ? (
+        // SELF-HOSTED-TO-HOSTED OS6.21: moved in by name only; the site needs its value.
+        <span className="shrink-0 rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning-soft-foreground">
+          Needs a value
+        </span>
+      ) : (
+        <span className="shrink-0 font-mono text-xs text-muted-foreground">{secret.hint}</span>
+      )}
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground/70" />
     </button>
   );

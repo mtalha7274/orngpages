@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { type AccountProduct, AccountProductSchema } from '@repo/shared';
 import type { Request, Response } from 'express';
@@ -10,6 +10,9 @@ import { Public } from '../public.decorator';
 import { requestApp } from '../request-app';
 import { TokenService } from '../token.service';
 import { GoogleAuthService, type GoogleIntent, GoogleSignInFailure } from './google-auth.service';
+
+/** Where a fresh Google sign-in may return to, besides deleting the account. */
+const REAUTH_RETURNS = [/^\/projects\/[0-9a-f-]{36}\/settings\?export=1$/];
 
 /**
  * ANALYTICS-SEO-PLAN AS8.3: "Continue with Google". Throttled like the other auth routes. ORNGBOT-AUTH-PLAN BS2.5:
@@ -56,12 +59,21 @@ export class GoogleAuthController {
   @Post('reauth')
   @HttpCode(200)
   @NoImpersonation()
-  async reauth(@CurrentUser() user: CurrentUserPayload): Promise<{ url: string }> {
+  async reauth(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() body: { next?: unknown } | undefined,
+  ): Promise<{ url: string }> {
+    // SELF-HOSTED-TO-HOSTED S11: exporting customers' data confirms the same way, back on the project's settings.
+    const next =
+      typeof body?.next === 'string' &&
+      REAUTH_RETURNS.some((pattern) => pattern.test(body.next as string))
+        ? body.next
+        : '/account?delete=1';
     return {
       url: await this.google.start({
         intent: 'reauth',
         product: user.product ?? 'pages',
-        next: '/account?delete=1',
+        next,
         userId: user.id,
         loginHint: user.email,
       }),

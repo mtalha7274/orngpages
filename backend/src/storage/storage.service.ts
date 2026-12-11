@@ -1,11 +1,18 @@
+import { createWriteStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import {
+  AbortMultipartUploadCommand,
+  CompleteMultipartUploadCommand,
+  CreateMultipartUploadCommand,
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
+  UploadPartCommand,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject, Injectable } from '@nestjs/common';
@@ -161,6 +168,31 @@ export class StorageService {
     return folders;
   }
 
+  /** Every object under `prefix`, with its size (a project's images, for its export). */
+  async listObjects(
+    bucket: 'assets' | 'sites',
+    prefix: string,
+  ): Promise<{ key: string; size: number }[]> {
+    assertScopedPrefix(prefix);
+    const found: { key: string; size: number }[] = [];
+    let continuationToken: string | undefined;
+    do {
+      // eslint-disable-next-line no-await-in-loop
+      const listed = await this.client.send(
+        new ListObjectsV2Command({
+          Bucket: this.bucket(bucket),
+          Prefix: prefix,
+          ContinuationToken: continuationToken,
+        }),
+      );
+      for (const object of listed.Contents ?? []) {
+        if (object.Key) found.push({ key: object.Key, size: object.Size ?? 0 });
+      }
+      continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
+    } while (continuationToken);
+    return found;
+  }
+
   /** How many objects, and bytes, sit under `prefix`. Ops use only (DATA-DELETION X2.1). */
   async prefixUsage(
     bucket: 'assets' | 'sites',
@@ -185,6 +217,144 @@ export class StorageService {
       continuationToken = listed.IsTruncated ? listed.NextContinuationToken : undefined;
     } while (continuationToken);
     return { objects, bytes };
+  }
+
+  /** The bytes `start` to `end` (inclusive) of an object: a package file's preamble without fetching all of it. */
+  async getObjectRange(
+    bucket: 'assets' | 'sites',
+    key: string,
+    start: number,
+    end: number,
+  ): Promise<Buffer> {
+    const result = await this.client.send(
+      new GetObjectCommand({
+        Bucket: this.bucket(bucket),
+        Key: key,
+        Range: `bytes=${start}-${end}`,
+      }),
+    );
+    const chunks: Buffer[] = [];
+    for await (const chunk of result.Body as Readable) chunks.push(chunk as Buffer);
+    return Buffer.concat(chunks);
+  }
+
+  /** An object written to a local file (a package the worker reads). */
+  async downloadToFile(bucket: 'assets' | 'sites', key: string, path: string): Promise<void> {
+    await pipeline(await this.getObjectStream(bucket, key), createWriteStream(path));
+  }
+
+  /** SELF-HOSTED-TO-HOSTED OS6.14: a big file in parts (S3 multipart; R2 and RustFS both take it). */
+  async createMultipart(
+    bucket: 'assets' | 'sites',
+    key: string,
+    contentType: string,
+  ): Promise<string> {
+    const result = await this.client.send(
+      new CreateMultipartUploadCommand({
+        Bucket: this.bucket(bucket),
+        Key: key,
+        ContentType: contentType,
+      }),
+    );
+    if (!result.UploadId) throw new Error('storage.multipart_failed');
+    return result.UploadId;
+  }
+
+  /** One part (from 1); every part but the last must be at least 5 MB. Returns its ETag. */
+  async uploadPart(
+    bucket: 'assets' | 'sites',
+    key: string,
+    uploadId: string,
+    partNumber: number,
+    body: Buffer,
+  ): Promise<string> {
+    const result = await this.client.send(
+      new UploadPartCommand({
+        Bucket: this.bucket(bucket),
+        Key: key,
+        UploadId: uploadId,
+        PartNumber: partNumber,
+        Body: body,
+        ContentLength: body.length,
+      }),
+    );
+    if (!result.ETag) throw new Error('storage.part_failed');
+    return result.ETag;
+  }
+
+  async completeMultipart(
+    bucket: 'assets' | 'sites',
+    key: string,
+    uploadId: string,
+    parts: { n: number; etag: string }[],
+  ): Promise<void> {
+    await this.client.send(
+      new CompleteMultipartUploadCommand({
+        Bucket: this.bucket(bucket),
+        Key: key,
+        UploadId: uploadId,
+        MultipartUpload: {
+          Parts: parts
+            .toSorted((a, b) => a.n - b.n)
+            .map((part) => ({ PartNumber: part.n, ETag: part.etag })),
+        },
+      }),
+    );
+  }
+
+  async abortMultipart(bucket: 'assets' | 'sites', key: string, uploadId: string): Promise<void> {
+    await this.client.send(
+      new AbortMultipartUploadCommand({
+        Bucket: this.bucket(bucket),
+        Key: key,
+        UploadId: uploadId,
+      }),
+    );
+  }
+
+  /** A local file stored at `key`, in parts when it's bigger than one part. */
+  async uploadFile(
+    bucket: 'assets' | 'sites',
+    key: string,
+    path: string,
+    contentType: string,
+    partBytes = 50 * 1024 * 1024,
+  ): Promise<void> {
+    const file = await open(path, 'r');
+    try {
+      const { size } = await file.stat();
+      if (size <= partBytes) {
+        const body = Buffer.alloc(size);
+        await file.read(body, 0, size, 0);
+        await this.putObject(bucket, key, body, contentType);
+        return;
+      }
+      const uploadId = await this.createMultipart(bucket, key, contentType);
+      try {
+        const parts: { n: number; etag: string }[] = [];
+        const body = Buffer.alloc(partBytes);
+        for (let n = 1, at = 0; at < size; n += 1, at += partBytes) {
+          // Parts go one at a time: a 20 GB export holds one part in memory, never the file.
+          // eslint-disable-next-line no-await-in-loop
+          const { bytesRead } = await file.read(body, 0, Math.min(partBytes, size - at), at);
+          // eslint-disable-next-line no-await-in-loop
+          const etag = await this.uploadPart(
+            bucket,
+            key,
+            uploadId,
+            n,
+            Buffer.from(body.subarray(0, bytesRead)),
+          );
+          parts.push({ n, etag });
+        }
+        await this.completeMultipart(bucket, key, uploadId, parts);
+      } catch (error) {
+        await this.abortMultipart(bucket, key, uploadId).catch(() => undefined);
+        throw error;
+      }
+    } finally {
+      await file.close();
+    }
   }
 
   publicUrl(key: string): string {

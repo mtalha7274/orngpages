@@ -18,7 +18,6 @@ import {
 } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import { type ProjectSettings, type ProjectTransfer, type TransferInvitation } from '@repo/shared';
-import { storeIncluded } from '@repo/shared/app';
 import { DataSource, In, IsNull, MoreThan, type EntityManager } from 'typeorm';
 import type Redis from 'ioredis';
 import { AiKeysService } from '../app-ai/ai-keys.service';
@@ -27,8 +26,6 @@ import { queueOrngBotKeyRevokes } from '../integrations/orngbot/key-revocation';
 import { OrngBotIntegrationService } from '../integrations/orngbot/orngbot-integration.service';
 import { QUEUE_NAMES } from '../queue/queue-names';
 import { AppConfigService } from '../config/app-config.service';
-import { evaluateSubscription } from '../plans/entitlement.service';
-import { limitsFor } from '../plans/plan-limits';
 import {
   AgentRunEntity,
   AgentSessionEntity,
@@ -46,7 +43,7 @@ import { sendMailSafely } from '../mail/send-safely';
 import { transferCompleteEmail, transferInvitationEmail } from '../mail/templates/transfer-emails';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { SITE_CACHE_INVALIDATE_CHANNEL } from '../publishing/deployments.service';
-import { projectCap } from '../plans/owner-plan';
+import { ArrivalService } from './arrival.service';
 
 const TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const COOLDOWN_MS = 60_000;
@@ -62,6 +59,7 @@ export class ProjectTransfersService {
     @InjectDataSource() private readonly source: DataSource,
     private readonly config: AppConfigService,
     private readonly events: EventBus,
+    private readonly arrival: ArrivalService,
     @Inject(MAIL_TRANSPORT) private readonly mail: MailTransport,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     // SHARED-DATA-PLAN SD1.3: absent where links can't be shown (it ends them either way, in the transaction).
@@ -226,43 +224,18 @@ export class ProjectTransfersService {
     };
   }
 
+  /** SELF-HOSTED-TO-HOSTED OS6.19: the same arrival check as an import from a file (`ArrivalService`). */
   private async eligibility(manager: EntityManager, project: ProjectEntity, recipient: UserEntity) {
-    const count = await manager.countBy(ProjectEntity, { userId: recipient.id });
-    const cap = await projectCap(manager, this.config, recipient.id);
-    if (cap !== null && count >= cap)
-      conflict(
-        'PROJECT_LIMIT_REACHED',
-        'Your account has reached its project limit. Remove a project before accepting.',
-      );
-    if (project.status !== 'PUBLISHED') return;
-    if (!this.config.get('billing').BILLING_ENABLED) return;
-    const subscription = await manager.findOne(SubscriptionEntity, {
-      where: { userId: recipient.id, product: 'pages' },
-      lock: { mode: 'pessimistic_write' },
+    const published = project.status === 'PUBLISHED';
+    const deployment =
+      published && project.activeDeploymentId
+        ? await manager.findOneBy(DeploymentEntity, { id: project.activeDeploymentId })
+        : null;
+    await this.arrival.assertFits(manager, recipient.id, {
+      ...(await this.arrival.projectUsage(project.id)),
+      published,
+      hasStore: Boolean(deployment?.appDefinition?.schema?.collections.products),
     });
-    const published = await manager.countBy(ProjectEntity, {
-      userId: recipient.id,
-      status: 'PUBLISHED',
-    });
-    // Always an additional live project, even though the incoming project is already PUBLISHED.
-    if (
-      !subscription ||
-      !evaluateSubscription(subscription).allowed ||
-      published >= limitsFor(subscription).liveSites
-    )
-      conflict(
-        'TRANSFER_NEEDS_PLAN',
-        'Your plan needs capacity for another live project before you can accept.',
-      );
-    const deployment = project.activeDeploymentId
-      ? await manager.findOneBy(DeploymentEntity, { id: project.activeDeploymentId })
-      : null;
-    const hasStore = Boolean(deployment?.appDefinition?.schema?.collections.products);
-    if (hasStore && !storeIncluded(subscription.plan))
-      conflict(
-        'TRANSFER_NEEDS_PLAN',
-        'Your plan must support this project’s store before you can accept.',
-      );
   }
 
   async accept(token: string, userId: string): Promise<{ projectId: string }> {

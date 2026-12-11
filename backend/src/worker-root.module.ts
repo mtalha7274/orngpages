@@ -29,6 +29,7 @@ import { PaymentsProcessingModule } from './apps/payments/payments-processing.mo
 import { StoreProcessingModule } from './apps/store/store-processing.module';
 import { UsageProcessingModule } from './apps/usage/usage-processing.module';
 import { RetentionProcessingModule } from './retention/retention-processing.module';
+import { ProjectPackagesProcessingModule } from './project-packages/project-packages-processing.module';
 import { WorkerLifecycleService } from './worker/worker-lifecycle.service';
 
 /** The worker process's root (OPEN-SOURCE-PLAN OS1.3): the core's job consumers, then the edition's ports and its
@@ -81,6 +82,7 @@ export class WorkerRootModule {
         PaymentsProcessingModule,
         UsageProcessingModule,
         RetentionProcessingModule,
+        ProjectPackagesProcessingModule,
         AnalyticsProcessingModule,
         OrngBotSyncProcessingModule,
         // CODE-EXPORT-PLAN CE5.6: GitHub pushes and webhook events (idle until the GitHub App's env is set).
