@@ -5,8 +5,8 @@ const TABLES = ['agent_sessions', 'agent_runs', 'deployments', 'project_log_entr
 /**
  * TEAMS-PLAN TM1.3: who did it, apart from who owns (and pays for) the project. `actorUserId` is the person who
  * started a chat or a run, published, or wrote a log entry; null for rows from before, or written by the owner's
- * tools without a person (the agent's own work, the worker), which read as the owner's. A person's account deletion
- * leaves their rows as "Former member" (`SET NULL`).
+ * tools without a person (the agent's own work, the worker), which read as the owner's. Migration 095 drops the
+ * foreign key, so a deleted account's rows keep its id and read as "Former member" (TM6.2).
  */
 export class ProjectActors1758000000091 implements MigrationInterface {
   name = 'ProjectActors1758000000091';

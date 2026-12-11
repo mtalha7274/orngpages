@@ -2,7 +2,7 @@ import type { ProjectRight } from '@repo/shared';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { ENTITIES, ProjectLogEntryEntity } from '../../src/database/entities';
+import { ENTITIES, ProjectLogEntryEntity, UserEntity } from '../../src/database/entities';
 import { ProjectAccess } from '../../src/edition/ports';
 import { FakeTeamAccess } from '../fakes/fake-team-access';
 import { signUpVerified } from './sign-up';
@@ -157,6 +157,31 @@ describe('a project shared with someone (TEAMS-PLAN TM1)', () => {
       (entry) => entry.text === 'Please make the header blue',
     );
     expect(message?.actorName).toBe('A member');
+  });
+
+  it('a member who deleted their account shows as "Former member", and their chats stay theirs (TM6.2)', async () => {
+    const former = await signUpVerified(testApp, 'team-former@example.com');
+    const formerId = (former.response.body as { user: { id: string } }).user.id;
+    access.shares.set(`${projectId}:${formerId}`, new Set(EDITOR));
+    await as(former.accessToken)
+      .post(`/projects/${projectId}/log/messages`)
+      .send({ text: 'Swap the hero photo' })
+      .expect(201);
+    const chat = await as(former.accessToken)
+      .post(`/projects/${projectId}/sessions`)
+      .send({ title: 'Former chat' })
+      .expect(201);
+    access.shares.delete(`${projectId}:${formerId}`);
+    await dataSource.getRepository(UserEntity).delete(formerId);
+
+    const page = await as(ownerToken).get(`/projects/${projectId}/log`).expect(200);
+    const message = (page.body.entries as { text: string; actorName?: string }[]).find(
+      (entry) => entry.text === 'Swap the hero photo',
+    );
+    expect(message?.actorName).toBe('Former member');
+    const ownerList = await as(ownerToken).get(`/projects/${projectId}/sessions`).expect(200);
+    expect(ids(ownerList.body)).not.toContain(chat.body.id);
+    expect(JSON.stringify(page.body)).not.toContain('team-former@example.com');
   });
 
   it('closes the project the moment the member is removed', async () => {

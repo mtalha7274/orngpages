@@ -151,6 +151,9 @@ export function ownerMessage(entry: ProjectLogEntryEntity): OwnerMessage {
   };
 }
 
+/** TEAMS-PLAN TM6.2 (§7): what the timeline calls someone who deleted their account. */
+export const FORMER_MEMBER = 'Former member';
+
 export function toLogEntryDto(
   entry: ProjectLogEntryEntity,
   names?: ReadonlyMap<string, string | null>,
@@ -603,7 +606,8 @@ export class ProjectLogService {
     });
   }
 
-  /** TEAMS-PLAN TM3: the names of the people other than the owner behind these entries (never their emails). */
+  /** TEAMS-PLAN TM3: the names of the people other than the owner behind these entries (never their emails). TM6.2:
+   * someone whose account is gone is "Former member" (no name kept). */
   private async memberNames(
     entries: readonly ProjectLogEntryEntity[],
     ownerId: string,
@@ -620,7 +624,9 @@ export class ProjectLogService {
       `SELECT id, name FROM users WHERE id = ANY($1)`,
       [ids],
     );
-    return new Map(rows.map((row) => [row.id, row.name ?? 'A member']));
+    const names = new Map<string, string | null>(ids.map((id) => [id, FORMER_MEMBER]));
+    for (const row of rows) names.set(row.id, row.name ?? 'A member');
+    return names;
   }
 
   /** The dashboard's page: the newest `limit` entries before `before`, oldest first (MF4 edge cases: 200). */
