@@ -1,5 +1,6 @@
 import { applyMcpBodyParser } from '../src/mcp/mcp-body';
 import { applyAssetUploadParser } from '../src/assets/upload-body';
+import { applyPackagePartParser } from '../src/project-packages/package-body';
 import { API_PREFIX, API_PREFIX_EXCLUDE } from '../src/common/api-prefix';
 import { ConsoleLogger } from '@nestjs/common';
 import cookieParser from 'cookie-parser';
@@ -126,6 +127,7 @@ export async function createTestApp(
   // As `main.ts`: the MCP endpoint's 1 MB body parser.
   applyMcpBodyParser(app);
   applyAssetUploadParser(app);
+  applyPackagePartParser(app);
   app.use(cookieParser());
   await app.init();
 

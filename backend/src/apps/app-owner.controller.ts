@@ -98,18 +98,35 @@ export class AppOwnerController {
   /** APP-INTENT-PLAN (Cloud → Secrets): the project's stored secrets, names and hints only. */
   @Get('secrets')
   async listSecrets(@CurrentProject() project: ProjectEntity): Promise<ProjectSecret[]> {
-    return (await this.secrets.list(project.id)).map((secret) => {
-      const managed = isManagedSecret(secret.name);
-      return {
-        name: secret.name,
-        label: PROJECT_SECRET_LABELS[secret.name] ?? secret.name,
-        group: managed ? MANAGED_SECRET_GROUP : (secret.group ?? DEFAULT_SECRET_GROUP),
-        description: secret.description,
-        hint: secret.hint,
-        updatedAt: secret.updatedAt.toISOString(),
-        managed,
-      };
-    });
+    const stored = await this.secrets.list(project.id);
+    // OS6.21: names a moved-in project uses that still need a value, listed first.
+    const missing: ProjectSecret[] = (project.awaitingSecrets ?? [])
+      .filter((waiting) => !stored.some((secret) => secret.name === waiting.name))
+      .map((waiting) => ({
+        name: waiting.name,
+        label: waiting.name,
+        group: waiting.group ?? DEFAULT_SECRET_GROUP,
+        description: waiting.description,
+        hint: '',
+        updatedAt: project.createdAt.toISOString(),
+        managed: false,
+        missing: true,
+      }));
+    return [
+      ...missing,
+      ...stored.map((secret) => {
+        const managed = isManagedSecret(secret.name);
+        return {
+          name: secret.name,
+          label: PROJECT_SECRET_LABELS[secret.name] ?? secret.name,
+          group: managed ? MANAGED_SECRET_GROUP : (secret.group ?? DEFAULT_SECRET_GROUP),
+          description: secret.description,
+          hint: secret.hint,
+          updatedAt: secret.updatedAt.toISOString(),
+          managed,
+        };
+      }),
+    ];
   }
 
   /**
@@ -156,6 +173,7 @@ export class AppOwnerController {
     } else {
       await this.secrets.describe(project.id, name, meta);
     }
+    if (body.value !== undefined) await this.secrets.settleAwaiting(project.id, name);
     if (body.sessionId && body.formId) {
       await this.messages.markFormAnswered(body.sessionId, body.formId, 'saved');
     }
@@ -175,6 +193,7 @@ export class AppOwnerController {
       throw new NotFoundException();
     }
     await this.secrets.delete(project.id, [name], `owner:${user.id}`);
+    await this.secrets.settleAwaiting(project.id, name);
   }
 
   @Get()

@@ -1,6 +1,14 @@
 import type { DeletedProject, Project } from '@repo/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { EllipsisVertical, ExternalLink, Plus, RotateCcw, Search, FolderPlus } from 'lucide-react';
+import {
+  EllipsisVertical,
+  ExternalLink,
+  FileUp,
+  Plus,
+  RotateCcw,
+  Search,
+  FolderPlus,
+} from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from '@/lib/toast';
@@ -34,6 +42,12 @@ import { cn } from '@/lib/utils';
 import { ownerViewUrl } from '@/lib/owner-link';
 import { useNewProjectClick } from '@/features/onboarding/NewProjectDialog';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
+import { ImportProjectDialog } from '@/features/project-packages/ImportProjectDialog';
+
+/** OS1.4: no maxProjects means no limit. */
+function atLimitFor(data: { items: unknown[]; maxProjects?: number } | undefined): boolean {
+  return data?.maxProjects !== undefined && data.items.length >= data.maxProjects;
+}
 
 /** A site's picture: its home-page screenshot, or a tile in its theme colours until one exists (M1.5). */
 function Thumbnail({ project }: { project: Project }) {
@@ -279,6 +293,18 @@ export function Component() {
   const overview = useQuery(projectOverviewQuery());
   const [deleting, setDeleting] = useState<Project | null>(null);
   const [query, setQuery] = useState('');
+  // SELF-HOSTED-TO-HOSTED OS6.5: a project moved in from a file.
+  const [importing, setImporting] = useState(false);
+  const importButton = (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={atLimitFor(overview.data)}
+      onClick={() => setImporting(true)}
+    >
+      <FileUp aria-hidden /> Import
+    </Button>
+  );
 
   const refresh = () =>
     Promise.all([
@@ -339,6 +365,7 @@ export function Component() {
                   <choice.icon aria-hidden /> {choice.label}
                 </Link>
               ))}
+              {importButton}
               {atLimit ? (
                 <Button disabled title={`You can have up to ${maxProjects} projects`}>
                   <Plus aria-hidden /> New project
@@ -353,6 +380,7 @@ export function Component() {
         }
       />
       {ProjectsNudge && <ProjectsNudge />}
+      <ImportProjectDialog open={importing} onOpenChange={setImporting} />
     </>
   );
 
@@ -421,6 +449,7 @@ export function Component() {
                   <choice.icon aria-hidden /> {choice.listLabel}
                 </Link>
               ))}
+              {importButton}
             </div>
           }
         />
