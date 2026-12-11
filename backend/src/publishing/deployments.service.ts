@@ -37,6 +37,7 @@ import {
   ProjectEntity,
   type Actor,
 } from '../database/entities';
+import { ProjectAccess } from '../edition/ports';
 import { EventBus } from '../events/event-bus.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { lockProject } from '../database/lock-project';
@@ -88,6 +89,7 @@ export class DeploymentsService {
     private readonly notifications: NotificationsService,
     private readonly code: CodeStoreService,
     private readonly siteBuilder: SiteBuildService,
+    private readonly access: ProjectAccess,
     @InjectRepository(CodeVersionEntity)
     private readonly codeVersions: Repository<CodeVersionEntity>,
     private readonly appData: AppDataService,
@@ -102,8 +104,8 @@ export class DeploymentsService {
     return project.customDomain ?? `${project.slug}.${this.config.get('core').ROOT_DOMAIN}`;
   }
 
-  /** `/deployments/:id` isn't nested under `:projectId` (F9.4) — load and ownership-check both rows here instead of
-   * via `ProjectOwnerGuard`. */
+  /** `/deployments/:id` isn't nested under `:projectId` (F9.4) — load both rows and check the person may see the
+   * project (`ProjectAccess`, TEAMS-PLAN TM1) here instead of via `ProjectAccessGuard`. */
   private async loadOwned(
     deploymentId: string,
     userId: string,
@@ -112,13 +114,11 @@ export class DeploymentsService {
     if (!deployment) {
       throw new NotFoundException();
     }
-    const project = await this.projects.findOne({
-      where: { id: deployment.projectId, userId },
-    });
-    if (!project) {
+    const grant = await this.access.grant(userId, deployment.projectId);
+    if (!grant?.rights.has('view')) {
       throw new NotFoundException();
     }
-    return { deployment, project };
+    return { deployment, project: grant.project };
   }
 
   async getForOwner(deploymentId: string, userId: string): Promise<Deployment> {

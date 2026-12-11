@@ -11,7 +11,7 @@ import { AppAuthSchema, type AppAuth } from '@repo/shared/app';
 import { z } from 'zod';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import { CodeStoreService } from '../../code/code-store.service';
 import type { ProjectEntity } from '../../database/entities';
 
@@ -39,15 +39,19 @@ export interface AuthSettings {
 
 /** CAPABILITIES-PLAN CB14: the app's sign-in settings, kept in `app/auth.json` (saved as a new version, like a code edit). */
 @Controller('projects/:projectId/app/auth')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class RuntimeAuthSettingsController {
   constructor(private readonly code: CodeStoreService) {}
 
-  @Get() async settings(@CurrentProject() project: ProjectEntity): Promise<AuthSettings> {
+  @Get()
+  @NeedsRight('view')
+  async settings(@CurrentProject() project: ProjectEntity): Promise<AuthSettings> {
     return this.toSettings(await this.current(project.id));
   }
 
-  @Patch() async update(
+  @Patch()
+  @NeedsRight('code')
+  async update(
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,
     @Body() body: unknown,

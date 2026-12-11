@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { CurrentProject } from '../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { ContactsService } from './contacts.service';
 import {
@@ -24,7 +24,8 @@ import {
 } from './dto';
 
 /** The Leads tab: the people who filled in the site's contact form. */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('customers')
 @Controller('projects/:projectId/contacts')
 export class ContactsController {
   constructor(private readonly contacts: ContactsService) {}

@@ -2,7 +2,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { ProjectEntity } from '../database/entities';
 import { QUEUE_NAMES } from '../queue/queue-names';
 import { SearchSettingsService } from './search-settings.service';
@@ -12,7 +12,7 @@ import { SeoReviewModule } from './seo-review.module';
 
 /**
  * ANALYTICS-SEO-PLAN: the api side of SEO & AI search. The renderer's parts live in `render/`, redirects in
- * `SeoRedirectsModule` (used by code saves and publishing). Its own `ProjectOwnerGuard`, as `DomainsModule` does.
+ * `SeoRedirectsModule` (used by code saves and publishing). Its own `ProjectAccessGuard`, as `DomainsModule` does.
  */
 @Module({
   imports: [
@@ -23,7 +23,7 @@ import { SeoReviewModule } from './seo-review.module';
     SeoRedirectsModule,
   ],
   controllers: [SeoController],
-  providers: [SearchSettingsService, ProjectOwnerGuard],
+  providers: [SearchSettingsService, ProjectAccessGuard],
   exports: [SearchSettingsService],
 })
 export class SeoModule {}

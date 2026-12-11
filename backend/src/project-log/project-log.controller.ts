@@ -28,7 +28,7 @@ import { AdminAuditService } from '../admin/admin-audit.service';
 import { DetailsService } from '../agent/details/details.service';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { fileSlug } from '../data-export/data-export.format';
 import { SiteSecretsService } from '../secrets/site-secrets.service';
@@ -50,7 +50,7 @@ function valueText(value: unknown): string {
  * downloads the whole log. Owner only (404 for anyone else's project). Our team, signed in as the owner, leaves an
  * audit row for every read, as for chats and downloads.
  */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 @Controller('projects/:projectId/log')
 export class ProjectLogController {
   constructor(
@@ -61,6 +61,7 @@ export class ProjectLogController {
   ) {}
 
   @Get()
+  @NeedsRight('view')
   async page(
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,
@@ -73,6 +74,7 @@ export class ProjectLogController {
   }
 
   @Get('download')
+  @NeedsRight('view')
   async download(
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,
@@ -89,6 +91,7 @@ export class ProjectLogController {
   }
 
   @Post('messages')
+  @NeedsRight('chat')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   async message(
     @CurrentProject() project: ProjectEntity,
@@ -99,6 +102,7 @@ export class ProjectLogController {
 
   /** A form card answered (business details saved to the settings, as in our chat) or skipped. */
   @Post('cards/:entryId/details')
+  @NeedsRight('chat')
   @HttpCode(200)
   async answerDetails(
     @CurrentProject() project: ProjectEntity,
@@ -142,6 +146,7 @@ export class ProjectLogController {
 
   /** A secret card: the value was already saved through the secrets route (never here), or skipped. */
   @Post('cards/:entryId/secret')
+  @NeedsRight('secrets')
   @HttpCode(200)
   async answerSecret(
     @CurrentProject() project: ProjectEntity,

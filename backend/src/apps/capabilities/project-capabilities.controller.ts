@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { CapabilityIdSchema, type CapabilityId } from '@repo/shared/app';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import type { ProjectEntity } from '../../database/entities';
 import { ProjectCapabilitiesService } from './project-capabilities.service';
 
@@ -19,11 +19,12 @@ const EnableBody = z.object({ capability: CapabilityIdSchema });
 
 /** CAPABILITIES-PLAN CB4: the project panel's ⌘K picker: what's on, what may be turned on, and turning one on. */
 @Controller('projects/:projectId/capabilities')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class ProjectCapabilitiesController {
   constructor(private readonly capabilities: ProjectCapabilitiesService) {}
 
   @Get()
+  @NeedsRight('view')
   async list(
     @CurrentProject() project: ProjectEntity,
   ): Promise<{ enabled: CapabilityId[]; available: CapabilityId[] }> {
@@ -34,6 +35,7 @@ export class ProjectCapabilitiesController {
   }
 
   @Post()
+  @NeedsRight('code')
   @HttpCode(200)
   async enable(
     @CurrentProject() project: ProjectEntity,

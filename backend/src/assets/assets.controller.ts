@@ -17,7 +17,7 @@ import type { Request } from 'express';
 import { ZodSerializerDto } from 'nestjs-zod';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentProject } from '../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import type { ProjectEntity } from '../database/entities';
 import { AssetsService } from './assets.service';
 import {
@@ -33,7 +33,8 @@ import {
   UploadUrlResponseDto,
 } from './dto';
 
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('edit')
 @Controller('projects/:projectId/assets')
 export class AssetsController {
   constructor(private readonly assets: AssetsService) {}
@@ -81,7 +82,7 @@ export class AssetsController {
     return this.assets.delete(project.id, assetId);
   }
 
-  /** B6.4.1-2. `ProjectOwnerGuard` still gates this on a valid `:projectId` even though the search itself
+  /** B6.4.1-2. `ProjectAccessGuard` still gates this on a valid `:projectId` even though the search itself
    * isn't project-scoped data. */
   @Get('stock-photos')
   @ZodSerializerDto(StockPhotoSearchResponseDto)

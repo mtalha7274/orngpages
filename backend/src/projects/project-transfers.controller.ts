@@ -10,7 +10,7 @@ import {
 } from '@repo/shared';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { NoImpersonation } from '../auth/no-impersonation.decorator';
 import type { ProjectEntity } from '../database/entities';
 import { ProjectTransfersService } from './project-transfers.service';
@@ -22,7 +22,7 @@ class InvitationDto extends createZodDto(TransferInvitationSchema) {}
 class AcceptedDto extends createZodDto(TransferAcceptedSchema) {}
 
 @Controller('projects/:projectId')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class ProjectSettingsController {
   constructor(private readonly transfers: ProjectTransfersService) {}
   @Get('settings')

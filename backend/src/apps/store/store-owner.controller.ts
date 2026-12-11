@@ -31,7 +31,7 @@ import { z } from 'zod';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
 import { NoImpersonation } from '../../auth/no-impersonation.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import type { ProjectEntity } from '../../database/entities';
 import { CardPaymentsService } from '../payments/card-payments.service';
 import { StoreOwnerService } from './store-owner.service';
@@ -58,10 +58,10 @@ function orderEnv(env: string | undefined): 'live' | 'preview' {
 }
 
 /**
- * DYNAMIC-SITES-PLAN §18.1, DY3.9–3.11: the store on the owner's side. Behind `ProjectOwnerGuard` (404 for anyone
+ * DYNAMIC-SITES-PLAN §18.1, DY3.9–3.11: the store on the owner's side. Behind `ProjectAccessGuard` (404 for anyone
  * else's site, in the IDOR table).
  */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 @Controller('projects/:projectId/app/store')
 export class StoreOwnerController {
   constructor(
@@ -70,6 +70,7 @@ export class StoreOwnerController {
   ) {}
 
   @Get()
+  @NeedsRight('view')
   overview(@CurrentProject() project: ProjectEntity): Promise<StoreOverview> {
     return this.store.overview(project);
   }
@@ -127,6 +128,7 @@ export class StoreOwnerController {
   }
 
   @Get('orders')
+  @NeedsRight('customers')
   list(
     @CurrentProject() project: ProjectEntity,
     @Query() query: OrdersQueryDto,
@@ -135,6 +137,7 @@ export class StoreOwnerController {
   }
 
   @Get('orders.csv')
+  @NeedsRight('customers')
   @Header('Cache-Control', 'no-store')
   async csv(
     @CurrentProject() project: ProjectEntity,
@@ -154,6 +157,7 @@ export class StoreOwnerController {
   }
 
   @Get('orders/:orderId')
+  @NeedsRight('customers')
   get(
     @CurrentProject() project: ProjectEntity,
     @Param('orderId', ParseUUIDPipe) orderId: string,
@@ -163,6 +167,7 @@ export class StoreOwnerController {
   }
 
   @Post('orders/:orderId/status')
+  @NeedsRight('customers')
   @HttpCode(200)
   status(
     @CurrentProject() project: ProjectEntity,
@@ -175,6 +180,7 @@ export class StoreOwnerController {
 
   /** STORE-RETURN-PLAN SR8.3: the owner got the cash, the transfer or their own method's payment. */
   @Post('orders/:orderId/paid')
+  @NeedsRight('customers')
   @HttpCode(200)
   paid(
     @CurrentProject() project: ProjectEntity,

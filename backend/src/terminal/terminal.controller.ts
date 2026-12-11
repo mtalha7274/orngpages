@@ -21,7 +21,7 @@ import type { Request, Response } from 'express';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
 import { NoImpersonation } from '../auth/no-impersonation.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { Public } from '../auth/public.decorator';
 import { TokenService } from '../auth/token.service';
 import { AppConfigService } from '../config/app-config.service';
@@ -52,7 +52,7 @@ export class TerminalController {
   /** Starts (or reuses) the project's terminal: the folder is written and watched, ttyd listens on loopback. */
   @Post()
   @HttpCode(200)
-  @UseGuards(ProjectOwnerGuard)
+  @UseGuards(ProjectAccessGuard)
   @NoImpersonation()
   async open(
     @CurrentProject() project: ProjectEntity,
@@ -80,7 +80,7 @@ export class TerminalController {
 
   /** Whether the terminal runs, its folder, and the folder's last save (the panel polls this). */
   @Get()
-  @UseGuards(ProjectOwnerGuard)
+  @UseGuards(ProjectAccessGuard)
   async status(@CurrentProject() project: ProjectEntity): Promise<TerminalStatusResponse> {
     this.assertEnabled();
     const session = this.terminal.sessions.get(project.id);
@@ -94,7 +94,7 @@ export class TerminalController {
   /** Stops the terminal (its shell and whatever runs in it). The folder stays. */
   @Delete()
   @HttpCode(204)
-  @UseGuards(ProjectOwnerGuard)
+  @UseGuards(ProjectAccessGuard)
   async stop(@CurrentProject() project: ProjectEntity): Promise<void> {
     this.assertEnabled();
     await this.terminal.sessions.stop(project.id);

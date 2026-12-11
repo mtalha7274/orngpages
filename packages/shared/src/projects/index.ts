@@ -1,7 +1,9 @@
 import { z } from 'zod';
 export * from './settings';
+export * from './access';
 import { IntakeDraftSchema } from '../site-settings';
 import { CapabilityIdSchema } from '../app/capabilities';
+import { SharedAccessSchema } from './access';
 
 const isoDateTime = z.iso.datetime({ offset: true });
 
@@ -53,6 +55,8 @@ export const ProjectSchema = z.object({
   codeView: z.boolean().optional(),
   /** OPEN-SOURCE-PLAN OS5: the builder offers the Terminal (self-hosted only). Missing means off. */
   terminal: z.boolean().optional(),
+  /** TEAMS-PLAN TM1: the signed-in person's rights on a project someone else owns. Missing: they own it. */
+  access: SharedAccessSchema.optional(),
 });
 
 export type Project = z.infer<typeof ProjectSchema>;
@@ -73,6 +77,8 @@ export const PROJECT_RESTORE_DAYS = 7;
 
 export const ProjectListSchema = z.object({
   items: z.array(ProjectSchema),
+  /** TEAMS-PLAN TM1: projects other people share with this person, each with its `access`. */
+  shared: z.array(ProjectSchema).default([]),
   /** Sites deleted within the restore window, newest first. */
   deleted: z.array(DeletedProjectSchema).default([]),
   /** The account's site limit (`MAX_PROJECTS_PER_USER`); deleted sites don't count. */

@@ -1,4 +1,4 @@
-import type { AccountProduct, SiteManifest } from '@repo/shared';
+import type { AccountProduct, ProjectRight, SiteManifest } from '@repo/shared';
 import type { AppDefinition } from '@repo/shared/app';
 import type { CreditAction } from '@repo/shared/plans';
 import type { Request, Response } from 'express';
@@ -199,4 +199,28 @@ export abstract class EditionInfo {
   abstract readonly name: 'self-hosted' | 'cloud';
   /** The admin's header: whether payments are off, Paddle's sandbox (test) or live (OS1.3.8). */
   abstract paymentsMode(): 'off' | 'test' | 'live';
+}
+
+/** TEAMS-PLAN TM1: what one person may do in one project. */
+export interface ProjectGrant {
+  project: ProjectEntity;
+  /** True for the project's owner (every right). */
+  owner: boolean;
+  rights: ReadonlySet<ProjectRight>;
+  /** The owner's name, for a person who isn't the owner ("Shared by …"); null for the owner. */
+  ownerName: string | null;
+}
+
+/**
+ * TEAMS-PLAN TM1 (TM0.1): the only way a signed-in person's request turns a project id into a project. The core's
+ * default (`OwnerOnlyAccess`) lets the owner do everything and nobody else anything, as a single-owner install needs;
+ * the hosted product adds the people an owner shares a project with. Checked on every request, never cached, so a
+ * removed person's next request is refused.
+ */
+export abstract class ProjectAccess {
+  /** The person's grant on the project, or null when they can't see it (missing, deleted, someone else's, not
+   * shared). */
+  abstract grant(userId: string, projectId: string): Promise<ProjectGrant | null>;
+  /** The live projects someone else owns that this person can see, newest first. */
+  abstract shared(userId: string): Promise<ProjectGrant[]>;
 }

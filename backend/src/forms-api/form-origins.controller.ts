@@ -12,7 +12,7 @@ import type { Queue } from 'bullmq';
 import { createZodDto } from 'nestjs-zod';
 import { Repository } from 'typeorm';
 import { CurrentProject } from '../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import { AppConfigService } from '../config/app-config.service';
 import { ProjectEntity } from '../database/entities';
 import { queueSiteRerender } from '../publishing/project-jobs';
@@ -26,7 +26,8 @@ class SetOwnFormEndpointRequestDto extends createZodDto(SetOwnFormEndpointReques
 
 /** CODE-EXPORT-PLAN CE4.2: Sites where your forms work. CLONE-IMPORT-PLAN LF4.1: shown in Leads → Form settings, with
  * the owner's own address (LF4.3). */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('code')
 @Controller('projects/:projectId/form-origins')
 export class FormOriginsController {
   constructor(
@@ -37,6 +38,7 @@ export class FormOriginsController {
   ) {}
 
   @Get()
+  @NeedsRight('view')
   get(@CurrentProject() project: ProjectEntity): FormOriginsDto {
     return this.toDto(project, project.formOrigins ?? []);
   }

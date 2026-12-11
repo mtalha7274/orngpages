@@ -16,7 +16,7 @@ import {
 import { AppAuthSchema, type AppUser } from '@repo/shared/app';
 import { z } from 'zod';
 import { uuidv7 } from 'uuidv7';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import type { ProjectEntity } from '../../database/entities';
 import { type AppScope, AppDbService } from '../app-db.service';
@@ -34,8 +34,9 @@ function parseInput<T>(schema: z.ZodType<T>, input: unknown): T {
 }
 
 /** Owner management is separate from the visitor API; visitors can never assign their own roles. */
+@NeedsRight('customers')
 @Controller('projects/:projectId/app/users')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class RuntimeUsersController {
   constructor(
     private readonly db: AppDbService,

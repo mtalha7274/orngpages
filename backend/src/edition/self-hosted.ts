@@ -2,6 +2,7 @@ import { normalizeEmail } from '@repo/shared';
 import { Global, Injectable, Module } from '@nestjs/common';
 import { installFactsText } from '../agent/prompts/system-prompt';
 import { TerminalModule } from '../terminal/terminal.module';
+import { OwnerOnlyAccess } from '../auth/owner-only-access';
 import type { Edition } from './edition';
 import {
   AccountDeletionHooks,
@@ -14,6 +15,7 @@ import {
   type Paywall,
   PlanPricing,
   PreviewChat,
+  ProjectAccess,
   PublishSafety,
   type ReportLink,
   type SettleResult,
@@ -149,6 +151,8 @@ export class NoPlanPricing extends PlanPricing {
     { provide: CloneStage, useClass: NoCloneStage },
     { provide: PreviewChat, useClass: NoPreviewChat },
     { provide: PlanPricing, useClass: NoPlanPricing },
+    // TEAMS-PLAN TM1: a single-owner install: the owner and nobody else.
+    { provide: ProjectAccess, useClass: OwnerOnlyAccess },
     {
       provide: EditionInfo,
       useValue: { name: 'self-hosted', paymentsMode: () => 'off' } satisfies EditionInfo,
@@ -162,6 +166,7 @@ export class NoPlanPricing extends PlanPricing {
     CloneStage,
     PreviewChat,
     PlanPricing,
+    ProjectAccess,
     EditionInfo,
   ],
 })

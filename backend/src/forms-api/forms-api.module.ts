@@ -1,7 +1,7 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { EntitlementModule } from '../plans/entitlement.module';
 import { CodeModule } from '../code/code.module';
 import { DeploymentEntity, ProjectEntity, UserEntity } from '../database/entities';
@@ -24,6 +24,6 @@ import { OutsideFormsService } from './outside-forms.service';
     BullModule.registerQueue({ name: QUEUE_NAMES.publishing }),
   ],
   controllers: [FormsApiController, FormOriginsController],
-  providers: [HeadFormsService, OutsideFormsService, ProjectOwnerGuard],
+  providers: [HeadFormsService, OutsideFormsService, ProjectAccessGuard],
 })
 export class FormsApiModule {}

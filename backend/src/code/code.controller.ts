@@ -58,7 +58,7 @@ import { CurrentProject } from '../auth/current-project.decorator';
 import { previewUrlFor } from '../preview/preview-token';
 import { AppConfigService } from '../config/app-config.service';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import { Public } from '../auth/public.decorator';
 import type { CodeVersionEntity, ProjectEntity } from '../database/entities';
 import { SiteBuildService } from './build/site-build.service';
@@ -106,7 +106,8 @@ function throwIfFailed(result: EditResult): void {
 }
 
 /** CODE-SITE-PLAN C2.4 / C6 / C8: the site's code, its preview build, owner edits and version history. */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('code')
 @Controller('projects/:projectId/code')
 export class CodeController {
   constructor(
@@ -231,6 +232,7 @@ export class CodeController {
 
   /** The latest build for the preview iframe. A broken head can't exist (every edit builds first). */
   @Get('preview')
+  @NeedsRight('view')
   async preview(@CurrentProject() project: ProjectEntity): Promise<CodePreviewDto> {
     const build = await this.store.buildCurrent(project.id);
     const head = await this.store.head(project.id);
@@ -380,6 +382,7 @@ export class CodeController {
   /** The owner's Content panel: change a text, link, image or section style without the AI. Applied to the
    * latest code on the server and saved through the same build gate, as one Undo-able owner version. */
   @Post('content-edit')
+  @NeedsRight('edit')
   async contentEdit(
     @CurrentProject() project: ProjectEntity,
     @CurrentUser() user: CurrentUserPayload,

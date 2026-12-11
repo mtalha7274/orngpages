@@ -4,7 +4,7 @@ import { Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { MoreThan, type Repository } from 'typeorm';
 import { CurrentProject } from '../../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import { CodeVersionEntity, type ProjectEntity } from '../../database/entities';
 import { McpEnabledGuard } from '../mcp-enabled.guard';
 import { McpLeaseService } from '../mcp-lease.service';
@@ -12,7 +12,7 @@ import { McpLeaseService } from '../mcp-lease.service';
 const RECENT_MS = 10 * 60_000;
 
 /** MCP-SERVER-PLAN 4.7, 6.3: the builder's view of outside apps on one project, and Take over. Owner only. */
-@UseGuards(McpEnabledGuard, ProjectOwnerGuard)
+@UseGuards(McpEnabledGuard, ProjectAccessGuard)
 @Controller('mcp-connections/projects/:projectId')
 export class McpProjectActivityController {
   constructor(
@@ -22,6 +22,7 @@ export class McpProjectActivityController {
   ) {}
 
   @Get('activity')
+  @NeedsRight('view')
   async activity(@CurrentProject() project: ProjectEntity): Promise<McpProjectActivity> {
     const [holder, last] = await Promise.all([
       this.lease.holder(project.id),
@@ -51,6 +52,7 @@ export class McpProjectActivityController {
 
   /** The owner takes the project back: the app's lease ends and its next write is refused (MC0.3). */
   @Post('take-over')
+  @NeedsRight('chat')
   @HttpCode(204)
   async takeOver(@CurrentProject() project: ProjectEntity): Promise<void> {
     const holder = await this.lease.takeOver(project.id, project.userId);

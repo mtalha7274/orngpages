@@ -31,7 +31,7 @@ import type { Request, Response } from 'express';
 import { AiBudgetService } from '../ai/ai-budget.service';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import { AppConfigService } from '../config/app-config.service';
 import type { ProjectEntity } from '../database/entities';
 import { TextAttachmentsService } from './attachments/text-attachments.service';
@@ -57,7 +57,8 @@ const PING_INTERVAL_MS = 15_000;
 
 /** AGENT-PLAN §6: chats, messages, runs and the resumable run stream. Every route is project-scoped and
  * owner-guarded. */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('chat')
 @Controller('projects/:projectId')
 export class AgentController {
   constructor(

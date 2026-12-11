@@ -2,13 +2,14 @@ import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/
 import type { AppUsage } from '@repo/shared/app';
 import { z } from 'zod';
 import { CurrentProject } from '../../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import type { ProjectEntity } from '../../database/entities';
 import { AppAllowanceService } from './app-allowance.service';
 
 /** OFFER-PLAN OF4: the meters in Cloud (Database, Users, File storage): how much of its allowance a data env holds. */
+@NeedsRight('view')
 @Controller('projects/:projectId/app/usage')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class AppUsageController {
   constructor(private readonly allowances: AppAllowanceService) {}
 

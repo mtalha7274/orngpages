@@ -30,7 +30,7 @@ import { createZodDto, ZodSerializerDto, ZodValidationPipe } from 'nestjs-zod';
 import { DataSource } from 'typeorm';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { NoImpersonation } from '../auth/no-impersonation.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { AppConfigService } from '../config/app-config.service';
 import { ProjectEntity } from '../database/entities';
 import { aiKeyDto, AiKeysService } from './ai-keys.service';
@@ -42,7 +42,7 @@ class AiKeyDto extends createZodDto(AiKeyDtoSchema) {}
 
 /** AI-KEYS-PLAN AK7: the project panel's AI tab (`/projects/:id/ai`). Turning AI on goes through the capabilities. */
 @Controller('projects/:projectId/ai')
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
 export class AppAiOwnerController {
   constructor(
     private readonly keys: AiKeysService,
