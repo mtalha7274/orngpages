@@ -97,6 +97,10 @@ export const ChatCardSchema = z.discriminatedUnion('kind', [
     debtMicros: z.number().int().optional(),
     /** BUILDER-QUALITY-PLAN BQ0.4: the job ran out partway; its work is saved and Continue picks it up. */
     resumable: z.boolean().optional(),
+    /** TEAMS-PLAN TM4: a member's run on the owner's credits: they ask the owner, never buy. */
+    ownerName: z.string().optional(),
+    /** TM4: the owner's monthly limit for this member is reached (the owner's balance may be fine). */
+    memberLimit: z.boolean().optional(),
   }),
   /** A link the owner shared, as the AI read it: what the page is, plus any colors found in it. */
   z.object({

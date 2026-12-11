@@ -8,7 +8,13 @@ import type { AgentRunEntity, CreditWallet, ProjectEntity } from '../database/en
 
 export type HoldResult =
   | { ok: true; heldMicros: number; balance: number }
-  | { ok: false; balance: number; debtMicros?: number };
+  | {
+      ok: false;
+      balance: number;
+      debtMicros?: number;
+      /** TEAMS-PLAN TM4: a member's run, refused because the owner's monthly limit for them is reached. */
+      memberLimit?: true;
+    };
 
 export interface SettleResult {
   chargedMicros: number;

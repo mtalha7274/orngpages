@@ -11,7 +11,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Credits } from '../../../edition/ports';
 import { AiUsageService } from '../../../ai/ai-usage.service';
-import { AgentRunEntity, CodeVersionEntity } from '../../../database/entities';
+import { AgentRunEntity, CodeVersionEntity, UserEntity } from '../../../database/entities';
 import { type AgentWriter, type RunToolState } from '../../tools/ai-sdk-adapter';
 import { type Lane, buildAction } from '../lanes';
 import { FIRST_BUILD_SCOPE, runBudgetUsd } from '../first-build-policy';
@@ -33,7 +33,11 @@ export interface RunCharge {
   settled: boolean;
   /** This run builds a never-finished site (L2.1): the first-build notes and the `build` cap. */
   firstBuild: boolean;
+  /** TEAMS-PLAN TM4: refused because the owner's monthly limit for this member is reached. */
+  memberLimit?: boolean;
 }
+
+const sentenceStart = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How a run ended, for its charge: errors and timeouts are free; the rest pays its real cost (Z3.3). */
 export type RunEnd = 'done' | 'failed';
@@ -55,6 +59,7 @@ export class RunCharging {
     @InjectRepository(AgentRunEntity) private readonly runs: Repository<AgentRunEntity>,
     @InjectRepository(CodeVersionEntity)
     private readonly codeVersions: Repository<CodeVersionEntity>,
+    @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
     private readonly credits: Credits,
     private readonly usage: AiUsageService,
   ) {}
@@ -111,6 +116,7 @@ export class RunCharging {
       balance: held.balance,
       ok: held.ok,
       debtMicros: held.ok ? undefined : held.debtMicros,
+      memberLimit: held.ok ? undefined : held.memberLimit,
       free,
       status: free ? 'free' : 'pending',
       settled: false,
@@ -218,6 +224,30 @@ export class RunCharging {
     run: AgentRunEntity,
     charge: RunCharge,
   ): Promise<void> {
+    const ownerName = await this.memberRunOwner(run);
+    if (ownerName !== null) {
+      // TEAMS-PLAN TM4: a member works on the owner's credits: they ask the owner, never buy, and never see the
+      // owner's balance or debt.
+      writeText(
+        writer,
+        charge.memberLimit
+          ? `${sentenceStart(ownerName)} set a monthly limit for your work here, and it's reached for this month. Ask ${ownerName} to raise it. Nothing was charged.`
+          : `${sentenceStart(ownerName)}'s account is out of credits for AI changes. Ask ${ownerName} to top up and I'll get straight to it. Nothing was charged.`,
+      );
+      writer.write({
+        type: 'data-card',
+        id: `card-credits-${run.id}`,
+        data: {
+          kind: 'out_of_credits',
+          action: charge.action,
+          neededMicros: creditsToMicros(MIN_CREDITS_TO_START),
+          balanceMicros: 0,
+          ownerName,
+          ...(charge.memberLimit ? { memberLimit: true } : {}),
+        },
+      });
+      return;
+    }
     if (charge.debtMicros) {
       writeText(
         writer,
@@ -258,7 +288,8 @@ export class RunCharging {
 
   /** BUILDER-QUALITY-PLAN BQ0.4: the balance ran out partway through the job. Its work is saved; the card offers a top
    * up, then Continue, which picks the job up where it stopped. */
-  writeRanOut(writer: AgentWriter, run: AgentRunEntity, charge: RunCharge): void {
+  async writeRanOut(writer: AgentWriter, run: AgentRunEntity, charge: RunCharge): Promise<void> {
+    const ownerName = await this.memberRunOwner(run);
     writer.write({
       type: 'data-card',
       id: `card-credits-${run.id}`,
@@ -266,10 +297,22 @@ export class RunCharging {
         kind: 'out_of_credits',
         action: charge.action,
         neededMicros: creditsToMicros(MIN_CREDITS_TO_START),
-        balanceMicros: charge.balance,
+        // TM4: a member doesn't see the owner's balance.
+        balanceMicros: ownerName === null ? charge.balance : 0,
         resumable: true,
+        ...(ownerName === null ? {} : { ownerName }),
       },
     });
+  }
+
+  /** TEAMS-PLAN TM4: the owner's name when someone else (a member) started this run on the owner's credits. */
+  private async memberRunOwner(run: AgentRunEntity): Promise<string | null> {
+    if (!run.actorUserId || run.actorUserId === run.userId) return null;
+    const owner = await this.users.findOne({
+      where: { id: run.userId },
+      select: { id: true, name: true },
+    });
+    return owner?.name?.trim() || 'the owner';
   }
 
   /** The run is over: its scope goes. */

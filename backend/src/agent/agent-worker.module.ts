@@ -19,6 +19,7 @@ import {
   PageSectionEntity,
   ProjectEntity,
   ProjectFileEntity,
+  UserEntity,
 } from '../database/entities';
 import { AgentStoreModule } from './agent-store.module';
 import { AgentContextBuilder } from './context/context-builder';
@@ -41,6 +42,8 @@ import { SessionTitleService } from './sessions/session-title.service';
       ChangeSetEntity,
       CodeVersionEntity,
       ProjectFileEntity,
+      // TEAMS-PLAN TM4: the owner's name on a member's out-of-credits card.
+      UserEntity,
     ]),
     AiModule,
     // BUILDER-QUALITY-PLAN BQ4.4: a design pack's photo slots are filled from the stock photo search.

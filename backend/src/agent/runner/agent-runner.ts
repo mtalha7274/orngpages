@@ -1667,7 +1667,7 @@ export class AgentRunner {
       }
       // BQ0.4: the balance ran out mid-run: the top-up card, with Continue once there are credits again.
       if (state.cutOff === 'credits') {
-        this.charging.writeRanOut(writer, run, charge);
+        await this.charging.writeRanOut(writer, run, charge);
       }
       // APP-INTENT-PLAN AD4/AD5: what was asked for and not set up is said in fixed words, never left to the model.
       if (!state.cutOff && !state.pendingApproval) {
