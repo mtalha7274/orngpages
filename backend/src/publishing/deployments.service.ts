@@ -483,7 +483,21 @@ export class DeploymentsService {
             'There’s no earlier version to put back. You can unpublish the site in Settings instead.',
         });
       }
-      await this.goLive({ id: previous.id }, current, this.hostFor(current));
+      const host = this.hostFor(current);
+      await this.goLive({ id: previous.id }, current, host);
+      // Pages only the member's version had leave the CDN too (goLive purges the restored version's pages).
+      const memberPaths = await this.pagePaths(memberDeployment.id);
+      await this.cdnPurger.purge([host], memberPaths).catch(() =>
+        this.publishQueue.add(
+          'cdn-purge',
+          { hosts: [host], paths: memberPaths },
+          {
+            attempts: 6,
+            backoff: { type: 'exponential', delay: 30_000 },
+            removeOnComplete: true,
+          },
+        ),
+      );
       await queueSiteRerender(this.publishQueue, project.id);
       await this.log
         ?.append(current, {
