@@ -34,7 +34,6 @@ export * from './project-file.entity';
 export * from './project-history.entity';
 export * from './project.entity';
 export * from './project-transfer.entity';
-export * from './project-package.entity';
 export * from './push-subscription.entity';
 export * from './refresh-token.entity';
 export * from './signup-block.entity';
@@ -98,7 +97,6 @@ import { ProjectFileEntity } from './project-file.entity';
 import { ProjectHistoryEntity } from './project-history.entity';
 import { ProjectEntity } from './project.entity';
 import { ProjectTransferEntity } from './project-transfer.entity';
-import { ProjectPackageEntity } from './project-package.entity';
 import { PushSubscriptionEntity } from './push-subscription.entity';
 import { RefreshTokenEntity } from './refresh-token.entity';
 import { SignupBlockEntity } from './signup-block.entity';
@@ -140,7 +138,6 @@ export const ENTITIES = [
   EmailTokenEntity,
   ProjectEntity,
   ProjectTransferEntity,
-  ProjectPackageEntity,
   ProjectFileEntity,
   ProjectHistoryEntity,
   PageSectionEntity,

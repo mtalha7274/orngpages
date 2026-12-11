@@ -1,4 +1,3 @@
-import { readFile, writeFile } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { assertScopedPrefix } from '../../src/storage/storage.service';
 
@@ -86,93 +85,6 @@ export class InMemoryStorageService {
       }
     }
     return { objects, bytes };
-  }
-
-  async listObjects(
-    bucket: 'assets' | 'sites',
-    prefix: string,
-  ): Promise<{ key: string; size: number }[]> {
-    assertScopedPrefix(prefix);
-    const start = this.key(bucket, prefix);
-    return [...this.objects]
-      .filter(([objectKey]) => objectKey.startsWith(start))
-      .map(([objectKey, object]) => ({
-        key: objectKey.slice(bucket.length + 1),
-        size: object.body.length,
-      }));
-  }
-
-  async getObjectRange(
-    bucket: 'assets' | 'sites',
-    key: string,
-    start: number,
-    end: number,
-  ): Promise<Buffer> {
-    const object = this.objects.get(this.key(bucket, key));
-    if (!object) throw new Error(`Object not found: ${bucket}/${key}`);
-    return Buffer.from(object.body.subarray(start, end + 1));
-  }
-
-  async downloadToFile(bucket: 'assets' | 'sites', key: string, path: string): Promise<void> {
-    const object = this.objects.get(this.key(bucket, key));
-    if (!object) throw new Error(`Object not found: ${bucket}/${key}`);
-    await writeFile(path, object.body);
-  }
-
-  private readonly uploads = new Map<
-    string,
-    { key: string; contentType: string; parts: Map<number, Buffer> }
-  >();
-
-  async createMultipart(
-    bucket: 'assets' | 'sites',
-    key: string,
-    contentType: string,
-  ): Promise<string> {
-    const id = `upload-${this.uploads.size + 1}-${Date.now()}`;
-    this.uploads.set(id, { key: this.key(bucket, key), contentType, parts: new Map() });
-    return id;
-  }
-
-  async uploadPart(
-    bucket: 'assets' | 'sites',
-    key: string,
-    uploadId: string,
-    partNumber: number,
-    body: Buffer,
-  ): Promise<string> {
-    const upload = this.uploads.get(uploadId);
-    if (!upload || upload.key !== this.key(bucket, key)) throw new Error('NoSuchUpload');
-    upload.parts.set(partNumber, Buffer.from(body));
-    return `"etag-${partNumber}"`;
-  }
-
-  async completeMultipart(
-    bucket: 'assets' | 'sites',
-    key: string,
-    uploadId: string,
-    parts: { n: number; etag: string }[],
-  ): Promise<void> {
-    const upload = this.uploads.get(uploadId);
-    if (!upload || upload.key !== this.key(bucket, key)) throw new Error('NoSuchUpload');
-    const body = Buffer.concat(
-      parts.toSorted((a, b) => a.n - b.n).map((part) => upload.parts.get(part.n)!),
-    );
-    this.objects.set(upload.key, { body, contentType: upload.contentType });
-    this.uploads.delete(uploadId);
-  }
-
-  async abortMultipart(_bucket: 'assets' | 'sites', _key: string, uploadId: string): Promise<void> {
-    this.uploads.delete(uploadId);
-  }
-
-  async uploadFile(
-    bucket: 'assets' | 'sites',
-    key: string,
-    path: string,
-    contentType: string,
-  ): Promise<void> {
-    await this.putObject(bucket, key, await readFile(path), contentType);
   }
 
   /** Every stored key as `<bucket>/<key>` (tests only). */

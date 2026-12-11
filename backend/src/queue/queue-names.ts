@@ -34,8 +34,6 @@ export const QUEUE_NAMES = {
   integrations: 'integrations',
   /** CODE-EXPORT-PLAN CE5.6, CE5.7: pushes to GitHub (batched per project) and GitHub's webhook events. */
   github: 'github',
-  /** SELF-HOSTED-TO-HOSTED OS6.5: building an export file, reading an import into a project, and their clean-up. */
-  packages: 'packages',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];

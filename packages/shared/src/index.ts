@@ -17,4 +17,3 @@ export * from './experience';
 export * from './analytics';
 export * from './clone';
 export * from './install';
-export * from './project-package';

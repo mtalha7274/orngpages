@@ -33,7 +33,6 @@ import { toast } from '@/lib/toast';
 import { SETTINGS_PILL_FIELD, SettingRow, SettingsGroup } from '@/components/common/SettingsLayout';
 import { DomainConnection } from './domain';
 import { DataExportSettings } from '@/features/data-export/DataExportSettings';
-import { ProjectPackageSettings } from '@/features/project-packages/ProjectPackageSettings';
 import { DataHomeSettings } from '@/features/data-link/DataHomeSettings';
 import { githubStateQuery } from '@/features/github/api';
 import { GitHubPanel } from '@/features/github/GitHubPanel';
@@ -448,8 +447,6 @@ export function Component() {
         <DataHomeSettings key={`data:${project.id}`} projectId={project.id} />
         {/* CODE-EXPORT-PLAN CE6.1 */}
         <DataExportSettings projectId={project.id} />
-        {/* SELF-HOSTED-TO-HOSTED OS6.1 */}
-        <ProjectPackageSettings projectId={project.id} />
         <Ownership key={project.id} projectId={project.id} />
         {project.status === 'PUBLISHED' && (
           <SettingsGroup id="publishing" title="Publishing">

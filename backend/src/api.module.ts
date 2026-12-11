@@ -43,7 +43,6 @@ import { MailModule } from './mail/mail.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { CodeModule } from './code/code.module';
 import { ProjectsModule } from './projects/projects.module';
-import { ProjectPackagesModule } from './project-packages/project-packages.module';
 import { PublishingModule } from './publishing/publishing.module';
 import { QueueModule } from './queue/queue.module';
 import { StorageModule } from './storage/storage.module';
@@ -130,8 +129,6 @@ export class ApiModule {
         AppSeedModule,
         // CODE-EXPORT-PLAN CE6.1: Download your data (Project → Settings).
         DataExportModule,
-        // SELF-HOSTED-TO-HOSTED OS6: a project to a file and back (Export project, Import a project).
-        ProjectPackagesModule,
         edition.ports,
         ...edition.api,
       ],

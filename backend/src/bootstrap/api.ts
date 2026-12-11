@@ -1,6 +1,5 @@
 import { applyMcpBodyParser } from '../mcp/mcp-body';
 import { applyAssetUploadParser } from '../assets/upload-body';
-import { applyPackagePartParser } from '../project-packages/package-body';
 import { API_PREFIX, API_PREFIX_EXCLUDE } from '../common/api-prefix';
 import 'reflect-metadata';
 import cookieParser from 'cookie-parser';
@@ -65,8 +64,6 @@ export function startApi(root: Type | DynamicModule, setup?: ApiSetup): void {
     applyMcpBodyParser(app);
     // An uploaded image's bytes (up to 10 MB), which the API stores in R2.
     applyAssetUploadParser(app);
-    // SELF-HOSTED-TO-HOSTED OS6.14: one part (up to 50 MB) of an imported project file.
-    applyPackagePartParser(app);
     // CHAT-ATTACHMENTS-PLAN FA3.2: a chat message carries its text files (up to 300,000 characters) in its body. The
     // first message of a new project goes through this same route. Over the limit: a JSON 413 the chat can show.
     const chatMessageParser = json({ limit: '1.5mb' });
