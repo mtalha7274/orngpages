@@ -9,7 +9,7 @@ export async function domainStatus(
   auth: Pick<McpAuth, 'userId' | 'grantId'>,
   project: ProjectEntity,
 ): Promise<{ hostname: string; status: string; summary: string } | null> {
-  const result = await tool.execute(agentToolContext(auth, project));
+  const result = await tool.execute(agentToolContext({ auth }, project));
   if (!result.ok) return null;
   return {
     hostname: String(result.hostname),

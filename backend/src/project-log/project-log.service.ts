@@ -21,7 +21,7 @@ import {
   workingState,
   type OwnerHint,
 } from '@repo/shared/mcp';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
 import {
@@ -38,6 +38,7 @@ import {
   McpGrantProjectEntity,
   ProjectLogEntryEntity,
 } from '../database/entities';
+import { ProjectAccess } from '../edition/ports';
 import { EventBus } from '../events/event-bus.service';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { activityText, canMerge, type LogLine, withStep, workingLabel } from './log-format';
@@ -46,6 +47,8 @@ import { activityText, canMerge, type LogLine, withStep, workingLabel } from './
 export interface LogWriter {
   grantId: string;
   clientName: string;
+  /** TEAMS-PLAN TM1.2: the person whose AI it is, when the project was shared with them (not the owner). */
+  actorUserId?: string | null;
 }
 
 /** The project an entry belongs to, and whose screens hear about it. */
@@ -197,6 +200,8 @@ export class ProjectLogService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly events: EventBus,
+    /** TEAMS-PLAN TM1.2: the project's members, whose own AI connections it lists; absent in the sites root. */
+    @Optional() private readonly access?: ProjectAccess,
   ) {}
 
   /** Adds one entry. An app's entries count toward the project's daily limit. */
@@ -223,7 +228,7 @@ export class ProjectLogService {
         data: input.data ?? {},
         grantId: input.writer?.grantId ?? null,
         clientName: input.writer?.clientName ?? input.clientName ?? null,
-        actorUserId: input.actorUserId ?? null,
+        actorUserId: input.actorUserId ?? input.writer?.actorUserId ?? null,
       }),
     );
     await this.afterWrite(project, entry, entry.text.length);
@@ -685,7 +690,10 @@ export class ProjectLogService {
     return {
       entries: page.map((entry) => toLogEntryDto(entry, names)),
       before: rows.length > limit ? (page[0]?.id ?? null) : null,
-      connections: await this.connections(projectId, userId),
+      connections: await this.connections(projectId, [
+        userId,
+        ...(await this.membersWithAi(projectId)),
+      ]),
       working: await this.workingNow(projectId),
       undone: await this.undone(projectId, page),
     };
@@ -715,18 +723,32 @@ export class ProjectLogService {
     return rows.map((row) => row.id);
   }
 
-  /** The apps connected to the project now: not revoked, and given all projects or this one. */
-  async connections(projectId: string, userId: string): Promise<LogPageDto['connections']> {
+  /**
+   * TEAMS-PLAN TM1.2: the members whose own AI reaches the project (a Developer's: `code`), so the owner sees their
+   * connections too.
+   */
+  private async membersWithAi(projectId: string): Promise<string[]> {
+    if (!this.access) return [];
+    const members = await this.access.members(projectId);
+    const grants = await Promise.all(members.map((id) => this.access!.grant(id, projectId)));
+    return grants.flatMap((grant) => (grant?.rights.has('code') ? [grant.userId] : []));
+  }
+
+  /**
+   * The apps connected to the project now: not revoked, and given all projects or this one, by the owner or a member
+   * whose AI reaches it (`userIds`).
+   */
+  async connections(projectId: string, userIds: string[]): Promise<LogPageDto['connections']> {
     const rows: { grantId: string; clientName: string; lastUsedAt: Date | null }[] =
       await this.dataSource.query(
         `SELECT g.id AS "grantId", c.name AS "clientName", g."lastUsedAt" AS "lastUsedAt"
            FROM mcp_grants g
            JOIN mcp_clients c ON c.id = g."clientId"
-          WHERE g."userId" = $1 AND g."revokedAt" IS NULL
+          WHERE g."userId" = ANY($1) AND g."revokedAt" IS NULL
             AND (g."allProjects" OR EXISTS (
               SELECT 1 FROM mcp_grant_projects p WHERE p."grantId" = g.id AND p."projectId" = $2))
           ORDER BY g."lastUsedAt" DESC NULLS LAST, g."createdAt" DESC`,
-        [userId, projectId],
+        [userIds, projectId],
       );
     return rows.map((row) => ({
       grantId: row.grantId,
