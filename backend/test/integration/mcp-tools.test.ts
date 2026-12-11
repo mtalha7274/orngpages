@@ -28,7 +28,6 @@ const TOOLS = [
   'undo',
   'post_message',
   'ask_owner',
-  'request_secret',
   'write_handoff_note',
   'export_log',
   'list_records',
@@ -138,16 +137,11 @@ describe('MCP tools (MCP-SERVER-PLAN MC6)', () => {
       );
       const guide = await client.readResource({ uri: 'orngpages://guide/building-sites' });
       expect((guide.contents[0] as { text: string }).text).toContain('# Building OrngPages sites');
-      // MC11.1: who and what this connection is comes with the project list.
+      // MC11.1: what this connection may do comes with the project list; OpenAI's review (2026-12-10, 6.4): no
+      // account email or plan.
       const listed = await callTool(client, 'list_projects');
-      expect(listed).toMatchObject({
-        isError: false,
-        body: {
-          app: 'Test Client',
-          projectAccess: 'picked',
-          account: { email: expect.stringMatching(/^o\*\*\*@example\.com$/) },
-        },
-      });
+      expect(listed).toMatchObject({ isError: false, body: { projectAccess: 'picked' } });
+      expect(listed.body).not.toHaveProperty('account');
       expect((listed.body.projects as unknown[]).length).toBe(1);
     },
   );

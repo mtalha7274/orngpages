@@ -24,7 +24,6 @@ exports[`the tool list (MCP-FIRST-PLAN MF6.8) > needs a right on a shared projec
   "publish_project": "publish",
   "read_files": "code",
   "read_messages": "chat",
-  "request_secret": "secrets",
   "run_check": "view",
   "search_files": "code",
   "search_photos": "edit",

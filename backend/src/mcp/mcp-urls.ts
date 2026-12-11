@@ -21,3 +21,11 @@ export function mcpUrls(config: AppConfigService): McpUrls {
     resourceMetadata: `${issuer}/.well-known/oauth-protected-resource/mcp`,
   };
 }
+
+/**
+ * OpenAI's app review (2026-12-10, guideline 4.2): no tool takes or asks for a key. A connected app sends the owner
+ * here, the project's Secrets page in the dashboard, to add one themselves.
+ */
+export function secretsPageUrl(config: AppConfigService, projectId: string): string {
+  return `${mcpUrls(config).issuer}/projects/${projectId}/secrets`;
+}
