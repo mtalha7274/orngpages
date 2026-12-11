@@ -225,6 +225,30 @@ export class ProjectLogService {
     return entry;
   }
 
+  /**
+   * TEAMS-PLAN TM1.6 (§9 S3, S4): someone the project is shared with changed where customers' data goes, a secret or
+   * the domain. The owner sees it in the timeline with who did it (`actorUserId`), the old and the new value. The
+   * owner's own changes write nothing: one owner, as self-hosted, sees no change. Never fails the change itself.
+   */
+  async memberChange(
+    project: LogProject,
+    actorUserId: string,
+    change: 'form-endpoint' | 'form-origins' | 'secret' | 'domain',
+    text: string,
+    data: Record<string, unknown> = {},
+  ): Promise<void> {
+    if (actorUserId === project.userId) return;
+    await this.append(project, {
+      author: 'SYSTEM',
+      kind: 'MESSAGE',
+      text,
+      data: { memberChange: change, ...data },
+      actorUserId,
+    }).catch((error: unknown) => {
+      this.logger.warn(`log.member_change_failed projectId=${project.id} ${String(error)}`);
+    });
+  }
+
   /** The owner's message to their AI (the description a project starts from), waiting until an app gets it. */
   postOwnerMessage(
     project: LogProject,

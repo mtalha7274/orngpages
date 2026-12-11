@@ -1,3 +1,4 @@
+import type { ServerEvent } from '@repo/shared';
 import type Redis from 'ioredis';
 import { describe, expect, it } from 'vitest';
 import type { ProjectAccess } from '../edition/ports';
@@ -22,7 +23,7 @@ const access = (members: string[]) =>
   ({ members: () => Promise.resolve(members) }) as unknown as ProjectAccess;
 
 describe('EventBus.publishProject (TEAMS-PLAN TM1.4)', () => {
-  const event = { type: 'project.changed', projectId: 'p1', parts: ['log'] } as const;
+  const event: ServerEvent = { type: 'project.changed', projectId: 'p1', parts: ['log'] };
 
   it('tells the owner and everyone the project is shared with, once each', async () => {
     const redis = fakeRedis();

@@ -50,6 +50,7 @@ import {
   SaveSecretRequestDto,
   UpdateRecordsRequestDto,
 } from './dto';
+import { ProjectLogService } from '../project-log/project-log.service';
 
 /** Turns the records service's errors into the API's: 404 for what isn't there, 422 with the problems otherwise. */
 async function mapErrors<T>(run: () => Promise<T>): Promise<T> {
@@ -87,6 +88,7 @@ export class AppOwnerController {
     private readonly secrets: SiteSecretsService,
     private readonly messages: MessageStore,
     private readonly orders: OrdersTableService,
+    private readonly log: ProjectLogService,
   ) {}
 
   /** The store's orders, shown as a Database table (unless the schema has an `orders` table of its own). */
@@ -167,6 +169,14 @@ export class AppOwnerController {
         group: meta.group ?? (exists ? undefined : DEFAULT_SECRET_GROUP),
         ...('description' in meta ? { description: meta.description } : {}),
       });
+      // TEAMS-PLAN TM1.6 (S4): the name only, never the value.
+      await this.log.memberChange(
+        project,
+        user.id,
+        'secret',
+        `${exists ? 'Replaced' : 'Added'} the secret ${name}`,
+        { secret: name, action: exists ? 'replace' : 'add' },
+      );
     } else if (!exists) {
       throw new BadRequestException({
         code: 'VALUE_REQUIRED',
@@ -195,6 +205,10 @@ export class AppOwnerController {
       throw new NotFoundException();
     }
     await this.secrets.delete(project.id, [name], `owner:${user.id}`);
+    await this.log.memberChange(project, user.id, 'secret', `Deleted the secret ${name}`, {
+      secret: name,
+      action: 'delete',
+    });
   }
 
   @Get()

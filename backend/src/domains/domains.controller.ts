@@ -20,6 +20,8 @@ import type { ProjectEntity } from '../database/entities';
 import { DomainsService } from './domains.service';
 import { checkDomainEmail } from './email-safety';
 import { ConnectDomainRequestDto, DomainStateDto } from './dto';
+import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
+import { ProjectLogService } from '../project-log/project-log.service';
 
 /** B12.3.3's "throttled 6/min" for the manual re-check button, overriding the default 120/min bucket. */
 const CHECK_THROTTLE = { default: { limit: 6, ttl: 60_000 } };
@@ -28,7 +30,10 @@ const CHECK_THROTTLE = { default: { limit: 6, ttl: 60_000 } };
 @NeedsRight('domains')
 @Controller('projects/:projectId/domain')
 export class DomainsController {
-  constructor(private readonly domains: DomainsService) {}
+  constructor(
+    private readonly domains: DomainsService,
+    private readonly log: ProjectLogService,
+  ) {}
 
   /** EXPERIENCE-PLAN U8.1: the email on this domain, before connecting (it stays working). */
   @Get('email-check')
@@ -51,8 +56,17 @@ export class DomainsController {
 
   @Put()
   @ZodSerializerDto(DomainStateDto)
-  connect(@CurrentProject() project: ProjectEntity, @Body() body: ConnectDomainRequestDto) {
-    return this.domains.connect(project, body.domain);
+  async connect(
+    @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() body: ConnectDomainRequestDto,
+  ) {
+    const state = await this.domains.connect(project, body.domain);
+    await this.log.memberChange(project, user.id, 'domain', `Connected the domain ${body.domain}`, {
+      from: project.customDomain,
+      to: body.domain,
+    });
+    return state;
   }
 
   @Post('check')
@@ -64,7 +78,14 @@ export class DomainsController {
 
   @Delete()
   @HttpCode(204)
-  async remove(@CurrentProject() project: ProjectEntity): Promise<void> {
+  async remove(
+    @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<void> {
     await this.domains.remove(project);
+    await this.log.memberChange(project, user.id, 'domain', 'Removed the custom domain', {
+      from: project.customDomain,
+      to: null,
+    });
   }
 }
