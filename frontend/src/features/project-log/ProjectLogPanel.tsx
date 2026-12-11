@@ -154,6 +154,7 @@ function NoteRow({ entry }: { entry: LogEntryDto }) {
       >
         <FileText aria-hidden className="size-3.5" />
         Handoff note from {entry.clientName ?? 'your AI'}
+        {entry.actorName && ` (${entry.actorName})`}
       </button>
       {open && (
         <div className="mt-2 rounded-lg border border-separator px-3 py-2 text-sm text-foreground">
@@ -174,7 +175,8 @@ export function LogEntryView({ entry, app }: { entry: LogEntryDto; app: string |
     const card = entry.data as unknown as LogCard;
     return (
       <p className="px-1 text-sm text-muted-foreground">
-        {entry.clientName ?? 'Your AI'} asked:{' '}
+        {entry.clientName ?? 'Your AI'}
+        {entry.actorName && ` (${entry.actorName})`} asked:{' '}
         <span className="font-medium text-foreground">
           {card.card === 'details' ? card.title : card.name}
         </span>
@@ -186,7 +188,9 @@ export function LogEntryView({ entry, app }: { entry: LogEntryDto; app: string |
   return (
     <div className="text-sm">
       <p className="mb-1 text-xs text-muted-foreground">
-        {entry.actorName ?? entry.clientName ?? 'Your AI'}
+        {entry.clientName
+          ? `${entry.clientName}${entry.actorName ? ` (${entry.actorName})` : ''}`
+          : (entry.actorName ?? 'Your AI')}
         {entry.author === 'SYSTEM' && ' · note'}
       </p>
       <MarkdownText text={entry.text} />

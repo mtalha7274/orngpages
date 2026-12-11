@@ -122,8 +122,7 @@ export class McpBusinessTools {
   }
 
   private async project(ctx: McpCallContext, projectId: string) {
-    const project = await this.access.resolve(ctx.auth, projectId);
-    ctx.projectId = project.id;
+    const project = await this.access.resolve(ctx, projectId);
     return project;
   }
 
@@ -134,6 +133,7 @@ export class McpBusinessTools {
       description:
         "The business's saved phone, email, address, hours, booking link and socials, used for Google's listing and leads. Only the fields passed change. Page text is separate, in the site's files.",
       scope: 'projects:write',
+      right: 'edit',
       effects: ['settings'],
       annotations: SETTINGS_WRITE,
       input: z.object({
@@ -158,11 +158,11 @@ export class McpBusinessTools {
           throw new McpToolError('BAD_INPUT', 'Give at least one detail to change.');
         }
         const result = fromAgentResult(
-          await this.settingsTool.execute(agentToolContext(ctx.auth, project), {
+          await this.settingsTool.execute(agentToolContext(ctx, project), {
             settings: parsed.data,
           }),
         ) as { summary: string };
-        const saved = await this.access.resolve(ctx.auth, project.id);
+        const saved = await this.access.resolve(ctx, project.id);
         return { summary: result.summary, businessDetails: saved.siteSettings };
       },
     });
@@ -175,6 +175,7 @@ export class McpBusinessTools {
       description:
         "The project's name (as the owner's sites list shows it) and its one-line tagline. Page titles and the header are separate, in the site's files.",
       scope: 'projects:write',
+      right: 'owner',
       effects: ['meta', 'settings'],
       annotations: SETTINGS_WRITE,
       input: z.object({
@@ -198,7 +199,7 @@ export class McpBusinessTools {
             await saveSiteSettings(manager, locked, { tagline: input.tagline || undefined });
           });
         }
-        const saved = await this.access.resolve(ctx.auth, project.id);
+        const saved = await this.access.resolve(ctx, project.id);
         return { name: saved.name, tagline: saved.siteSettings.tagline ?? null };
       },
     });
@@ -216,6 +217,7 @@ export class McpBusinessTools {
       description:
         "The live site's browser tab icon (favicon): an svg (a square icon), an uploaded image's imageId, or remove: true. Live after the next publish.",
       scope: 'projects:write',
+      right: 'edit',
       effects: ['settings'],
       annotations: SETTINGS_WRITE,
       limit: { perGrant: 20, perUser: 40, windowSeconds: 3600 },
@@ -270,6 +272,7 @@ export class McpBusinessTools {
       description:
         'Start connecting a domain the owner already owns. Returns the DNS records to add at their registrar; the project shows the connection status after. Removing a domain is done in the dashboard.',
       scope: 'projects:publish',
+      right: 'domains',
       effects: ['domain'],
       annotations: {
         readOnlyHint: false,
@@ -299,7 +302,7 @@ export class McpBusinessTools {
         const { guideUrl: _guide, ...result } = fromAgentResult(
           await asToolError(
             () =>
-              this.domainTool.execute(agentToolContext(ctx.auth, project), {
+              this.domainTool.execute(agentToolContext(ctx, project), {
                 domain: input.domain,
               }),
             'Tell the owner; they can also connect it in the dashboard, under Domain.',
@@ -317,6 +320,7 @@ export class McpBusinessTools {
       description:
         "The live site's visits, visitors, page views, sources, top pages, countries, devices and actions (leads, calls, orders) for a date range.",
       scope: 'projects:read',
+      right: 'view',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({ projectId: ProjectIdSchema, ...GetAnalyticsInputSchema.shape }),
@@ -324,7 +328,7 @@ export class McpBusinessTools {
       run: async (ctx, { projectId, ...input }) =>
         fromAgentResult(
           await this.analyticsTool.execute(
-            agentToolContext(ctx.auth, await this.project(ctx, projectId)),
+            agentToolContext(ctx, await this.project(ctx, projectId)),
             input,
           ),
         ) as { published: boolean },

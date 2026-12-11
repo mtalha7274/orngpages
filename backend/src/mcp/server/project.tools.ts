@@ -35,6 +35,7 @@ export class McpProjectTools {
       title: 'Create a project',
       description: 'Make a new, empty project for a new site, added to this connection.',
       scope: 'projects:write',
+      right: null,
       effects: ['projects'],
       // `ProjectsService.create` tells the owner's screens itself.
       effectsSentByService: true,
@@ -75,6 +76,7 @@ export class McpProjectTools {
           throw error;
         }
         ctx.projectId = created.id;
+        ctx.ownerId = ctx.auth.userId;
         await this.dataSource.transaction(async (manager) => {
           const repo = manager.getRepository(ProjectEntity);
           const project = await repo.findOneByOrFail({ id: created.id, deletedAt: IsNull() });

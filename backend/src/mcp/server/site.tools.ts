@@ -70,6 +70,7 @@ export class McpSiteTools {
       description:
         "Check the saved site the way publishing does and list what to fix, including the app's data and access rules and how it shows on Google (titles, descriptions, headings, alt text).",
       scope: 'projects:read',
+      right: 'view',
       effects: [],
       annotations: READ_ONLY,
       limit: { perGrant: 20, perUser: 40, windowSeconds: 60 },
@@ -95,9 +96,8 @@ export class McpSiteTools {
         seo: z.unknown(),
       }),
       run: async (ctx, input) => {
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
-        const agent = agentToolContext(ctx.auth, project);
+        const project = await this.access.resolve(ctx, input.projectId);
+        const agent = agentToolContext(ctx, project);
         const [checked, build, app, seo] = await Promise.all([
           checkSite(
             { store: this.code, intent: this.intent, storeContract: this.storeContract },
@@ -138,6 +138,7 @@ export class McpSiteTools {
       title: 'Screenshot a page',
       description: 'A picture of one page of the saved site at phone or desktop width.',
       scope: 'projects:read',
+      right: 'view',
       effects: [],
       annotations: READ_ONLY,
       limit: { perGrant: 10, perUser: 20, windowSeconds: 600 },
@@ -148,8 +149,7 @@ export class McpSiteTools {
       }),
       output: z.object({ path: z.string(), widths: z.array(z.string()) }),
       run: async (ctx, input) => {
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
+        const project = await this.access.resolve(ctx, input.projectId);
         await assertBrowserCheckAllowed(
           this.limiter,
           ctx.auth.userId,
@@ -221,6 +221,7 @@ export class McpSiteTools {
       description:
         'Test the app as visitors use it, in preview browsers with three signed-in test members: goto, fill, click, select, text, absent, reload and records steps. Test members and their records stay in preview data and are removed afterwards. Answers within 25 seconds, else returns a testId.',
       scope: 'projects:read',
+      right: 'edit',
       // MC14.4: it starts a browser job that adds (then removes) preview records, so it isn't read-only.
       effects: ['records'],
       annotations: {
@@ -243,8 +244,7 @@ export class McpSiteTools {
       }),
       output: z.looseObject({ status: z.enum(['DONE', 'RUNNING']), testId: z.string() }),
       run: async (ctx, input) => {
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
+        const project = await this.access.resolve(ctx, input.projectId);
         if (input.testId) {
           const found = await this.screenshots.testState(input.testId, {
             projectId: project.id,
@@ -289,6 +289,7 @@ export class McpSiteTools {
       description:
         'Publish the saved site so it goes live, replacing the live version; waits up to about 20 seconds for the result. Needs confirm: true.',
       scope: 'projects:publish',
+      right: 'publish',
       effects: ['publish'],
       // It replaces the live version (MC11.Q3: overwriting is destructive).
       annotations: {
@@ -307,8 +308,7 @@ export class McpSiteTools {
         message: z.string().optional(),
       }),
       run: async (ctx, input) => {
-        const project = await this.access.resolve(ctx.auth, input.projectId);
-        ctx.projectId = project.id;
+        const project = await this.access.resolve(ctx, input.projectId);
         // The editor's rules, unchanged: the plan's live projects, then readiness and the safety check in `create`.
         const entitlement = await this.entitlements.canPublish(project.userId, project);
         if (!entitlement.allowed) {
@@ -321,7 +321,7 @@ export class McpSiteTools {
           );
         }
         try {
-          const created = await this.deployments.create(project, 'OWNER');
+          const created = await this.deployments.create(project, 'OWNER', ctx.auth.userId);
           // MC11.7: wait for the result, as our agent's publish_site does.
           const latest = await pollUntil(
             () => this.deployments.getForOwner(created.id, project.userId),

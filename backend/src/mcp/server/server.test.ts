@@ -72,12 +72,14 @@ const echo = defineTool({
   title: 'Echo',
   description: 'test',
   scope: 'projects:read',
+  right: 'view',
   annotations: READ_ONLY,
   effects: [],
   input: z.object({ text: z.string() }),
   output: z.object({ text: z.string() }),
   run: (ctx, input) => {
     ctx.projectId = 'p1';
+    ctx.ownerId = input.text === 'member' ? 'owner-9' : 'u1';
     if (input.text === 'boom') throw new Error(`internal detail ${input.text}`);
     if (input.text === 'busy') throw new McpToolError('PROJECT_BUSY', 'Busy.');
     return Promise.resolve({ text: input.text });
@@ -180,6 +182,10 @@ function sink() {
       sent.push([userId, event]);
       return Promise.resolve();
     },
+    publishProject: (project, event) => {
+      sent.push([`project:${project.userId}`, event]);
+      return Promise.resolve();
+    },
   };
   return { sent, events };
 }
@@ -199,11 +205,27 @@ describe('live effects (MCP-FIRST-PLAN MF5)', () => {
   it("sends a successful call's effects to the owner, and nothing for a read or a failure", async () => {
     const { sent, events } = sink();
     await runTool(writes, auth, { text: 'hi' }, { ...deps(), events });
-    expect(sent).toEqual([['u1', { type: 'project.changed', projectId: 'p1', parts: ['code'] }]]);
+    expect(sent).toEqual([
+      ['project:u1', { type: 'project.changed', projectId: 'p1', parts: ['code'] }],
+    ]);
     await runTool(echo, auth, { text: 'hi' }, { ...deps(), events });
     await runTool(writes, auth, { text: 'busy' }, { ...deps(), events });
     await runTool(writes, auth, { text: 'boom' }, { ...deps(), events });
     expect(sent).toHaveLength(1);
+  });
+
+  it("sends a shared project's effects to its owner and members, the list to the account (TEAMS-PLAN TM1.2)", async () => {
+    const { sent, events } = sink();
+    await runTool(
+      { ...echo, effects: ['code', 'projects'] as const },
+      auth,
+      { text: 'member' },
+      { ...deps(), events },
+    );
+    expect(sent).toEqual([
+      ['u1', { type: 'projects.changed' }],
+      ['project:owner-9', { type: 'project.changed', projectId: 'p1', parts: ['code'] }],
+    ]);
   });
 
   it('leaves the events to the service when it sends them itself', async () => {
@@ -218,7 +240,10 @@ describe('live effects (MCP-FIRST-PLAN MF5)', () => {
   });
 
   it("keeps the tool's answer when the event stream is down", async () => {
-    const events: McpEventSink = { publish: () => Promise.reject(new Error('redis down')) };
+    const events: McpEventSink = {
+      publish: () => Promise.reject(new Error('redis down')),
+      publishProject: () => Promise.reject(new Error('redis down')),
+    };
     const d = deps();
     const result = await runTool(writes, auth, { text: 'hi' }, { ...d, events });
     expect(result.isError).toBeUndefined();
@@ -229,8 +254,8 @@ describe('live effects (MCP-FIRST-PLAN MF5)', () => {
 function logHook(answer: OwnerHint | null) {
   const calls: [string, string, unknown, boolean][] = [];
   const log: McpLogHook = {
-    afterCall: (def, _auth, projectId, output, ok) => {
-      calls.push([def.name, projectId, output, ok]);
+    afterCall: (def, _auth, project, output, ok) => {
+      calls.push([def.name, project.id, output, ok]);
       return Promise.resolve(answer);
     },
   };

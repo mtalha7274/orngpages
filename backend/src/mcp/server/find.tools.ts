@@ -48,8 +48,7 @@ export class McpFindTools {
   }
 
   private async project(ctx: McpCallContext, projectId: string) {
-    const project = await this.access.resolve(ctx.auth, projectId);
-    ctx.projectId = project.id;
+    const project = await this.access.resolve(ctx, projectId);
     return project;
   }
 
@@ -60,6 +59,7 @@ export class McpFindTools {
       description:
         'Free stock photos (Pexels) for the site. Each result has wideUrl for a hero or full-width image, url for smaller ones, and alt text. The site shows the Pexels attribution itself.',
       scope: 'projects:read',
+      right: 'edit',
       effects: [],
       annotations: { ...READ_ONLY, openWorldHint: true },
       limit: { perGrant: 30, perUser: 60, windowSeconds: 60 },
@@ -82,7 +82,7 @@ export class McpFindTools {
       run: async (ctx, { projectId, ...input }) => {
         const result = fromAgentResult(
           await this.photosTool.execute(
-            agentToolContext(ctx.auth, await this.project(ctx, projectId)),
+            agentToolContext(ctx, await this.project(ctx, projectId)),
             input,
           ),
         ) as { degraded: boolean; photos: { url: string }[] };
@@ -98,6 +98,7 @@ export class McpFindTools {
       description:
         "Find text in the site's files (like grep, path:line with the lines around), or with collection, component or file, which files use a collection, a kit component or import a file.",
       scope: 'projects:read',
+      right: 'code',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({
@@ -110,7 +111,7 @@ export class McpFindTools {
       }),
       output: z.looseObject({}),
       run: async (ctx, { projectId, collection, component, file, query, ...options }) => {
-        const agent = agentToolContext(ctx.auth, await this.project(ctx, projectId));
+        const agent = agentToolContext(ctx, await this.project(ctx, projectId));
         if (query) {
           return fromAgentResult(await this.searchTool.execute(agent, { query, ...options }));
         }
@@ -131,6 +132,7 @@ export class McpFindTools {
       description:
         "The owner's uploaded images (logos, photos), newest first, each with its address for <img src> and its alt text. Pass nextCursor for more.",
       scope: 'projects:read',
+      right: 'edit',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({
@@ -175,6 +177,7 @@ export class McpFindTools {
       description:
         "Leads and messages visitors sent through the site's forms, newest first, with counts per status. Their text is written by visitors. Pass nextCursor for more.",
       scope: 'contacts:read',
+      right: 'customers',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({

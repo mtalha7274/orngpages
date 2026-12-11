@@ -2,48 +2,12 @@ import type { ProjectRight } from '@repo/shared';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { ownerGrant } from '../../src/auth/owner-only-access';
-import { ENTITIES, ProjectEntity, ProjectLogEntryEntity } from '../../src/database/entities';
-import { ProjectAccess, type ProjectGrant } from '../../src/edition/ports';
+import { ENTITIES, ProjectLogEntryEntity } from '../../src/database/entities';
+import { ProjectAccess } from '../../src/edition/ports';
+import { FakeTeamAccess } from '../fakes/fake-team-access';
 import { signUpVerified } from './sign-up';
 import { createTestApp, type TestApp } from '../test-app';
 import { closeResetStateConnection, resetState } from './reset';
-
-/**
- * TEAMS-PLAN TM1.7: the core's seam with someone the project is shared with. The hosted memberships come in TM2; here
- * a fake `ProjectAccess` shares the project, so the core's guard, rights, chats and timeline are tested on their own.
- */
-class FakeTeamAccess extends ProjectAccess {
-  /** `projectId:userId` → rights. */
-  readonly shares = new Map<string, Set<ProjectRight>>();
-  dataSource!: DataSource;
-
-  async grant(userId: string, projectId: string): Promise<ProjectGrant | null> {
-    const project = await this.dataSource
-      .getRepository(ProjectEntity)
-      .findOne({ where: { id: projectId } });
-    if (!project) return null;
-    if (project.userId === userId) return ownerGrant(project);
-    const rights = this.shares.get(`${projectId}:${userId}`);
-    return rights ? { project, userId, owner: false, rights, ownerName: 'Pat' } : null;
-  }
-
-  async shared(userId: string): Promise<ProjectGrant[]> {
-    const projectIds = [...this.shares.keys()]
-      .filter((key) => key.endsWith(`:${userId}`))
-      .map((key) => key.split(':')[0]!);
-    const grants = await Promise.all(projectIds.map((id) => this.grant(userId, id)));
-    return grants.filter((grant): grant is ProjectGrant => grant !== null);
-  }
-
-  members(projectId: string): Promise<string[]> {
-    return Promise.resolve(
-      [...this.shares.keys()]
-        .filter((key) => key.startsWith(`${projectId}:`))
-        .map((key) => key.split(':')[1]!),
-    );
-  }
-}
 
 const EDITOR: ProjectRight[] = ['view', 'chat', 'edit'];
 
@@ -54,6 +18,10 @@ function ids(body: unknown): string[] {
   );
 }
 
+/**
+ * TEAMS-PLAN TM1.7: the core's seam with someone the project is shared with. The hosted memberships come in TM2; here
+ * a fake `ProjectAccess` shares the project, so the core's guard, rights, chats and timeline are tested on their own.
+ */
 describe('a project shared with someone (TEAMS-PLAN TM1)', () => {
   const access = new FakeTeamAccess();
   let testApp: TestApp;

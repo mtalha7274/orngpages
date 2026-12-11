@@ -30,6 +30,7 @@ import {
 } from '../../project-log/project-log.service';
 import { SiteSecretsService } from '../../secrets/site-secrets.service';
 import { CHANGE_PICTURE_REPLY_DELAY_MS, ChangePictures } from './change-pictures';
+import { mcpWriter } from './log-bridge';
 import { McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
 import { ProjectIdSchema } from './read.tools';
@@ -41,6 +42,7 @@ import { defineTool, type McpCallContext, type McpToolDef, READ_ONLY } from './t
  */
 const MARKS_READ = {
   scope: 'projects:read' as const,
+  right: 'chat' as const,
   effects: ['log' as const],
   effectsSentByService: true as const,
   annotations: {
@@ -54,6 +56,7 @@ const MARKS_READ = {
 /** What changes only the log (and tells the owner's screens itself). */
 const LOG_WRITE = {
   scope: 'projects:write' as const,
+  right: 'chat' as const,
   effects: ['log' as const],
   effectsSentByService: true as const,
   annotations: {
@@ -70,7 +73,7 @@ const EXPORT_PAGE = 100;
 const MessageOut = z.record(z.string(), z.unknown());
 
 function writer(ctx: McpCallContext): LogWriter {
-  return { grantId: ctx.auth.grantId, clientName: ctx.auth.clientName };
+  return mcpWriter(ctx.auth, ctx.ownerId ?? ctx.auth.userId);
 }
 
 /** A log limit, as the tool error the app can act on. */
@@ -121,8 +124,7 @@ export class McpLogTools {
   }
 
   private async project(ctx: McpCallContext, projectId: string): Promise<ProjectEntity> {
-    const project = await this.access.resolve(ctx.auth, projectId);
-    ctx.projectId = project.id;
+    const project = await this.access.resolve(ctx, projectId);
     return project;
   }
 
@@ -274,7 +276,7 @@ export class McpLogTools {
           await this.log.doneWorking(project.id, ctx.auth.grantId);
           // MF11.7: its work is over: the card's picture now, not in a minute.
           await this.pictures.after(
-            { projectId: project.id, userId: ctx.auth.userId, grantId: ctx.auth.grantId },
+            { projectId: project.id, userId: project.userId, grantId: ctx.auth.grantId },
             CHANGE_PICTURE_REPLY_DELAY_MS,
           );
         }
@@ -359,6 +361,7 @@ export class McpLogTools {
       description:
         "Put a card in the owner's project log asking them to save an API key the site needs (like MAILCHIMP_API_KEY) on their dashboard, where it is stored encrypted. The value doesn't pass through this conversation; only its name is returned.",
       ...LOG_WRITE,
+      right: 'secrets',
       input: RequestSecretInputSchema.extend({ projectId: ProjectIdSchema }),
       output: z.object({
         cardId: z.string().nullable(),
@@ -404,6 +407,7 @@ export class McpLogTools {
       description:
         "The project's whole log, oldest first, as Markdown or JSON, 100 entries a page (pass nextCursor for more).",
       scope: 'projects:read',
+      right: 'view',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({
