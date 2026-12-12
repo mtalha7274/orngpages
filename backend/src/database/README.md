@@ -7,6 +7,15 @@
 - `data-source.ts` builds the `DataSource` the CLI and tests use, from `DATABASE_URL` in the environment.
   The Nest app instead gets its `DataSource` from `DatabaseModule`, via `AppConfigService`.
 
+## An edition's own tables
+
+An edition (`src/edition/edition.ts`) may add tables of its own without changing this repo: it lists its entities in
+`edition.entities` (the api, worker and sites hosts register them with `DatabaseModule.forRoot`), and it runs its own
+migrations through `createDataSource(url, { entities, migrations })`, a data source of its own that runs this repo's
+migrations first and then its own. Its migrations' timestamps sort after every one here, so a fresh database gets the
+core's tables first. Older migrations here that once made tables an edition now owns stay, unchanged: databases record
+them by name.
+
 ## Commands (run from `backend/`, or `pnpm db:*` from the repo root)
 
 - `pnpm db:migrate` — build, then run pending migrations.

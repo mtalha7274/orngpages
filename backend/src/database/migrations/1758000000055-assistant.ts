@@ -1,5 +1,10 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
-import { PASSAGE_SEARCH_EXPRESSION } from '../entities/assistant.entity';
+
+/**
+ * How a passage is indexed: title and heading weighted above the body, in the passage's own language. Written out here
+ * (a migration is history): OrngBot's entity, now in the hosted repo, declares the same expression.
+ */
+const PASSAGE_SEARCH_EXPRESSION = `setweight(to_tsvector("language", coalesce("title", '') || ' ' || coalesce("heading", '')), 'A') || setweight(to_tsvector("language", "body"), 'B')`;
 
 /**
  * ORNGBOT-PLAN §6 (OB2): the chat assistant's bots, memory, conversations, leads and daily usage, plus the per-account

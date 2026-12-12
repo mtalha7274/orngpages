@@ -1,17 +1,14 @@
 import { AppConfigService } from '../config/app-config.service';
 import { createDataSource } from '../database/data-source';
-import {
-  AssistantWebhookEntity,
-  SiteSecretEntity,
-  SiteSecretEventEntity,
-} from '../database/entities';
+import { SiteSecretEntity, SiteSecretEventEntity } from '../database/entities';
 import { open, parseMasterKeys, seal } from '../secrets/site-secrets.crypto';
 
 /**
  * `pnpm ops:rotate-site-secrets` (DYNAMIC-SITES-PLAN §16, DY4.1): re-encrypts every owner secret that isn't on
  * `SITE_SECRETS_CURRENT`. Add the new key to `SITE_SECRETS_KEYS` in `backend/.site-secrets.<env>`, point
  * `SITE_SECRETS_CURRENT` at it, restart the api and worker, run this, then remove the old key
- * (docs/runbooks/site-secrets.md). Safe to run again: rows already on the current key are skipped.
+ * (docs/runbooks/site-secrets.md). Safe to run again: rows already on the current key are skipped. An edition that
+ * seals its own secrets with these keys re-seals them with its own script.
  */
 async function main(): Promise<void> {
   const { SITE_SECRETS_KEYS, SITE_SECRETS_CURRENT } = new AppConfigService(process.env).get(
@@ -62,27 +59,6 @@ async function main(): Promise<void> {
     console.log(
       `Re-encrypted ${moved} secret(s) to ${master.current}; ${failed} failed; ${rows.length} in total.`,
     );
-    // ORNGBOT-FEATURES-PLAN BF11: bots' webhook secrets are sealed with the same keys (`<botId>:webhook:<id>`).
-    const hooks = dataSource.getRepository(AssistantWebhookEntity);
-    const hookRows = (await hooks.find()).filter((row) => row.keyVersion !== master.current);
-    let hooksMoved = 0;
-    for (const row of hookRows) {
-      const name = `webhook:${row.id}`;
-      try {
-        // eslint-disable-next-line no-await-in-loop -- one row at a time, each committed on its own
-        await hooks.update(
-          row.id,
-          seal(master, row.botId, name, open(master, row.botId, name, row)),
-        );
-        hooksMoved += 1;
-      } catch {
-        failed += 1;
-        console.error(
-          `Couldn't re-encrypt webhook ${row.id} (${row.keyVersion}): is its key still listed?`,
-        );
-      }
-    }
-    console.log(`Re-encrypted ${hooksMoved} of ${hookRows.length} webhook secret(s).`);
     if (failed > 0) {
       process.exitCode = 1;
     }

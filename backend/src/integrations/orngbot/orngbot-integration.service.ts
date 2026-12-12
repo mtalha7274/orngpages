@@ -12,7 +12,7 @@ import {
   ApiKeyScopeSchema,
   type ConnectToken,
   hostAllowed,
-  ASSISTANT_LIMITS,
+  ORNGBOT_ALLOWED_DOMAINS,
   type ProjectChatbot,
   type PublicBot,
 } from '@repo/shared/assistant';
@@ -423,10 +423,7 @@ export class OrngBotIntegrationService {
         const missing = siteHosts(project, this.config.get('core').ROOT_DOMAIN).filter(
           (host) => !hostAllowed(host, allowed),
         );
-        if (
-          missing.length > 0 &&
-          allowed.length + missing.length <= ASSISTANT_LIMITS.allowedDomains
-        ) {
+        if (missing.length > 0 && allowed.length + missing.length <= ORNGBOT_ALLOWED_DOMAINS) {
           bot = await client.updateBot(row.botId, { allowedDomains: [...allowed, ...missing] });
         } else if (missing.length > 0) {
           this.logger.warn(`orngbot.allowed_domains_full projectId=${project.id}`);

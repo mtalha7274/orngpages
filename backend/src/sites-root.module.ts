@@ -30,7 +30,7 @@ export class SitesRootModule {
         }),
         AppLoggerModule,
         AppThrottlerModule,
-        DatabaseModule,
+        DatabaseModule.forRoot(edition.entities),
         AiSettingsModule,
         InstallKeysModule,
         QueueModule,
