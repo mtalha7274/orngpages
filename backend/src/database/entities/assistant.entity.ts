@@ -1,6 +1,7 @@
 import type {
   ApiKeyScope,
   AssistantLeadField,
+  AssistantLauncherIcon,
   AssistantLeadForm,
   AssistantLink,
   AssistantPageRule,
@@ -50,6 +51,10 @@ export class AssistantBotEntity extends BaseEntity {
 
   @Column({ type: 'text', default: 'right' })
   position!: 'right' | 'left';
+
+  /** ORNGBOT-ONBOARDING-PLAN BO0.8: the popup button's icon; `auto`: the logo, else the mark or a chat bubble. */
+  @Column({ type: 'text', default: 'auto' })
+  launcherIcon!: AssistantLauncherIcon;
 
   /** Hosts the popup may run on outside OrngPages (`widget.orng.site` answers only these origins). */
   @Column({ type: 'text', array: true, default: () => "'{}'" })
