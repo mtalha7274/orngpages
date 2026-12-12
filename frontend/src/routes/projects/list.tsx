@@ -31,6 +31,7 @@ import { editedAgo, SITE_STATUS_LABEL, siteStatus } from '@/features/projects/si
 import { isApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/api/query-keys';
 import { cn } from '@/lib/utils';
+import { can } from '@/features/projects/access';
 import { ownerViewUrl } from '@/lib/owner-link';
 import { useNewProjectClick } from '@/features/onboarding/NewProjectDialog';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
@@ -71,8 +72,9 @@ function SiteCard({
   onDelete,
 }: {
   project: Project;
-  onRename: (name: string) => Promise<void>;
-  onDelete: () => void;
+  /** Absent on a project someone else shared with this person: only its owner renames or deletes it. */
+  onRename?: (name: string) => Promise<void>;
+  onDelete?: () => void;
 }) {
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState(false);
@@ -83,7 +85,7 @@ function SiteCard({
   const submitRename = async () => {
     const trimmed = name.trim();
     setRenaming(false);
-    if (trimmed && trimmed !== project.name) {
+    if (trimmed && trimmed !== project.name && onRename) {
       await onRename(trimmed);
     } else {
       setName(project.name);
@@ -138,7 +140,9 @@ function SiteCard({
               )}
             />
             <span className="truncate">
-              {SITE_STATUS_LABEL[status]} · Edited {editedAgo(project.updatedAt)}
+              {project.access
+                ? `${project.access.ownerName ?? 'Shared'} · Edited ${editedAgo(project.updatedAt)}`
+                : `${SITE_STATUS_LABEL[status]} · Edited ${editedAgo(project.updatedAt)}`}
             </span>
           </p>
         </div>
@@ -162,18 +166,46 @@ function SiteCard({
                 </a>
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={() => setRenaming(true)}>Rename</DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link to={`/projects/${project.id}/settings#domains`}>Domain</Link>
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              Delete…
-            </DropdownMenuItem>
+            {onRename && (
+              <DropdownMenuItem onSelect={() => setRenaming(true)}>Rename</DropdownMenuItem>
+            )}
+            {can(project, 'domains') && (
+              <DropdownMenuItem asChild>
+                <Link to={`/projects/${project.id}/settings#domains`}>Domain</Link>
+              </DropdownMenuItem>
+            )}
+            {onDelete && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+                  Delete…
+                </DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
     </li>
+  );
+}
+
+/** TEAMS-PLAN TM1.5: projects other people share with this person (never self-hosted, where one person owns all). */
+function SharedWithYou({ items }: { items: Project[] }) {
+  if (items.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="shared-heading"
+      className="mt-12 animate-in duration-300 fade-in motion-reduce:animate-none"
+    >
+      <h2 id="shared-heading" className="text-sm font-semibold text-muted-foreground">
+        Shared with you
+      </h2>
+      <ul className="mt-4 grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+        {items.map((project) => (
+          <SiteCard key={project.id} project={project} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -380,7 +412,7 @@ export function Component() {
     );
   }
 
-  const { items, deleted } = overview.data;
+  const { items, deleted, shared } = overview.data;
   const needle = query.trim().toLowerCase();
   const shown = needle
     ? items.filter((project) => project.name.toLowerCase().includes(needle))
@@ -467,6 +499,7 @@ export function Component() {
           )}
         </>
       )}
+      <SharedWithYou items={shared} />
       <RecentlyDeleted
         items={deleted}
         onRestore={(id) => restore.mutate(id)}

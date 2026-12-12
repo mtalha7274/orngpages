@@ -50,7 +50,6 @@ import { McpReadTools } from './server/read.tools';
 import { ChangePictures } from './server/change-pictures';
 import { McpLogBridge } from './server/log-bridge';
 import { McpLogTools } from './server/log.tools';
-import { SiteSecretsModule } from '../secrets/site-secrets.module';
 import { McpController } from './mcp.controller';
 import { McpEnabledGuard } from './mcp-enabled.guard';
 import { McpEnabledMiddleware } from './mcp-enabled.middleware';
@@ -96,8 +95,6 @@ import { WellKnownController } from './well-known.controller';
     AiModule,
     // MC11.6: create_project goes through the dashboard's own ProjectsService (its caps).
     ProjectsModule,
-    // MF4: request_secret checks the project's secrets by name (never their values).
-    SiteSecretsModule,
     // MCP-FIRST-PLAN MF6: the services our agent's tools use, for the tools that do the same.
     AppRecordsModule,
     ProjectCapabilitiesModule,

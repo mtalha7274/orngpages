@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bot } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { AgentChatPanel } from '@/features/agent/components/AgentChatPanel';
 import { ChatTools } from '@/features/agent/components/ChatTools';
 import type { useCurrentSession } from '@/features/agent/use-sessions';
@@ -32,6 +33,12 @@ export function useChatTabs(): boolean {
   return builderChat && canConnect;
 }
 
+/** TEAMS-PLAN TM7.3: the project is shared with someone, so its timeline (member changes, publishes with Undo) shows
+ * even for an account that can't connect an AI. */
+function useHasTeam(projectId: string): boolean {
+  return useQuery(projectLogQuery(projectId)).data?.team === true;
+}
+
 /** Whether this project has a connected AI or anything in its log; null while the log loads. */
 function useHasLog(projectId: string): boolean | null {
   const log = useQuery(projectLogQuery(projectId));
@@ -46,22 +53,28 @@ function useHasLog(projectId: string): boolean | null {
  * connect card one tap away.
  */
 function ChatWithLog(props: ChatSlotProps) {
-  if (!useChatTabs()) return <AgentChatPanel {...props} />;
-  return <ChatTabs {...props} />;
+  const tabs = useChatTabs();
+  const team = useHasTeam(props.projectId);
+  if (!tabs && !team) return <AgentChatPanel {...props} />;
+  return <ChatTabs {...props} canConnect={tabs} />;
 }
 
-function ChatTabs(props: ChatSlotProps) {
+function ChatTabs({ canConnect, ...props }: ChatSlotProps & { canConnect: boolean }) {
   const hasLog = useHasLog(props.projectId);
+  // TM7.3: the owner's email about a member's publish opens the timeline (`?timeline=1`).
+  const [params] = useSearchParams();
+  const asked = params.get('timeline') === '1';
   // Until the owner picks a tab, the default follows the log; nothing opens while it loads, so neither tab flickers.
   const [picked, setPicked] = useState<'chat' | 'log' | null>(null);
-  const tab = picked ?? (hasLog === null ? null : hasLog ? 'log' : 'chat');
+  const tab = picked ?? (asked ? 'log' : hasLog === null ? null : hasLog ? 'log' : 'chat');
   const setTab = setPicked;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" className="flex gap-1 border-b border-separator px-3 pt-2">
         {(
           [
-            ['log', 'Your AI'],
+            // Without connecting an AI, the tab is the team's timeline only.
+            ['log', canConnect ? 'Your AI' : 'Timeline'],
             ['chat', 'AI chat'],
           ] as const
         ).map(([id, label]) => (
@@ -92,7 +105,7 @@ function ChatTabs(props: ChatSlotProps) {
           <AgentChatPanel {...props} />
         </>
       ) : tab === 'log' ? (
-        <YourAiLog key={props.projectId} projectId={props.projectId} />
+        <YourAiLog key={props.projectId} projectId={props.projectId} canConnect={canConnect} />
       ) : null}
     </div>
   );
@@ -102,7 +115,16 @@ function ChatTabs(props: ChatSlotProps) {
  * The "Your AI" log, with the chat off or as the chat's first tab: the connect card until the connected AI has written,
  * then the log's "+" for one more app (MF3.9).
  */
-function YourAiLog({ projectId, lead }: { projectId: string; lead?: ReactNode }) {
+function YourAiLog({
+  projectId,
+  lead,
+  canConnect = true,
+}: {
+  projectId: string;
+  lead?: ReactNode;
+  /** TM7.3: false shows the timeline alone, with no connect card and no "+" (the account can't connect an AI). */
+  canConnect?: boolean;
+}) {
   const project = useProject();
   const log = useQuery(projectLogQuery(projectId));
   // MF3 + MF4: the connect card (then its ready prompt) stays on top until the connected AI has written in the log.
@@ -125,7 +147,7 @@ function YourAiLog({ projectId, lead }: { projectId: string; lead?: ReactNode })
       key={projectId}
       projectId={projectId}
       // MF3.9: the log's "+" turns into a cross while the card for one more app is open below its top bar.
-      onToggleAnother={appStarted ? toggleAnother : undefined}
+      onToggleAnother={canConnect && appStarted ? toggleAnother : undefined}
       anotherOpen={adding && !closing}
       another={
         appStarted &&
@@ -152,7 +174,9 @@ function YourAiLog({ projectId, lead }: { projectId: string; lead?: ReactNode })
       }
       lead={
         <>
-          {!appStarted && <ConnectYourAi projectId={projectId} projectName={project.name} />}
+          {canConnect && !appStarted && (
+            <ConnectYourAi projectId={projectId} projectName={project.name} />
+          )}
           {lead}
         </>
       }
@@ -166,6 +190,7 @@ function YourAiLog({ projectId, lead }: { projectId: string; lead?: ReactNode })
  */
 export function ChatOffPanel({ projectId, sessions, select }: ChatSlotProps) {
   const canConnect = useHasFeature('mcp');
+  const team = useHasTeam(projectId);
   const [showEarlier, setShowEarlier] = useState(false);
   // A chat that ever had a message was active after it was made (a fresh, empty one wasn't).
   const hasEarlier = sessions.sessions.some(
@@ -213,6 +238,8 @@ export function ChatOffPanel({ projectId, sessions, select }: ChatSlotProps) {
             </p>
           </section>
           {showEarlierButton}
+          {/* TM7.3: a shared project's timeline, with no connect card. */}
+          {team && <YourAiLog projectId={projectId} canConnect={false} />}
         </>
       )}
     </div>

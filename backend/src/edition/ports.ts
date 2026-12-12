@@ -1,4 +1,4 @@
-import type { AccountProduct, SiteManifest } from '@repo/shared';
+import type { AccountProduct, ProjectRight, SiteManifest } from '@repo/shared';
 import type { AppDefinition } from '@repo/shared/app';
 import type { CreditAction } from '@repo/shared/plans';
 import type { Request, Response } from 'express';
@@ -8,7 +8,13 @@ import type { AgentRunEntity, CreditWallet, ProjectEntity } from '../database/en
 
 export type HoldResult =
   | { ok: true; heldMicros: number; balance: number }
-  | { ok: false; balance: number; debtMicros?: number };
+  | {
+      ok: false;
+      balance: number;
+      debtMicros?: number;
+      /** TEAMS-PLAN TM4: a member's run, refused because the owner's monthly limit for them is reached. */
+      memberLimit?: true;
+    };
 
 export interface SettleResult {
   chargedMicros: number;
@@ -199,4 +205,61 @@ export abstract class EditionInfo {
   abstract readonly name: 'self-hosted' | 'cloud';
   /** The admin's header: whether payments are off, Paddle's sandbox (test) or live (OS1.3.8). */
   abstract paymentsMode(): 'off' | 'test' | 'live';
+}
+
+/** TEAMS-PLAN TM6 (§8): a project moving to another account, in the move's transaction. */
+export interface ProjectMove {
+  projectId: string;
+  fromUserId: string;
+  toUserId: string;
+  /** The sender asked to stay on as a developer, and the recipient left it ticked. */
+  keepSender: boolean;
+}
+
+/**
+ * TEAMS-PLAN TM6 (§7, §8): what the people a project is shared with go through when it's deleted or moved (hosted;
+ * self-hosted has no members, so nothing). `deleted` runs after a project is deleted; `movedInTx` runs inside the
+ * transfer's transaction (refusing aborts the move) and returns what runs once it commits.
+ */
+export abstract class ProjectTeamEvents {
+  abstract deleted(project: ProjectEntity): Promise<void>;
+  abstract movedInTx(manager: EntityManager, move: ProjectMove): Promise<() => Promise<void>>;
+  /** TEAMS-PLAN TM7 (§9 S9): a member's publish went live; the owner hears about it (once a day at most). */
+  abstract memberPublished(project: ProjectEntity, actorUserId: string): Promise<void>;
+}
+
+/** TEAMS-PLAN TM1: what one person may do in one project. */
+export interface ProjectGrant {
+  project: ProjectEntity;
+  /** The person this grant is for. */
+  userId: string;
+  /** True for the project's owner (every right). */
+  owner: boolean;
+  rights: ReadonlySet<ProjectRight>;
+  /** The owner's name, for a person who isn't the owner ("Shared by …"); null for the owner. */
+  ownerName: string | null;
+}
+
+/**
+ * TEAMS-PLAN TM1 (TM0.1): the only way a signed-in person's request turns a project id into a project. The core's
+ * default (`OwnerOnlyAccess`) lets the owner do everything and nobody else anything, as a single-owner install needs;
+ * the hosted product adds the people an owner shares a project with. Checked on every request, never cached, so a
+ * removed person's next request is refused.
+ */
+export abstract class ProjectAccess {
+  /** The person's grant on the project, or null when they can't see it (missing, deleted, someone else's, not
+   * shared). */
+  abstract grant(userId: string, projectId: string): Promise<ProjectGrant | null>;
+  /** The live projects someone else owns that this person can see, newest first. */
+  abstract shared(userId: string): Promise<ProjectGrant[]>;
+  /** The people besides the owner who see the project now (paused ones not), for its live updates (TM1.4). */
+  abstract members(projectId: string): Promise<string[]>;
+  /**
+   * TEAMS-PLAN TM8.4 (§10): for a person on the project's team while the team is paused (the owner's plan has none
+   * now), the owner's name, so the page says whom to ask instead of "not found". Null for everyone else, and always
+   * on a single-owner install.
+   */
+  paused(_userId: string, _projectId: string): Promise<{ ownerName: string | null } | null> {
+    return Promise.resolve(null);
+  }
 }

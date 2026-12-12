@@ -17,6 +17,8 @@ import {
 } from '../../database/entities';
 import { AccountFeaturesService } from '../../features/account-features.service';
 import { REDIS_CLIENT } from '../../redis/redis.module';
+import { ProjectAccess, type ProjectGrant } from '../../edition/ports';
+import { reachesOverMcp } from '../server/project-access';
 import { McpRateLimiter } from '../mcp-rate-limiter';
 import { mcpUrls } from '../mcp-urls';
 import { OAuthClientsService } from './oauth-clients.service';
@@ -141,7 +143,16 @@ export class McpOAuthService {
     private readonly config: AppConfigService,
     private readonly limiter: McpRateLimiter,
     private readonly events: EventBus,
+    private readonly access: ProjectAccess,
   ) {}
+
+  /**
+   * TEAMS-PLAN TM1.2: the projects someone shared with this account that its AI can reach (a Developer's), for the
+   * consent page and the grant's picked projects.
+   */
+  private async sharedReachable(userId: string): Promise<ProjectGrant[]> {
+    return (await this.access.shared(userId)).filter(reachesOverMcp);
+  }
 
   /**
    * `GET /oauth/authorize`. A bad client or redirect URI throws `OAuthError` with `status` 400 and must be shown as a
@@ -199,11 +210,23 @@ export class McpOAuthService {
   async consentView(requestId: string, userId: string) {
     const { pending, client } = await this.pending(requestId, userId);
     const available = await this.features.has(userId, 'mcp');
-    const projects = await this.projects.find({
-      where: { userId, deletedAt: IsNull() },
-      select: { id: true, name: true, status: true },
-      order: { updatedAt: 'DESC' },
-    });
+    const [own, shared] = await Promise.all([
+      this.projects.find({
+        where: { userId, deletedAt: IsNull() },
+        select: { id: true, name: true, status: true },
+        order: { updatedAt: 'DESC' },
+      }),
+      this.sharedReachable(userId),
+    ]);
+    const projects = [
+      ...own.map((project) => ({ id: project.id, name: project.name, status: project.status })),
+      ...shared.map((grant) => ({
+        id: grant.project.id,
+        name: grant.project.name,
+        status: grant.project.status,
+        sharedBy: grant.ownerName ?? 'Another account',
+      })),
+    ];
     const redirectHost = this.redirectHost(pending.redirectUri);
     // MF3.4: the project the owner opened the connect card from, pre-ticked (only if it's still theirs).
     const connecting = await this.redis.get(connectingKey(userId));
@@ -218,11 +241,7 @@ export class McpOAuthService {
         verified: isKnownApp(client.clientId, redirectHost),
       },
       scopes: pending.scopes.map((id) => ({ id, label: MCP_SCOPES[id].label })),
-      projects: projects.map((project) => ({
-        id: project.id,
-        name: project.name,
-        status: project.status,
-      })),
+      projects,
       preselectedProjectIds:
         connecting && projects.some((project) => project.id === connecting) ? [connecting] : [],
     };
@@ -237,8 +256,10 @@ export class McpOAuthService {
       where: { id: projectId, userId, deletedAt: IsNull() },
       select: { id: true },
     });
-    if (!project) return false;
-    await this.redis.set(connectingKey(userId), project.id, 'EX', CONNECTING_TTL_S);
+    // TEAMS-PLAN TM1.2: or one shared with them that their AI can reach.
+    const grant = project ? null : await this.access.grant(userId, projectId);
+    if (!project && !(grant && reachesOverMcp(grant))) return false;
+    await this.redis.set(connectingKey(userId), projectId, 'EX', CONNECTING_TTL_S);
     return true;
   }
 
@@ -290,10 +311,18 @@ export class McpOAuthService {
       if (projectIds.length === 0) {
         throw new OAuthError('invalid_request', 'Pick at least one project.');
       }
-      const owned = await this.projects.count({
+      const owned = await this.projects.find({
         where: { id: In(projectIds), userId, deletedAt: IsNull() },
+        select: { id: true },
       });
-      if (owned !== projectIds.length) {
+      // TEAMS-PLAN TM1.2: the rest must be shared with them, and reachable by their AI.
+      const reachable = new Set([
+        ...owned.map((project) => project.id),
+        ...(owned.length === projectIds.length
+          ? []
+          : (await this.sharedReachable(userId)).map((grant) => grant.project.id)),
+      ]);
+      if (!projectIds.every((id) => reachable.has(id))) {
         throw new NotFoundException();
       }
     }

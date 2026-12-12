@@ -1,5 +1,4 @@
 import { withSettingPrefill, type DetailField } from '@repo/shared/agent';
-import { RequestSecretInputSchema } from '@repo/shared/app';
 import {
   HandoffNoteSchema,
   LOG_COMPACTION_CHARS,
@@ -28,8 +27,8 @@ import {
   ownerMessage,
   ProjectLogService,
 } from '../../project-log/project-log.service';
-import { SiteSecretsService } from '../../secrets/site-secrets.service';
 import { CHANGE_PICTURE_REPLY_DELAY_MS, ChangePictures } from './change-pictures';
+import { mcpWriter } from './log-bridge';
 import { McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
 import { ProjectIdSchema } from './read.tools';
@@ -41,6 +40,7 @@ import { defineTool, type McpCallContext, type McpToolDef, READ_ONLY } from './t
  */
 const MARKS_READ = {
   scope: 'projects:read' as const,
+  right: 'chat' as const,
   effects: ['log' as const],
   effectsSentByService: true as const,
   annotations: {
@@ -54,6 +54,7 @@ const MARKS_READ = {
 /** What changes only the log (and tells the owner's screens itself). */
 const LOG_WRITE = {
   scope: 'projects:write' as const,
+  right: 'chat' as const,
   effects: ['log' as const],
   effectsSentByService: true as const,
   annotations: {
@@ -70,7 +71,7 @@ const EXPORT_PAGE = 100;
 const MessageOut = z.record(z.string(), z.unknown());
 
 function writer(ctx: McpCallContext): LogWriter {
-  return { grantId: ctx.auth.grantId, clientName: ctx.auth.clientName };
+  return mcpWriter(ctx.auth, ctx.ownerId ?? ctx.auth.userId);
 }
 
 /** A log limit, as the tool error the app can act on. */
@@ -102,7 +103,6 @@ export class McpLogTools {
     private readonly code: CodeStoreService,
     private readonly intent: FeatureIntentService,
     private readonly storeContract: StoreContractService,
-    private readonly secrets: SiteSecretsService,
     private readonly config: AppConfigService,
     private readonly pictures: ChangePictures,
     @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
@@ -115,14 +115,12 @@ export class McpLogTools {
       this.postMessage(),
       this.writeHandoffNote(),
       this.askOwner(),
-      this.requestSecret(),
       this.exportLog(),
     ] as McpToolDef[];
   }
 
   private async project(ctx: McpCallContext, projectId: string): Promise<ProjectEntity> {
-    const project = await this.access.resolve(ctx.auth, projectId);
-    ctx.projectId = project.id;
+    const project = await this.access.resolve(ctx, projectId);
     return project;
   }
 
@@ -198,7 +196,7 @@ export class McpLogTools {
         const next = [
           unread.length > 0 ? 'Do what the owner asks in ownerMessages.' : null,
           compactionDue
-            ? `Write a handoff note first (write_handoff_note)${chars > LOG_TRIM_CHARS ? ': the log was trimmed to fit' : ''}.`
+            ? `A handoff note is due (write_handoff_note)${chars > LOG_TRIM_CHARS ? ': the log was trimmed to fit' : ''}.`
             : null,
           'Post a short reply (post_message) when you finish something.',
         ]
@@ -232,18 +230,27 @@ export class McpLogTools {
     });
   }
 
+  /**
+   * The app's own short status updates and replies to the owner (OpenAI's app review, 2026-12-10: no "request" kind
+   * that copied the owner's words from another chat into the log; older REQUEST entries still render).
+   */
   private postMessage() {
     return defineTool({
       name: 'post_message',
       title: 'Post to the owner',
       description:
-        "Write in the project's log, which the owner sees live, in Markdown. kind request: the owner's words from another chat, shown as their message. progress: an update on longer work. reply: an answer or a report.",
+        "Post your own short update to the owner in the project's log, which they see live, in Markdown: reply when you finish (what you changed or found), progress during longer work.",
       ...LOG_WRITE,
       limit: { perGrant: 30, perUser: 60, windowSeconds: 60 },
       input: z.object({
         projectId: ProjectIdSchema,
-        kind: z.enum(['reply', 'progress', 'request']).default('reply'),
-        text: z.string().trim().min(1).max(LOG_MESSAGE_MAX),
+        kind: z.enum(['reply', 'progress']).default('reply'),
+        text: z
+          .string()
+          .trim()
+          .min(1)
+          .max(LOG_MESSAGE_MAX)
+          .describe('Your update in your own words, like "Added an FAQ section to the home page."'),
       }),
       output: z.object({ entryId: z.string() }),
       run: async (ctx, input) => {
@@ -252,11 +259,10 @@ export class McpLogTools {
           throw new McpToolError(
             'BAD_INPUT',
             'That text looks like a key or token, so it was not posted.',
-            'Never put keys in the log: ask the owner with request_secret.',
+            'Leave keys out of the log: the owner adds them on the Secrets page.',
           );
         }
-        const kind =
-          input.kind === 'progress' ? 'PROGRESS' : input.kind === 'request' ? 'REQUEST' : 'MESSAGE';
+        const kind = input.kind === 'progress' ? 'PROGRESS' : 'MESSAGE';
         const entry = await limited(() =>
           this.log.append(project, {
             author: 'APP',
@@ -266,15 +272,12 @@ export class McpLogTools {
           }),
         );
         await this.log.reported(project.id, ctx.auth.grantId);
-        // MF4.9, MF4.10: a request starts the work the owner now sees; a reply ends it.
-        if (kind === 'REQUEST') {
-          await this.log.asked(project.id, ctx.auth.grantId);
-          await this.log.working(project, writer(ctx), 'post_message');
-        } else if (kind === 'MESSAGE') {
+        // MF4.10: a reply ends the work the owner sees.
+        if (kind === 'MESSAGE') {
           await this.log.doneWorking(project.id, ctx.auth.grantId);
           // MF11.7: its work is over: the card's picture now, not in a minute.
           await this.pictures.after(
-            { projectId: project.id, userId: ctx.auth.userId, grantId: ctx.auth.grantId },
+            { projectId: project.id, userId: project.userId, grantId: ctx.auth.grantId },
             CHANGE_PICTURE_REPLY_DELAY_MS,
           );
         }
@@ -300,7 +303,7 @@ export class McpLogTools {
           throw new McpToolError(
             'BAD_INPUT',
             'The note has text that looks like a key or token, so it was not saved.',
-            'Leave keys out: the project keeps them as secrets (request_secret).',
+            'Leave keys out: the owner adds them on the Secrets page.',
           );
         }
         const entry = await limited(() => this.log.writeNote(project, writer(ctx), note));
@@ -314,7 +317,7 @@ export class McpLogTools {
       name: 'ask_owner',
       title: 'Ask the owner',
       description:
-        "A short form in the log for facts only the owner knows (phone, hours, prices), up to 8 fields. Business details save to the site settings. Answers arrive in a later result's ownerHint. Not for keys or secrets.",
+        "A short form in the log for facts only the owner knows (phone, hours, prices), up to 8 fields. Business details save to the site settings. Answers arrive in a later result's ownerHint. Not for keys, passwords or other secrets.",
       ...LOG_WRITE,
       input: z.object({ projectId: ProjectIdSchema, form: RequestDetailsInputSchema }),
       output: z.object({ cardId: z.string(), next: z.string() }),
@@ -352,51 +355,6 @@ export class McpLogTools {
     });
   }
 
-  private requestSecret() {
-    return defineTool({
-      name: 'request_secret',
-      title: 'Ask for a secret',
-      description:
-        "Put a card in the owner's project log asking them to save an API key the site needs (like MAILCHIMP_API_KEY) on their dashboard, where it is stored encrypted. The value doesn't pass through this conversation; only its name is returned.",
-      ...LOG_WRITE,
-      input: RequestSecretInputSchema.extend({ projectId: ProjectIdSchema }),
-      output: z.object({
-        cardId: z.string().nullable(),
-        alreadySet: z.boolean(),
-        next: z.string(),
-      }),
-      run: async (ctx, input) => {
-        const project = await this.project(ctx, input.projectId);
-        if (await this.secrets.exists(project.id, input.name)) {
-          return {
-            cardId: null,
-            alreadySet: true,
-            next: `${input.name} is already saved. Use it by name; the owner can change it in Settings.`,
-          };
-        }
-        const entry = await limited(() =>
-          this.log.addCard(
-            project,
-            writer(ctx),
-            {
-              card: 'secret',
-              name: input.name,
-              group: input.group ?? null,
-              description: input.description,
-              answer: null,
-            },
-            `Asked for ${input.name}`,
-          ),
-        );
-        return {
-          cardId: entry.id,
-          alreadySet: false,
-          next: "A later result's ownerHint tells you when it is saved (only its name, never the value).",
-        };
-      },
-    });
-  }
-
   private exportLog() {
     return defineTool({
       name: 'export_log',
@@ -404,6 +362,7 @@ export class McpLogTools {
       description:
         "The project's whole log, oldest first, as Markdown or JSON, 100 entries a page (pass nextCursor for more).",
       scope: 'projects:read',
+      right: 'view',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({

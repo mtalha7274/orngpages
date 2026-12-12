@@ -15,7 +15,7 @@ function auth(req: request.Test, token: string) {
  * token that isn't the project's owner. This is a hand-maintained table rather than true route-metadata
  * introspection (Nest doesn't expose enough at runtime to distinguish "needs :projectId ownership" from
  * "any other param" without also hand-annotating every controller), but it's exhaustive over every
- * `@UseGuards(ProjectOwnerGuard)` controller as of B14 (plus AGENT-PLAN A7.4's chats/runs): `projects`, `assets`, `agent`, `domains`,
+ * `@UseGuards(ProjectAccessGuard)` controller as of B14 (plus AGENT-PLAN A7.4's chats/runs): `projects`, `assets`, `agent`, `domains`,
  * `change-sets`, `page`, `project-memory`, `publishing`. Add a new project-scoped GET route
  * here when you add one. A deployment (`GET /deployments/:id`) is a special case — no `:projectId` in
  * its path at all — and is covered by its own dedicated test below.

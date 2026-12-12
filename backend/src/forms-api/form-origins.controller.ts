@@ -12,7 +12,7 @@ import type { Queue } from 'bullmq';
 import { createZodDto } from 'nestjs-zod';
 import { Repository } from 'typeorm';
 import { CurrentProject } from '../auth/current-project.decorator';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
 import { AppConfigService } from '../config/app-config.service';
 import { ProjectEntity } from '../database/entities';
 import { queueSiteRerender } from '../publishing/project-jobs';
@@ -20,13 +20,16 @@ import { QUEUE_NAMES } from '../queue/queue-names';
 import { isPlatformOrigin } from './form-origin';
 import { OutsideFormsService } from './outside-forms.service';
 import { checkOwnEndpoint } from './own-endpoint';
+import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
+import { ProjectLogService } from '../project-log/project-log.service';
 
 class SetFormOriginsRequestDto extends createZodDto(SetFormOriginsRequestSchema) {}
 class SetOwnFormEndpointRequestDto extends createZodDto(SetOwnFormEndpointRequestSchema) {}
 
 /** CODE-EXPORT-PLAN CE4.2: Sites where your forms work. CLONE-IMPORT-PLAN LF4.1: shown in Leads → Form settings, with
  * the owner's own address (LF4.3). */
-@UseGuards(ProjectOwnerGuard)
+@UseGuards(ProjectAccessGuard)
+@NeedsRight('code')
 @Controller('projects/:projectId/form-origins')
 export class FormOriginsController {
   constructor(
@@ -34,9 +37,11 @@ export class FormOriginsController {
     private readonly outside: OutsideFormsService,
     private readonly config: AppConfigService,
     @InjectQueue(QUEUE_NAMES.publishing) private readonly publishQueue: Queue,
+    private readonly log: ProjectLogService,
   ) {}
 
   @Get()
+  @NeedsRight('view')
   get(@CurrentProject() project: ProjectEntity): FormOriginsDto {
     return this.toDto(project, project.formOrigins ?? []);
   }
@@ -46,6 +51,7 @@ export class FormOriginsController {
   @Put('own-endpoint')
   async setOwnEndpoint(
     @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
     @Body() body: SetOwnFormEndpointRequestDto,
   ): Promise<FormOriginsDto> {
     let url: string | null = null;
@@ -56,9 +62,17 @@ export class FormOriginsController {
       }
       url = checked.url;
     }
-    if (url !== (project.formEndpointUrl ?? null)) {
+    const before = project.formEndpointUrl ?? null;
+    if (url !== before) {
       await this.projects.update(project.id, { formEndpointUrl: url });
       await queueSiteRerender(this.publishQueue, project.id, { force: true });
+      await this.log.memberChange(
+        project,
+        user.id,
+        'form-endpoint',
+        `Changed where the site's forms send: ${before ?? 'Leads'} → ${url ?? 'Leads'}`,
+        { from: before, to: url },
+      );
     }
     return this.toDto({ id: project.id, formEndpointUrl: url }, project.formOrigins ?? []);
   }
@@ -66,6 +80,7 @@ export class FormOriginsController {
   @Put()
   async set(
     @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
     @Body() body: SetFormOriginsRequestDto,
   ): Promise<FormOriginsDto> {
     const origins: string[] = [];
@@ -94,6 +109,22 @@ export class FormOriginsController {
       });
     }
     await this.projects.update(project.id, { formOrigins: origins });
+    const before = project.formOrigins ?? [];
+    const added = origins.filter((origin) => !before.includes(origin));
+    const removed = before.filter((origin) => !origins.includes(origin));
+    if (added.length > 0 || removed.length > 0) {
+      await this.log.memberChange(
+        project,
+        user.id,
+        'form-origins',
+        [
+          'Changed the outside sites whose forms send here',
+          ...added.map((origin) => `+ ${origin}`),
+          ...removed.map((origin) => `- ${origin}`),
+        ].join('\n'),
+        { added, removed },
+      );
+    }
     return this.toDto(project, origins);
   }
 

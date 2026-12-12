@@ -2,6 +2,8 @@
 export type McpErrorCode =
   | 'NOT_FOUND'
   | 'FORBIDDEN_SCOPE'
+  /** TEAMS-PLAN TM1.2: a project shared with this account, without the right the tool needs. */
+  | 'FORBIDDEN_RIGHT'
   | 'PLAN_REQUIRED'
   | 'CONFLICT'
   | 'BUILD_FAILED'

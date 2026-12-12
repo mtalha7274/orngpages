@@ -21,4 +21,6 @@ export class ProjectTransferEntity extends BaseEntity {
   @Column('timestamptz', { nullable: true }) sentAt!: Date | null;
   @Column('timestamptz', { nullable: true }) closedAt!: Date | null;
   @Column('uuid', { nullable: true }) acceptedBy!: string | null;
+  /** TEAMS-PLAN TM6 (§8): the sender stays on as a developer once it's accepted (hosted; the recipient may untick). */
+  @Column('boolean', { default: false }) keepSender!: boolean;
 }

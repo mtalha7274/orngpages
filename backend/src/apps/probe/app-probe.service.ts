@@ -7,7 +7,7 @@ import type { Browser, BrowserContext, Locator, Page } from 'playwright';
 import { In, Repository } from 'typeorm';
 import { AppConfigService } from '../../config/app-config.service';
 import { ProjectFileEntity } from '../../database/entities';
-import { previewUrlFor } from '../../preview/preview-token';
+import { previewUrlForId } from '../../preview/preview-token';
 import { REDIS_CLIENT } from '../../redis/redis.module';
 import { AppDbService } from '../app-db.service';
 import { memberRoleOf, openPreviewSession, type PreviewSession } from '../preview-session';
@@ -296,7 +296,9 @@ export class AppProbeService {
       this.logger.warn(`app_probe.no_browser ${String(error).slice(0, 200)}`);
       return null;
     }
-    const origin = options.origin ?? new URL(previewUrlFor(this.config, projectId).url).origin;
+    const origin =
+      options.origin ??
+      new URL((await previewUrlForId(this.config, this.files.manager, projectId)).url).origin;
     let snapshot: Snapshot | null = null;
     let session: PreviewSession | null = null;
     const recorder: Recorder = {

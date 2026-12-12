@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { FullPageSpinner } from '@/components/common/FullPageSpinner';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -17,8 +18,10 @@ export function Component() {
   const next = `/transfers/${encodeURIComponent(token)}`;
   const login = `/login?next=${encodeURIComponent(next)}`;
   const query = useQuery({ ...invitationQuery(token), enabled: status === 'authenticated' });
+  // TEAMS-PLAN TM6 (§8): the sender asked to stay on as a developer; the recipient can untick it.
+  const [keepSender, setKeepSender] = useState(true);
   const accept = useMutation({
-    mutationFn: () => acceptTransfer(token),
+    mutationFn: () => acceptTransfer(token, query.data?.keepSender ? keepSender : undefined),
     meta: { suppressErrorToast: true },
     onSuccess: async ({ projectId }) => {
       client.removeQueries({ queryKey: ['transfer-invitation', token] });
@@ -90,14 +93,29 @@ export function Component() {
       </p>
       <p className="text-sm leading-relaxed">
         Files, database records, chats, build history, domains, secrets and payment connections
-        transfer to you. The current owner loses access. Their credits and subscription stay with
-        their account.
+        transfer to you. The current owner loses access
+        {invitation.keepSender ? ', unless you keep them on the team below' : ''}. Their credits and
+        subscription stay with their account.
       </p>
       {invitation.published && (
         <p className="rounded-lg bg-muted p-3 text-sm">
           This project is live. Your plan needs capacity for an additional live project before you
           can accept.
         </p>
+      )}
+      {invitation.keepSender && (
+        <label className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
+          <input
+            type="checkbox"
+            checked={keepSender}
+            onChange={(event) => setKeepSender(event.target.checked)}
+            className="mt-0.5 size-4 accent-primary"
+          />
+          <span>
+            Keep {invitation.senderName || invitation.senderEmail} on the team as a developer. They
+            can keep working on the site; you pay for their AI work and can remove them any time.
+          </span>
+        </label>
       )}
       <p className="text-sm text-muted-foreground">
         After accepting, review the project’s contact details and connected services.

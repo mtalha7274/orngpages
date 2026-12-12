@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminAuditModule } from '../admin/admin-audit.module';
 import { AgentStoreModule } from '../agent/agent-store.module';
 import { DetailsService } from '../agent/details/details.service';
-import { ProjectOwnerGuard } from '../auth/project-owner.guard';
+import { ProjectAccessGuard } from '../auth/project-access.guard';
 import { ProjectEntity } from '../database/entities';
 import { SiteSecretsModule } from '../secrets/site-secrets.module';
 import { ProjectLogController } from './project-log.controller';
@@ -17,6 +17,6 @@ import { ProjectLogController } from './project-log.controller';
     AdminAuditModule,
   ],
   controllers: [ProjectLogController],
-  providers: [ProjectOwnerGuard, DetailsService],
+  providers: [ProjectAccessGuard, DetailsService],
 })
 export class ProjectLogApiModule {}

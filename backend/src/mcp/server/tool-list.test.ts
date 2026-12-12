@@ -5,7 +5,7 @@ import { McpBusinessTools } from './business.tools';
 import { McpDataTools } from './data.tools';
 import { McpFindTools } from './find.tools';
 import { McpLogTools } from './log.tools';
-import { MAX_TOOL_LIST_BYTES, TOOL_ORDER } from './mcp-server.factory';
+import { INSTRUCTIONS, MAX_TOOL_LIST_BYTES, TOOL_ORDER } from './mcp-server.factory';
 import { McpProjectTools } from './project.tools';
 import { McpReadTools } from './read.tools';
 import { McpSiteTools } from './site.tools';
@@ -20,10 +20,10 @@ function allTools(): McpToolDef[] {
     new McpWriteTools(none, none, none, none, none, none, none, none, none, none),
     new McpProjectTools(none, none, none, none),
     new McpSiteTools(none, none, none, none, none, none, none, none, none, none, none, none),
-    new McpDataTools(none, none, none, none),
+    new McpDataTools(none, none, none, none, none),
     new McpBusinessTools(none, none, none, none, none, none),
     new McpFindTools(none, none, none, none),
-    new McpLogTools(none, none, none, none, none, none, none, none, none),
+    new McpLogTools(none, none, none, none, none, none, none, none),
   ].flatMap((tools) => tools.defs());
 }
 
@@ -47,6 +47,26 @@ describe('the tool list (MCP-FIRST-PLAN MF6.8)', () => {
     const names = tools.map((tool) => tool.name);
     expect(new Set(names).size).toBe(names.length);
     expect(names.toSorted()).toEqual([...TOOL_ORDER].toSorted());
+  });
+
+  it("needs a right on a shared project for every tool with one (TEAMS-PLAN TM1.2), as the dashboard's", () => {
+    const rights = Object.fromEntries(tools.map((tool) => [tool.name, tool.right]));
+    // Reading or changing the code needs `code`; customers' data, publishing and the domain their switches.
+    expect(rights).toMatchObject({
+      read_files: 'code',
+      write_file: 'code',
+      apply_changes: 'code',
+      undo: 'code',
+      publish_project: 'publish',
+      connect_domain: 'domains',
+      list_contacts: 'customers',
+      use_project_data: 'owner',
+      update_project: 'owner',
+      create_project: null,
+      list_projects: null,
+    });
+    expect(tools.filter((tool) => tool.right === undefined)).toEqual([]);
+    expect(rights).toMatchSnapshot();
   });
 
   it('keeps each description under 300 characters, ending in a full stop (MC11.8)', () => {
@@ -119,5 +139,28 @@ describe('the tool list (MCP-FIRST-PLAN MF6.8)', () => {
     expect(tools.filter((tool) => tool.scope === 'contacts:read').map((tool) => tool.name)).toEqual(
       ['list_contacts'],
     );
+  });
+
+  it("takes no secrets and never asks for the owner's words (OpenAI's app review, 2026-12-10: 4.2b-c, 6.2a, 6.4)", () => {
+    const names = tools.map((tool) => tool.name);
+    expect(names).not.toContain('request_secret');
+    for (const tool of tools) {
+      const fields = Object.keys(
+        z.toJSONSchema(tool.input, { io: 'input', unrepresentable: 'any' }).properties ?? {},
+      );
+      const asks = fields.filter((field) =>
+        /secret|password|api_?key|token|credential/i.test(field),
+      );
+      expect([tool.name, asks]).toEqual([tool.name, []]);
+    }
+    const post = tools.find((tool) => tool.name === 'post_message')!;
+    expect(
+      post.input.safeParse({ projectId: crypto.randomUUID(), kind: 'request', text: 'x' }).success,
+    ).toBe(false);
+    // Hints may suggest; no step is required before another, and nothing asks for keys or verbatim words.
+    expect(INSTRUCTIONS).not.toMatch(
+      /request_secret|kind "request"|as they wrote them|\bStart with\b|\bfirst post\b/i,
+    );
+    expect(INSTRUCTIONS).toContain('Secrets page');
   });
 });

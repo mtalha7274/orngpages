@@ -54,6 +54,8 @@ export function CardRenderer({
           debtMicros={card.debtMicros}
           onContinue={card.resumable ? onContinue : undefined}
           resumable={card.resumable}
+          ownerName={card.ownerName}
+          memberLimit={card.memberLimit}
         />
       );
     }

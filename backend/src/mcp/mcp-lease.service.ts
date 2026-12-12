@@ -89,7 +89,10 @@ export class McpLeaseService {
   /** MF5: the owner's banner (every tab) updates now, not at its next poll. Never fails the caller. */
   private async announce(ownerId: string, projectId: string): Promise<void> {
     try {
-      await this.events.publish(ownerId, { type: 'mcp.lease.updated', projectId });
+      await this.events.publishProject(
+        { id: projectId, userId: ownerId },
+        { type: 'mcp.lease.updated', projectId },
+      );
     } catch (error) {
       this.logger.warn(
         `mcp.lease.event_failed projectId=${projectId} ${error instanceof Error ? error.message : String(error)}`,

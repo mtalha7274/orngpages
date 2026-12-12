@@ -1168,7 +1168,8 @@ describe('store orders (DY3.14)', () => {
     'PQ2.5: a buyer in the preview places a test order: kept apart, no stock, no card',
     async () => {
       const config = testApp.app.get(AppConfigService);
-      const previewHost = new URL(previewUrlFor(config, project.id).url).host;
+      const previewHost = new URL(previewUrlFor(config, { id: project.id, previewEpoch: 0 }).url)
+        .host;
       const info = await request(site.getHttpServer())
         .get('/_api/v1/store')
         .set('Host', previewHost);

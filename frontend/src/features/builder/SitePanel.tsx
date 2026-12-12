@@ -11,6 +11,7 @@ import { SIDEBAR_INLINE_QUERY, useSidebarStore } from '@/features/app-shell/side
 import { useMediaQuery } from '@/hooks/use-media-query';
 import { useChatWidthStore } from './chat-width-store';
 import { useProject } from '@/features/projects/use-project';
+import { can, canOpenPanelTab } from '@/features/projects/access';
 import { cn } from '@/lib/utils';
 
 interface SitePanelProps {
@@ -57,20 +58,25 @@ export function SitePanel({ projectId }: SitePanelProps) {
   const chatPercent = useChatWidthStore((state) => state.percent);
   const enabled = project.capabilities ?? [];
   // A retired capability (the store, STORE-REMOVAL-PLAN SX2) has no tab, even on a project that had it on.
+  // TEAMS-PLAN TM1.5: someone the project is shared with sees only the pages their rights open.
   const views = offeredCapabilities().filter(
-    (id) => enabled.includes(id) && CAPABILITY_UI[id].path,
+    (id) =>
+      enabled.includes(id) &&
+      CAPABILITY_UI[id].path &&
+      canOpenPanelTab(project, CAPABILITY_UI[id].path),
   );
+  const canAdd = can(project, 'code');
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+      if (canAdd && (event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
         setPaletteOpen(true);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [canAdd]);
 
   return (
     // The page a step lighter than the chat, and its tabs a step lighter again: two clear areas beside the chat.
@@ -98,14 +104,16 @@ export function SitePanel({ projectId }: SitePanelProps) {
             </NavLink>
           );
         })}
-        <button
-          type="button"
-          onClick={() => setPaletteOpen(true)}
-          className="group flex h-7 shrink-0 pressable items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.05] md:mt-2 md:h-8 md:gap-2.5 md:rounded-lg md:text-sm"
-        >
-          <Plus aria-hidden className="size-3.5 md:size-[17px]" />
-          Add capability
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="group flex h-7 shrink-0 pressable items-center gap-1.5 rounded-md px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-foreground/[0.05] md:mt-2 md:h-8 md:gap-2.5 md:rounded-lg md:text-sm"
+          >
+            <Plus aria-hidden className="size-3.5 md:size-[17px]" />
+            Add capability
+          </button>
+        )}
         <SideResizeHandle panel="project" className="hidden md:block" />
       </nav>
       {/* Like the Code view: the menu on the rail colour, the page on the page colour (the editor's). Its cards take the

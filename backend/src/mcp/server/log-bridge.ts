@@ -3,7 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { CodeStoreService } from '../../code/code-store.service';
 import { changeFacts } from '../../project-log/change-facts';
 import { activityStep, LOGGED_READS } from '../../project-log/log-format';
-import { ProjectLogService } from '../../project-log/project-log.service';
+import { type LogProject, ProjectLogService } from '../../project-log/project-log.service';
 import type { McpAuth } from '../oauth/oauth.service';
 import { ChangePictures } from './change-pictures';
 import type { McpToolDef } from './tool-kit';
@@ -13,10 +13,25 @@ export interface McpLogHook {
   afterCall(
     def: McpToolDef,
     auth: McpAuth,
-    projectId: string,
+    project: LogProject,
     output: unknown,
     ok: boolean,
   ): Promise<OwnerHint | null>;
+}
+
+/**
+ * The connection writing, for the log. TEAMS-PLAN TM1.2: on a project someone shared with the account, its entries
+ * carry the person (`actorUserId`), so the owner's timeline names them.
+ */
+export function mcpWriter(
+  auth: Pick<McpAuth, 'grantId' | 'clientName' | 'userId'>,
+  ownerId: string,
+) {
+  return {
+    grantId: auth.grantId,
+    clientName: auth.clientName,
+    actorUserId: auth.userId === ownerId ? null : auth.userId,
+  };
 }
 
 /** The tools that write the log themselves: not logged again as activity. */
@@ -70,13 +85,13 @@ export class McpLogBridge implements McpLogHook {
   async afterCall(
     def: McpToolDef,
     auth: McpAuth,
-    projectId: string,
+    project: LogProject,
     output: unknown,
     ok: boolean,
   ): Promise<OwnerHint | null> {
+    const projectId = project.id;
     try {
-      const writer = { grantId: auth.grantId, clientName: auth.clientName };
-      const project = { id: projectId, userId: auth.userId };
+      const writer = mcpWriter(auth, project.userId);
       const recorded =
         ok && ((def.effects.length > 0 && !writesLog(def)) || LOGGED_READS.has(def.name));
       // MF4.9: the owner sees it working. A message is no work: post_message marks the start and end itself. A call
@@ -91,18 +106,14 @@ export class McpLogBridge implements McpLogHook {
           await this.log.recordActivity(project, writer, changes ? { ...step, changes } : step);
           // MF11.7: the card's picture, once this stretch of saves is over.
           if (step.versionId && FILE_TOOLS.has(step.tool)) {
-            await this.pictures.after({ projectId, userId: auth.userId, grantId: auth.grantId });
+            await this.pictures.after({ projectId, userId: project.userId, grantId: auth.grantId });
           }
         } else {
           await this.log.countReads(projectId, auth.grantId, filesRead(def, output));
         }
       }
       // MF4.15: a check with changes it hasn't reported: if that's the end, it should say so.
-      return await this.log.hint(projectId, writer, {
-        finishing: ok && def.name === 'run_check',
-        // MC14.4: a read-only call changes nothing the owner sees, so it doesn't mark their messages read.
-        markRead: !def.annotations.readOnlyHint,
-      });
+      return await this.log.hint(projectId, writer, { finishing: ok && def.name === 'run_check' });
     } catch (error) {
       this.logger.warn(
         `mcp.log_hook_failed tool=${def.name} ${error instanceof Error ? error.message : String(error)}`,

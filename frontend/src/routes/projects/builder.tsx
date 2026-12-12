@@ -17,6 +17,8 @@ import { useProjectLive } from '@/features/agent/live-store';
 import { useCurrentSession } from '@/features/agent/use-sessions';
 import { LeaveCodeGuard } from '@/features/code/LeaveCodeGuard';
 import { useProject } from '@/features/projects/use-project';
+import { askOwner, can, canOpenPanelTab } from '@/features/projects/access';
+import { toast } from '@/lib/toast';
 import { useBuilderChat } from '@/features/auth/hooks';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
@@ -54,15 +56,21 @@ export function Component() {
           ? 'manage'
           : 'preview';
   const navigate = useNavigate();
-  // CODE-EXPORT-PLAN CE9.2: the server can turn the Code view off; its address then opens the preview.
-  const codeView = project.codeView !== false;
-  // OS5: the same for the Terminal on an install without it.
-  const terminal = project.terminal === true;
+  // CODE-EXPORT-PLAN CE9.2: the server can turn the Code view off; its address then opens the preview. TEAMS-PLAN
+  // TM1.5: the same for someone the project is shared with who may not change its code.
+  const codeView = project.codeView !== false && can(project, 'code');
+  // OS5: the same for the Terminal on an install without it (and for anyone but the owner).
+  const terminal = project.terminal === true && can(project, 'owner');
+  // A page of the panel this person's rights don't open (a saved link): its settings instead, saying who to ask.
+  const closed = tab !== undefined && !canOpenPanelTab(project, tab);
   useEffect(() => {
     if ((!codeView && view === 'code') || (!terminal && view === 'terminal')) {
       void navigate(`/projects/${project.id}`, { replace: true });
+    } else if (closed) {
+      toast(`Ask ${askOwner(project)} to open this for you`);
+      void navigate(`/projects/${project.id}/settings`, { replace: true });
     }
-  }, [codeView, terminal, view, navigate, project.id]);
+  }, [codeView, terminal, closed, view, navigate, project]);
 
   // ?welcome=1 (set by F5.4.2 on applying a design): the welcome message is already the newest, so the
   // message list's default stick-to-bottom behavior scrolls to it. Drop the param once we've used it (F6.5.1).

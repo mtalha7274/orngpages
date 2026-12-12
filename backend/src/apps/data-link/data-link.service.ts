@@ -378,7 +378,10 @@ export class DataLinkService implements OnModuleInit {
   private async announce(userId: string, projectIds: string[]): Promise<void> {
     await Promise.all(
       projectIds.map((projectId) =>
-        this.events.publish(userId, { type: 'project.changed', projectId, parts: PARTS }),
+        this.events.publishProject(
+          { id: projectId, userId },
+          { type: 'project.changed', projectId, parts: PARTS },
+        ),
       ),
     );
   }

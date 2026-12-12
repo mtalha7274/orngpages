@@ -53,6 +53,10 @@ export class DeploymentEntity {
   @JoinColumn({ name: 'projectId' })
   project!: ProjectEntity;
 
+  /** TEAMS-PLAN TM1.3: the person who did it (null: the owner, or rows from before). */
+  @Column('uuid', { nullable: true })
+  actorUserId!: string | null;
+
   @Column({ type: 'enum', enum: DEPLOYMENT_STATUSES, default: 'QUEUED' })
   status!: DeploymentStatus;
 

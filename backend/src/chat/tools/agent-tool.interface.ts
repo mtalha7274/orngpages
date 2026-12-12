@@ -1,3 +1,4 @@
+import type { ProjectRight } from '@repo/shared';
 import type { ChatCard, SectionRef } from '@repo/shared/agent';
 import type { z } from 'zod';
 import type { CurrentUserPayload } from '../../auth/current-user.decorator';
@@ -23,6 +24,9 @@ export interface ToolContext {
   explicitPublishIntent: boolean;
   /** CLEAN-APPS-PLAN CL4.1: requirements asked before this turn, which its checks leave out. Unset in a first build. */
   earlierRequirements?: ReadonlySet<string>;
+  /** TEAMS-PLAN TM1.3: the rights of the person who started the run, when that isn't the owner; unset means the
+   * owner's (every right). The agent can't do for someone what they couldn't do themselves. */
+  rights?: ReadonlySet<ProjectRight>;
 }
 
 export type ToolSuccess = Record<string, unknown> & { ok: true };

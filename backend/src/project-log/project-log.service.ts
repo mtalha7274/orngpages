@@ -21,14 +21,13 @@ import {
   workingState,
   type OwnerHint,
 } from '@repo/shared/mcp';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
 import {
   type DataSource,
   type EntityManager,
   In,
-  IsNull,
   LessThan,
   MoreThan,
   type Repository,
@@ -38,6 +37,7 @@ import {
   McpGrantProjectEntity,
   ProjectLogEntryEntity,
 } from '../database/entities';
+import { ProjectAccess } from '../edition/ports';
 import { EventBus } from '../events/event-bus.service';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import { activityText, canMerge, type LogLine, withStep, workingLabel } from './log-format';
@@ -46,6 +46,8 @@ import { activityText, canMerge, type LogLine, withStep, workingLabel } from './
 export interface LogWriter {
   grantId: string;
   clientName: string;
+  /** TEAMS-PLAN TM1.2: the person whose AI it is, when the project was shared with them (not the owner). */
+  actorUserId?: string | null;
 }
 
 /** The project an entry belongs to, and whose screens hear about it. */
@@ -84,15 +86,6 @@ const WORKING = (projectId: string) => `project-log:${projectId}:working`;
 /** MF4.9: the owner's screens hear of a change in what an app is doing at most this often. */
 const WORKING_SENT = (projectId: string) => `project-log:${projectId}:working-sent`;
 const WORKING_EVENT_MS = 10_000;
-/** MF4.10: the connection is on a request the log already shows (its own "request", or the owner's message it read). */
-const ASKED = (projectId: string, grantId: string) => `project-log:${projectId}:asked:${grantId}`;
-const ASKED_TTL_SECONDS = 6 * 3_600;
-/**
- * MC14.4: the newest owner message a read-only call has passed to this connection without marking it read (read-only
- * tools change nothing the owner sees). Each message reaches a connection once; its next write marks them read.
- */
-const SHOWN = (projectId: string, grantId: string) => `project-log:${projectId}:shown:${grantId}`;
-const SHOWN_TTL_SECONDS = 7 * 86_400;
 /** MF4.15: the connection replied in the last 5 minutes: calls now are the tail of the work it reported. */
 const REPLIED = (projectId: string, grantId: string) =>
   `project-log:${projectId}:replied:${grantId}`;
@@ -100,10 +93,6 @@ const REPLIED = (projectId: string, grantId: string) =>
 /** MF4.15: the reminder when an app checks the site with changes it hasn't told the owner about. */
 export const FINISH_REMINDER =
   'If you are done, post a short reply (post_message) saying what you changed: the owner reads the log, not your chat.';
-
-/** MF4.10: the reminder when an app changes the site for a request the owner can't see in the log. */
-export const REQUEST_REMINDER =
-  'Show the owner what they asked you: post_message kind "request" with their words from your chat, as they wrote them.';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -162,8 +151,16 @@ export function ownerMessage(entry: ProjectLogEntryEntity): OwnerMessage {
   };
 }
 
-export function toLogEntryDto(entry: ProjectLogEntryEntity): LogEntryDto {
+/** TEAMS-PLAN TM6.2 (§7): what the timeline calls someone who deleted their account. */
+export const FORMER_MEMBER = 'Former member';
+
+export function toLogEntryDto(
+  entry: ProjectLogEntryEntity,
+  names?: ReadonlyMap<string, string | null>,
+): LogEntryDto {
+  const actorName = entry.actorUserId ? names?.get(entry.actorUserId) : undefined;
   return {
+    ...(actorName !== undefined ? { actorName } : {}),
     id: entry.id,
     author: entry.author,
     kind: entry.kind,
@@ -192,6 +189,8 @@ export class ProjectLogService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly events: EventBus,
+    /** TEAMS-PLAN TM1.2: the project's members, whose own AI connections it lists; absent in the sites root. */
+    @Optional() private readonly access?: ProjectAccess,
   ) {}
 
   /** Adds one entry. An app's entries count toward the project's daily limit. */
@@ -204,6 +203,8 @@ export class ProjectLogService {
       data?: Record<string, unknown>;
       writer?: LogWriter | null;
       clientName?: string | null;
+      /** TEAMS-PLAN TM1.3: the person who wrote an OWNER entry, when someone other than the owner did. */
+      actorUserId?: string | null;
     },
   ): Promise<ProjectLogEntryEntity> {
     if (input.author === 'APP') await this.countToday(project.id);
@@ -216,15 +217,44 @@ export class ProjectLogService {
         data: input.data ?? {},
         grantId: input.writer?.grantId ?? null,
         clientName: input.writer?.clientName ?? input.clientName ?? null,
+        actorUserId: input.actorUserId ?? input.writer?.actorUserId ?? null,
       }),
     );
     await this.afterWrite(project, entry, entry.text.length);
     return entry;
   }
 
+  /**
+   * TEAMS-PLAN TM1.6 (§9 S3, S4): someone the project is shared with changed where customers' data goes, a secret or
+   * the domain; TM7 (S9): or published (the owner's card has Undo). The owner sees it in the timeline with who did it (`actorUserId`), the old and the new value. The
+   * owner's own changes write nothing: one owner, as self-hosted, sees no change. Never fails the change itself.
+   */
+  async memberChange(
+    project: LogProject,
+    actorUserId: string,
+    change: 'form-endpoint' | 'form-origins' | 'secret' | 'domain' | 'publish',
+    text: string,
+    data: Record<string, unknown> = {},
+  ): Promise<void> {
+    if (actorUserId === project.userId) return;
+    await this.append(project, {
+      author: 'SYSTEM',
+      kind: 'MESSAGE',
+      text,
+      data: { memberChange: change, ...data },
+      actorUserId,
+    }).catch((error: unknown) => {
+      this.logger.warn(`log.member_change_failed projectId=${project.id} ${String(error)}`);
+    });
+  }
+
   /** The owner's message to their AI (the description a project starts from), waiting until an app gets it. */
-  postOwnerMessage(project: LogProject, text: string): Promise<ProjectLogEntryEntity> {
-    return this.append(project, { author: 'OWNER', kind: 'MESSAGE', text });
+  postOwnerMessage(
+    project: LogProject,
+    text: string,
+    actorUserId: string | null = null,
+  ): Promise<ProjectLogEntryEntity> {
+    return this.append(project, { author: 'OWNER', kind: 'MESSAGE', text, actorUserId });
   }
 
   /**
@@ -295,14 +325,12 @@ export class ProjectLogService {
     await this.redis.del(UNREPORTED(projectId, grantId));
   }
 
-  /** MF4.10: the connection put the owner's request in the log (or read their message): it's on a request they see. */
+  /**
+   * MF4.10: the connection read the owner's message: a new request is new work, not the tail of the last reply
+   * (MF4.15). OpenAI's app review (2026-12-10): apps no longer post the owner's words from their own chat.
+   */
   async asked(projectId: string, grantId: string): Promise<void> {
-    await this.redis
-      .multi()
-      .set(ASKED(projectId, grantId), '1', 'EX', ASKED_TTL_SECONDS)
-      // A new request is new work, not the tail of the last reply (MF4.15).
-      .del(REPLIED(projectId, grantId))
-      .exec();
+    await this.redis.del(REPLIED(projectId, grantId));
   }
 
   /**
@@ -362,7 +390,6 @@ export class ProjectLogService {
     await this.redis
       .multi()
       .hdel(WORKING(projectId), grantId)
-      .del(ASKED(projectId, grantId))
       .set(REPLIED(projectId, grantId), '1', 'PX', LOG_WORKING_MS)
       .exec();
   }
@@ -380,29 +407,23 @@ export class ProjectLogService {
   }
 
   /**
-   * MF4 5.4: what every tool result on this project carries, from one Redis round trip. MF4.14: the owner's unread
-   * messages and answers come in it, each once per connection. MC14.4: a write marks them read by this connection; a
-   * read-only call (`markRead: false`) only passes them on, so it changes nothing the owner sees.
+   * MF4 5.4: what every tool result on this project carries, from one Redis round trip. OpenAI's app review
+   * (2026-12-10, guideline 6.4): only how many messages and answers the owner left unread, never their text, which
+   * read_messages and get_handoff return. Nothing here marks anything read.
    */
   async hint(
     projectId: string,
     reader: LogWriter,
-    {
-      now = Date.now(),
-      finishing = false,
-      markRead = true,
-    }: { now?: number; finishing?: boolean; markRead?: boolean } = {},
+    { now = Date.now(), finishing = false }: { now?: number; finishing?: boolean } = {},
   ): Promise<OwnerHint | null> {
     const { grantId } = reader;
     const results = await this.redis
       .multi()
       .hmget(HASH(projectId), 'unread', 'chars')
       .get(UNREPORTED(projectId, grantId))
-      .get(ASKED(projectId, grantId))
       .exec();
-    const [counts, unreportedSince, asked] = (results ?? []).map(([, value]) => value) as [
+    const [counts, unreportedSince] = (results ?? []).map(([, value]) => value) as [
       (string | null)[] | undefined,
-      string | null,
       string | null,
     ];
     let unread = Number(counts?.[0]);
@@ -411,16 +432,13 @@ export class ProjectLogService {
       ({ unread, chars } = await this.recount(projectId));
     }
     const hint: OwnerHint = {};
-    const messages = unread > 0 ? await this.newUnread(projectId, reader, markRead) : [];
-    if (messages.length > 0) {
+    if (unread > 0) {
       hint.owner = {
-        messages: messages.map(ownerMessage),
-        next: 'From the owner: do what they ask, and use their answers.',
+        unread,
+        next: 'The owner wrote to you: read_messages or get_handoff on this project has their messages and answers.',
       };
     }
     const reminders: string[] = [];
-    // It changed the site for a request the log doesn't show (asked in its own chat, not recorded).
-    if (unreportedSince && !asked && messages.length === 0) reminders.push(REQUEST_REMINDER);
     if (chars > LOG_COMPACTION_CHARS) {
       hint.compactionDue = true;
       reminders.push(
@@ -453,30 +471,6 @@ export class ProjectLogService {
   }
 
   /** MF4 5.3: the owner's unread messages and answers, now marked read by this connection (oldest first). */
-  /** The unread owner messages this connection hasn't been shown yet; marked read by it when `markRead`. */
-  private async newUnread(
-    projectId: string,
-    reader: LogWriter,
-    markRead: boolean,
-  ): Promise<ProjectLogEntryEntity[]> {
-    const key = SHOWN(projectId, reader.grantId);
-    const shown = await this.redis.get(key);
-    const unread = markRead
-      ? await this.takeUnread(projectId, reader)
-      : await this.entries.find({
-          where: { projectId, author: 'OWNER', readAt: IsNull() },
-          order: { id: 'ASC' },
-        });
-    const fresh = shown ? unread.filter((entry) => entry.id > shown) : unread;
-    if (markRead) {
-      if (shown) await this.redis.del(key);
-    } else if (fresh.length > 0) {
-      await this.redis.set(key, fresh.at(-1)!.id, 'EX', SHOWN_TTL_SECONDS);
-      await this.asked(projectId, reader.grantId);
-    }
-    return fresh;
-  }
-
   async takeUnread(projectId: string, reader: LogWriter): Promise<ProjectLogEntryEntity[]> {
     const updated = await this.entries
       .createQueryBuilder()
@@ -600,6 +594,7 @@ export class ProjectLogService {
     answer: 'saved' | 'skipped',
     text: string,
     data: Record<string, unknown>,
+    actorUserId: string | null = null,
   ): Promise<ProjectLogEntryEntity> {
     await this.entries.update(card.id, { data: { ...card.data, answer } });
     return this.append(project, {
@@ -607,7 +602,31 @@ export class ProjectLogService {
       kind: 'ANSWER',
       text,
       data: { cardId: card.id, ...data },
+      actorUserId,
     });
+  }
+
+  /** TEAMS-PLAN TM3: the names of the people other than the owner behind these entries (never their emails). TM6.2:
+   * someone whose account is gone is "Former member" (no name kept). */
+  private async memberNames(
+    entries: readonly ProjectLogEntryEntity[],
+    ownerId: string,
+  ): Promise<Map<string, string | null>> {
+    const ids = [
+      ...new Set(
+        entries.flatMap((entry) =>
+          entry.actorUserId && entry.actorUserId !== ownerId ? [entry.actorUserId] : [],
+        ),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    const rows: { id: string; name: string | null }[] = await this.dataSource.query(
+      `SELECT id, name FROM users WHERE id = ANY($1)`,
+      [ids],
+    );
+    const names = new Map<string, string | null>(ids.map((id) => [id, FORMER_MEMBER]));
+    for (const row of rows) names.set(row.id, row.name ?? 'A member');
+    return names;
   }
 
   /** The dashboard's page: the newest `limit` entries before `before`, oldest first (MF4 edge cases: 200). */
@@ -623,13 +642,31 @@ export class ProjectLogService {
       take: limit + 1,
     });
     const page = rows.slice(0, limit).toReversed();
+    const names = await this.memberNames(page, userId);
+    const members = (await this.access?.members(projectId)) ?? [];
     return {
-      entries: page.map(toLogEntryDto),
+      entries: page.map((entry) => toLogEntryDto(entry, names)),
       before: rows.length > limit ? (page[0]?.id ?? null) : null,
-      connections: await this.connections(projectId, userId),
+      connections: await this.connections(projectId, [
+        userId,
+        ...(await this.membersWithAi(projectId, members)),
+      ]),
       working: await this.workingNow(projectId),
       undone: await this.undone(projectId, page),
+      liveDeploymentId: await this.liveDeploymentId(projectId),
+      team: members.length > 0,
     };
+  }
+
+  /** TEAMS-PLAN TM7: what's live now, for a member's publish card's Undo. */
+  private async liveDeploymentId(projectId: string): Promise<string | null> {
+    const rows: { activeDeploymentId: string | null; status: string }[] =
+      await this.dataSource.query(
+        `SELECT "activeDeploymentId", status FROM projects WHERE id = $1`,
+        [projectId],
+      );
+    const row = rows[0];
+    return row?.status === 'PUBLISHED' ? row.activeDeploymentId : null;
   }
 
   /** MF11.8: which saved changes on these entries' steps were undone since (a card's "Undone", the download's). */
@@ -656,18 +693,31 @@ export class ProjectLogService {
     return rows.map((row) => row.id);
   }
 
-  /** The apps connected to the project now: not revoked, and given all projects or this one. */
-  async connections(projectId: string, userId: string): Promise<LogPageDto['connections']> {
+  /**
+   * TEAMS-PLAN TM1.2: the members whose own AI reaches the project (a Developer's: `code`), so the owner sees their
+   * connections too.
+   */
+  private async membersWithAi(projectId: string, members: string[]): Promise<string[]> {
+    if (!this.access) return [];
+    const grants = await Promise.all(members.map((id) => this.access!.grant(id, projectId)));
+    return grants.flatMap((grant) => (grant?.rights.has('code') ? [grant.userId] : []));
+  }
+
+  /**
+   * The apps connected to the project now: not revoked, and given all projects or this one, by the owner or a member
+   * whose AI reaches it (`userIds`).
+   */
+  async connections(projectId: string, userIds: string[]): Promise<LogPageDto['connections']> {
     const rows: { grantId: string; clientName: string; lastUsedAt: Date | null }[] =
       await this.dataSource.query(
         `SELECT g.id AS "grantId", c.name AS "clientName", g."lastUsedAt" AS "lastUsedAt"
            FROM mcp_grants g
            JOIN mcp_clients c ON c.id = g."clientId"
-          WHERE g."userId" = $1 AND g."revokedAt" IS NULL
+          WHERE g."userId" = ANY($1) AND g."revokedAt" IS NULL
             AND (g."allProjects" OR EXISTS (
               SELECT 1 FROM mcp_grant_projects p WHERE p."grantId" = g.id AND p."projectId" = $2))
           ORDER BY g."lastUsedAt" DESC NULLS LAST, g."createdAt" DESC`,
-        [userId, projectId],
+        [userIds, projectId],
       );
     return rows.map((row) => ({
       grantId: row.grantId,
@@ -814,7 +864,10 @@ export class ProjectLogService {
           )
         )[0]?.userId;
       if (owner)
-        await this.events.publish(owner, { type: 'project.changed', projectId, parts: ['log'] });
+        await this.events.publishProject(
+          { id: projectId, userId: owner },
+          { type: 'project.changed', projectId, parts: ['log'] },
+        );
     } catch (error) {
       this.logger.warn(
         `project_log.event_failed project=${projectId} ${error instanceof Error ? error.message : String(error)}`,

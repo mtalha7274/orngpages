@@ -1,5 +1,5 @@
 import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
-import { CapabilityIdSchema } from '@repo/shared/app';
+import { CAPABILITIES, CapabilityIdSchema } from '@repo/shared/app';
 import { HttpException, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppRecordsService, MAX_RECORDS_PER_CALL } from '../../apps/app-records.service';
@@ -12,6 +12,8 @@ import {
   recordsFailure,
   withImageAliases,
 } from '../../apps/tools/app.tools';
+import { AppConfigService } from '../../config/app-config.service';
+import { secretsPageUrl } from '../mcp-urls';
 import { agentToolContext, fromAgentResult } from './agent-bridge';
 import { McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
@@ -56,6 +58,7 @@ export class McpDataTools {
     private readonly records: AppRecordsService,
     capabilities: ProjectCapabilitiesService,
     private readonly links: DataLinkService,
+    private readonly config: AppConfigService,
   ) {
     this.listRecordsTool = new ListRecordsTool(records);
     this.enableTool = new EnableCapabilityTool(capabilities);
@@ -71,8 +74,7 @@ export class McpDataTools {
   }
 
   private async project(ctx: McpCallContext, projectId: string) {
-    const project = await this.access.resolve(ctx.auth, projectId);
-    ctx.projectId = project.id;
+    const project = await this.access.resolve(ctx, projectId);
     return project;
   }
 
@@ -92,6 +94,28 @@ export class McpDataTools {
     );
   }
 
+  /**
+   * TEAMS-PLAN TM1.2 (§9 S2): on a project shared with this account, live visitor data (sign-ups, bookings) is the
+   * owner's customers' and needs `customers`; the owner's content (products, a menu) and preview data need `edit`.
+   * `list_records` gets the same check from our agent's tool.
+   */
+  private async assertCustomersRight(
+    ctx: McpCallContext,
+    projectId: string,
+    collection: string,
+    env: string,
+  ): Promise<void> {
+    if (env !== 'live' || !ctx.rights || ctx.rights.has('customers')) return;
+    // TM8.3: from the saved and the published schema, so a member's AI can't relabel the data first.
+    if (!(await this.records.customerData(projectId, collection))) return;
+    throw new McpToolError(
+      'FORBIDDEN_RIGHT',
+      `${collection} holds what this site's visitors sent, which the project's owner hasn't shared with you.`,
+      "Work on the preview's test data (env: 'preview') instead, or ask the owner to turn on customers' data for you.",
+      { right: 'customers' },
+    );
+  }
+
   private listRecords() {
     return defineTool({
       name: 'list_records',
@@ -99,6 +123,7 @@ export class McpDataTools {
       description:
         "Rows of one of the site's collections (products, a menu, team) with every field and id, in the owner's order. The collections are defined in app/schema.json.",
       scope: 'projects:read',
+      right: 'edit',
       effects: [],
       annotations: READ_ONLY,
       input: z.object({ projectId: ProjectIdSchema, ...this.listRecordsTool.input.shape }),
@@ -107,7 +132,7 @@ export class McpDataTools {
         const project = await this.project(ctx, projectId);
         await this.assertVisitorData(ctx, project.id, input.collection);
         return fromAgentResult(
-          await this.listRecordsTool.execute(agentToolContext(ctx.auth, project), input),
+          await this.listRecordsTool.execute(agentToolContext(ctx, project), input),
         ) as { env: string; total: number; records: unknown[] };
       },
     });
@@ -119,6 +144,7 @@ export class McpDataTools {
       title: 'Change records',
       description: `Add, update and remove records of one collection in one call, saved as one change the owner can undo. All or nothing, up to ${MAX_RECORDS_PER_CALL} records. Removing more than ${CONFIRM_REMOVALS_OVER} needs confirm: true.`,
       scope: 'projects:write',
+      right: 'edit',
       effects: ['records'],
       annotations: { ...DATA_WRITE, destructiveHint: true },
       limit: { perGrant: 30, perUser: 60, windowSeconds: 60 },
@@ -165,6 +191,7 @@ export class McpDataTools {
         }
         try {
           const env = await recordsEnv(this.records, project.id, input.collection, input.env);
+          await this.assertCustomersRight(ctx, project.id, input.collection, env);
           const fields = (await this.records.schema(project.id))?.collections[input.collection]
             ?.fields;
           const change = await this.records.change(
@@ -206,6 +233,7 @@ export class McpDataTools {
       title: 'Turn on a capability',
       description: `Turn on a capability the site needs: leads (form inbox), database, users (visitor sign-in), files, secrets or ai. One that is already on stays as it is. The chatbot is the owner’s to connect (“Connect ${ASSISTANT_PRODUCT_NAME}” in the Chatbot tab).`,
       scope: 'projects:write',
+      right: 'code',
       effects: ['capabilities'],
       annotations: { ...DATA_WRITE, idempotentHint: true },
       input: z.object({
@@ -216,18 +244,38 @@ export class McpDataTools {
           .min(1)
           .max(6),
       }),
-      output: z.looseObject({ capabilities: z.array(z.string()), added: z.array(z.string()) }),
-      run: async (ctx, input) =>
-        fromAgentResult(
-          await this.enableTool.execute(
-            agentToolContext(ctx.auth, await this.project(ctx, input.projectId)),
-            { capabilities: input.capabilities, reason: '' },
-          ),
+      output: z.looseObject({
+        capabilities: z.array(z.string()),
+        added: z.array(z.string()),
+        /** With Secrets on: the dashboard page where the owner adds API keys themselves. */
+        secretsUrl: z.string().optional(),
+      }),
+      run: async (ctx, input) => {
+        const project = await this.project(ctx, input.projectId);
+        const result = fromAgentResult(
+          await this.enableTool.execute(agentToolContext(ctx, project), {
+            capabilities: input.capabilities,
+            reason: '',
+          }),
           {
             CAPABILITY_UNAVAILABLE:
               "Tell the owner this part can't be built on their account yet, and build the rest.",
           },
-        ) as { capabilities: string[]; added: string[] },
+        ) as { capabilities: string[]; added: string[]; unlocks?: string[] };
+        if (!result.capabilities.includes('secrets')) return result;
+        // OpenAI's app review (2026-12-10): our agent's text names its own secret card; here the owner adds keys on
+        // the Secrets page, and no tool takes one.
+        const secretsUrl = secretsPageUrl(this.config, project.id);
+        return {
+          ...result,
+          unlocks: result.unlocks?.map((line) =>
+            line.startsWith(`${CAPABILITIES.secrets.label}:`)
+              ? `${CAPABILITIES.secrets.label}: encrypted API keys for the owner's own servers. Never ask for a key in the chat: tell the owner to add it on their Secrets page (secretsUrl).`
+              : line,
+          ),
+          secretsUrl,
+        };
+      },
     });
   }
 
@@ -240,6 +288,7 @@ export class McpDataTools {
       description:
         "Make a project use another project's records, visitor accounts and files in the same account (a staff dashboard on a booking app's data), or its own again (homeId null). Its app/*.json data files are replaced to match that project's.",
       scope: 'projects:write',
+      right: 'owner',
       effects: ['code', 'records', 'capabilities', 'settings'],
       // It replaces the project's app/*.json data files (MC11.Q3: overwriting is destructive).
       annotations: { ...DATA_WRITE, destructiveHint: true, idempotentHint: true },
@@ -248,7 +297,7 @@ export class McpDataTools {
       run: async (ctx, input) => {
         const project = await this.project(ctx, input.projectId);
         // The connection must be allowed to reach both projects.
-        const home = input.homeId ? await this.access.resolve(ctx.auth, input.homeId) : null;
+        const home = input.homeId ? await this.access.resolve(ctx, input.homeId) : null;
         try {
           const state = home
             ? await this.links.link(project.userId, project.id, home.id)

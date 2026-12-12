@@ -224,7 +224,7 @@ export class DomainsService {
     if (updated.status !== connection.status) {
       const project = await this.projects.findOne({ where: { id: connection.projectId } });
       if (project) {
-        await this.events.publish(project.userId, {
+        await this.events.publishProject(project, {
           type: 'domain.updated',
           projectId: connection.projectId,
         });

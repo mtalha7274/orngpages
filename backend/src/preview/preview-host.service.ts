@@ -13,7 +13,12 @@ import { AppConfigService } from '../config/app-config.service';
 import { ProjectEntity } from '../database/entities';
 import { buildCsp } from '../site-host/csp';
 import { PreviewChat, previewChatScriptTag } from '../edition/ports';
-import { previewHostSuffix, previewSecret, verifyPreviewLabel } from './preview-token';
+import {
+  previewEpochOf,
+  previewHostSuffix,
+  previewSecret,
+  verifyPreviewLabel,
+} from './preview-token';
 
 interface PreviewFile {
   body: string;
@@ -122,7 +127,9 @@ export class PreviewHostService {
   }
 
   private async serve(label: string, req: Request, res: Response): Promise<void> {
-    const projectId = verifyPreviewLabel(label, this.secret);
+    const projectId = await verifyPreviewLabel(label, this.secret, (id) =>
+      previewEpochOf(this.projects.manager, id),
+    );
     if (req.method !== 'GET' && req.method !== 'HEAD' && !req.path.startsWith('/_bot/')) {
       res.status(405).end();
       return;

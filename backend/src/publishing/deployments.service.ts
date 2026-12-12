@@ -12,6 +12,7 @@ import {
 import { ProjectLogService } from '../project-log/project-log.service';
 import { InjectQueue } from '@nestjs/bullmq';
 import {
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -22,7 +23,7 @@ import {
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
 import type Redis from 'ioredis';
-import { DataSource, In, IsNull, MoreThan, Repository } from 'typeorm';
+import { DataSource, In, IsNull, LessThan, MoreThan, Not, Repository } from 'typeorm';
 import { AssetsService } from '../assets/assets.service';
 import { SiteBuildService } from '../code/build/site-build.service';
 import { CodeStoreService } from '../code/code-store.service';
@@ -37,6 +38,7 @@ import {
   ProjectEntity,
   type Actor,
 } from '../database/entities';
+import { ProjectAccess, ProjectTeamEvents } from '../edition/ports';
 import { EventBus } from '../events/event-bus.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { lockProject } from '../database/lock-project';
@@ -48,7 +50,7 @@ import { CDN_PURGER, type CdnPurger } from './cdn-purger';
 import { deploymentPagePaths } from './page-paths';
 import { toDeploymentResponse } from './deployment-mapper';
 import { PublishLock } from './publish-lock';
-import { PROJECT_THUMBNAIL_JOB } from './project-jobs';
+import { PROJECT_THUMBNAIL_JOB, queueSiteRerender } from './project-jobs';
 import { PublishReadinessService } from './publish-readiness.service';
 import { publishOutcomes, publishSeconds } from '../observability/metrics';
 import {
@@ -65,6 +67,8 @@ import { searchSettingsOf } from '../seo/render/search-files';
 import { PublishSafety } from '../edition/ports';
 
 export const SITE_CACHE_INVALIDATE_CHANNEL = 'site-cache:invalidate';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Publish pipeline orchestration (B10.2, B10.5): readiness-gated deployment creation on the api process,
  * the render/upload/go-live job on the worker, unpublish and live-data refreshes. */
@@ -88,6 +92,7 @@ export class DeploymentsService {
     private readonly notifications: NotificationsService,
     private readonly code: CodeStoreService,
     private readonly siteBuilder: SiteBuildService,
+    private readonly access: ProjectAccess,
     @InjectRepository(CodeVersionEntity)
     private readonly codeVersions: Repository<CodeVersionEntity>,
     private readonly appData: AppDataService,
@@ -96,14 +101,16 @@ export class DeploymentsService {
     private readonly safety: PublishSafety,
     // SHARED-DATA-PLAN SD5: absent where no log is kept; a home's publish then tells no linked project.
     @Optional() private readonly log?: ProjectLogService,
+    // TEAMS-PLAN TM7: the hosted product emails the owner about a member's publish; nothing self-hosted.
+    @Optional() private readonly teamEvents?: ProjectTeamEvents,
   ) {}
 
   private hostFor(project: Pick<ProjectEntity, 'slug' | 'customDomain'>): string {
     return project.customDomain ?? `${project.slug}.${this.config.get('core').ROOT_DOMAIN}`;
   }
 
-  /** `/deployments/:id` isn't nested under `:projectId` (F9.4) — load and ownership-check both rows here instead of
-   * via `ProjectOwnerGuard`. */
+  /** `/deployments/:id` isn't nested under `:projectId` (F9.4) — load both rows and check the person may see the
+   * project (`ProjectAccess`, TEAMS-PLAN TM1) here instead of via `ProjectAccessGuard`. */
   private async loadOwned(
     deploymentId: string,
     userId: string,
@@ -112,13 +119,11 @@ export class DeploymentsService {
     if (!deployment) {
       throw new NotFoundException();
     }
-    const project = await this.projects.findOne({
-      where: { id: deployment.projectId, userId },
-    });
-    if (!project) {
+    const grant = await this.access.grant(userId, deployment.projectId);
+    if (!grant?.rights.has('view')) {
       throw new NotFoundException();
     }
-    return { deployment, project };
+    return { deployment, project: grant.project };
   }
 
   async getForOwner(deploymentId: string, userId: string): Promise<Deployment> {
@@ -127,7 +132,11 @@ export class DeploymentsService {
   }
 
   /** `POST /projects/:projectId/deployments` (B10.2.1). */
-  async create(project: ProjectEntity, triggeredBy: Actor): Promise<Deployment> {
+  async create(
+    project: ProjectEntity,
+    triggeredBy: Actor,
+    actorUserId: string | null = null,
+  ): Promise<Deployment> {
     // B15.4.6: a `pnpm ops:takedown`'d project stays offline until an operator clears it by hand — the
     // owner's own re-publish attempts (HTTP route and the `publish_site` chat tool both funnel through here)
     // must not be able to undo a moderation action.
@@ -205,6 +214,8 @@ export class DeploymentsService {
       this.deployments.create({
         projectId: project.id,
         status: 'QUEUED',
+        // TEAMS-PLAN TM1.3: who pressed Publish, when it isn't the owner's own account.
+        actorUserId,
         contentVersion: project.contentVersion,
         snapshot: {
           theme: project.theme,
@@ -317,7 +328,7 @@ export class DeploymentsService {
         (startedAt - deployment.createdAt.getTime()) / 1000,
       );
       await this.deployments.update(deployment.id, { status: 'BUILDING' });
-      await this.events.publish(project.userId, {
+      await this.events.publishProject(project, {
         type: 'deployment.updated',
         projectId: project.id,
         deploymentId: deployment.id,
@@ -361,6 +372,7 @@ export class DeploymentsService {
       });
 
       await this.goLive({ id: deployment.id }, project, host);
+      await this.afterMemberPublish(project, deployment);
       await this.queueIndexNow(project, host, changedPagePaths(previous, timings));
       // ORNGBOT-APP-PLAN BA7.4: a connected OrngBot learns the pages that just went live.
       await this.orngbot.afterPublish(project.id).catch(() => undefined);
@@ -383,7 +395,7 @@ export class DeploymentsService {
       publishOutcomes.inc({ outcome: 'failed' });
       const message = error instanceof Error ? error.message : 'Something went wrong publishing.';
       await this.deployments.update(deployment.id, { status: 'FAILED', error: message });
-      await this.events.publish(project.userId, {
+      await this.events.publishProject(project, {
         type: 'deployment.updated',
         projectId: project.id,
         deploymentId: deployment.id,
@@ -394,6 +406,109 @@ export class DeploymentsService {
         message,
       });
       throw error;
+    } finally {
+      await release();
+    }
+  }
+
+  /**
+   * TEAMS-PLAN TM7 (§9 S9): someone the project is shared with published. The owner's timeline gets a card with
+   * Undo, and the hosted product emails the owner (once a day at most). Never fails the publish.
+   */
+  private async afterMemberPublish(
+    project: ProjectEntity,
+    deployment: Pick<DeploymentEntity, 'id' | 'actorUserId'>,
+  ): Promise<void> {
+    const actorUserId = deployment.actorUserId;
+    if (!actorUserId || actorUserId === project.userId) return;
+    await this.log?.memberChange(project, actorUserId, 'publish', 'Published the site', {
+      deploymentId: deployment.id,
+    });
+    await this.teamEvents?.memberPublished(project, actorUserId).catch((error: unknown) => {
+      this.logger.warn(
+        `deploy.member_publish_notice_failed projectId=${project.id} ${String(error)}`,
+      );
+    });
+  }
+
+  /**
+   * TEAMS-PLAN TM7 (TM0.11): the owner's Undo on a member's publish puts back the version that was live before it.
+   * Only while the member's version is still the live one: a later publish, an unpublish or another Undo since
+   * leaves nothing to undo. The pages come back as they were, then re-render if the records, the address or the
+   * search settings moved on meanwhile. The owner's draft keeps the member's changes (the timeline's own Undo
+   * handles those).
+   */
+  async undoMemberPublish(project: ProjectEntity, deploymentId: string): Promise<void> {
+    if (!UUID.test(deploymentId)) throw new NotFoundException();
+    const memberDeployment = await this.deployments.findOne({
+      where: { id: deploymentId, projectId: project.id },
+    });
+    if (
+      !memberDeployment?.actorUserId ||
+      memberDeployment.actorUserId === project.userId ||
+      !memberDeployment.liveAt
+    ) {
+      throw new NotFoundException();
+    }
+    const release = await this.lock.acquire(project.id);
+    if (!release) {
+      throw new ConflictException({
+        code: 'PUBLISH_RUNNING',
+        message: 'A publish is running. Try again in a moment.',
+      });
+    }
+    try {
+      const current = await this.projects.findOneOrFail({ where: { id: project.id } });
+      if (current.status !== 'PUBLISHED' || current.activeDeploymentId !== memberDeployment.id) {
+        throw new ConflictException({
+          code: 'NOT_LIVE',
+          message: 'This version isn’t live anymore, so there’s nothing to undo.',
+        });
+      }
+      const previous = await this.deployments.findOne({
+        where: {
+          projectId: project.id,
+          id: Not(memberDeployment.id),
+          status: 'SUPERSEDED',
+          restorable: true,
+          storagePrefix: Not(IsNull()),
+          liveAt: LessThan(memberDeployment.liveAt),
+        },
+        order: { liveAt: 'DESC' },
+      });
+      if (!previous) {
+        throw new ConflictException({
+          code: 'NO_PREVIOUS',
+          message:
+            'There’s no earlier version to put back. You can unpublish the site in Settings instead.',
+        });
+      }
+      const host = this.hostFor(current);
+      await this.goLive({ id: previous.id }, current, host);
+      // Pages only the member's version had leave the CDN too (goLive purges the restored version's pages).
+      const memberPaths = await this.pagePaths(memberDeployment.id);
+      await this.cdnPurger.purge([host], memberPaths).catch(() =>
+        this.publishQueue.add(
+          'cdn-purge',
+          { hosts: [host], paths: memberPaths },
+          {
+            attempts: 6,
+            backoff: { type: 'exponential', delay: 30_000 },
+            removeOnComplete: true,
+          },
+        ),
+      );
+      await queueSiteRerender(this.publishQueue, project.id);
+      await this.log
+        ?.append(current, {
+          author: 'SYSTEM',
+          kind: 'MESSAGE',
+          text: 'Undid the publish: the version that was live before is back.',
+          data: { publishUndone: memberDeployment.id, deploymentId: previous.id },
+        })
+        .catch((error: unknown) => {
+          this.logger.warn(`deploy.undo_note_failed projectId=${project.id} ${String(error)}`);
+        });
     } finally {
       await release();
     }
@@ -433,7 +548,7 @@ export class DeploymentsService {
     });
 
     await this.redis.publish(SITE_CACHE_INVALIDATE_CHANNEL, JSON.stringify({ hosts: [host] }));
-    await this.events.publish(project.userId, {
+    await this.events.publishProject(project, {
       type: 'deployment.updated',
       projectId: project.id,
       deploymentId: deployment.id,

@@ -31,7 +31,7 @@ import { TextAttachmentsService } from '../attachments/text-attachments.service'
 import { TextFileQuota } from '../attachments/text-file-quota';
 import { prepareTextFiles, toMeta, uniqueInChat } from '../attachments/text-files';
 import { MessageStore } from '../messages/message-store';
-import { SessionService } from '../sessions/session.service';
+import { type SessionViewer, SessionService } from '../sessions/session.service';
 import { RunEventLog } from '../stream/run-event-log';
 import { isStatusQuestion } from '../runner/status-answers';
 import { RunAbortService } from './run-abort.service';
@@ -197,6 +197,8 @@ export class RunService {
       pendingApproval: null,
       impersonationId,
       modelTier: request.tier,
+      // TEAMS-PLAN TM1.3: a chat is one person's (TM0.6), so its runs are theirs.
+      actorUserId: session.actorUserId,
     });
     if (run.status === 'QUEUED') {
       await this.messages.patchMetadata(userMessage.id, { status: 'queued' });
@@ -218,6 +220,8 @@ export class RunService {
     impersonationId?: string | null;
     /** AI-SETTINGS-PLAN AM2: Fast unless the owner picked Capable; a continuation keeps its run's. */
     modelTier?: ModelTier;
+    /** TEAMS-PLAN TM1.3: the person who started it (null: the owner, or the owner's tools). */
+    actorUserId?: string | null;
   }): Promise<AgentRunEntity> {
     const id = params.id ?? uuidv7();
     const base = {
@@ -225,6 +229,7 @@ export class RunService {
       sessionId: params.sessionId,
       projectId: params.project.id,
       userId: params.project.userId,
+      actorUserId: params.actorUserId ?? null,
       triggerMessageId: params.triggerMessageId,
       idempotencyKey: params.idempotencyKey,
       clientTimezone: params.clientTimezone,
@@ -345,14 +350,16 @@ export class RunService {
     await this.dispatchNext(run.projectId);
   }
 
-  async abort(project: ProjectEntity, runId: string): Promise<void> {
-    const run = await this.requireRun(project.id, runId);
+  /** `viewer`: the person asking; the owner may stop any run in their project, anyone else only their own
+   * (TEAMS-PLAN §6). */
+  async abort(project: ProjectEntity, runId: string, viewer: SessionViewer): Promise<void> {
+    const run = await this.requireRun(project.id, runId, viewer);
     if (run.status === 'RUNNING') {
       await this.abortService.requestAbort(run.id);
       return;
     }
     if (run.status === 'QUEUED') {
-      await this.cancelQueued(project, runId);
+      await this.cancelQueued(project, runId, viewer);
       return;
     }
     if (run.status === 'AWAITING_APPROVAL') {
@@ -361,8 +368,8 @@ export class RunService {
     }
   }
 
-  async cancelQueued(project: ProjectEntity, runId: string): Promise<void> {
-    const run = await this.requireRun(project.id, runId);
+  async cancelQueued(project: ProjectEntity, runId: string, viewer: SessionViewer): Promise<void> {
+    const run = await this.requireRun(project.id, runId, viewer);
     const result = await this.runs.update(
       { id: run.id, status: 'QUEUED' },
       { status: 'CANCELLED', finishedAt: new Date() },
@@ -392,9 +399,10 @@ export class RunService {
     project: ProjectEntity,
     runId: string,
     request: ApprovalRequest,
+    viewer: SessionViewer,
     impersonationId: string | null = null,
   ): Promise<SubmitMessageResponse> {
-    const run = await this.requireRun(project.id, runId);
+    const run = await this.requireRun(project.id, runId, viewer);
     const pending = run.pendingApproval;
     if (
       run.status !== 'AWAITING_APPROVAL' ||
@@ -429,6 +437,7 @@ export class RunService {
       pendingApproval: { ...pending, approved: request.approved },
       impersonationId: impersonationId ?? run.impersonationId,
       modelTier: run.modelTier,
+      actorUserId: run.actorUserId,
     });
     await this.sessions.touch(run.sessionId);
     return {
@@ -472,17 +481,25 @@ export class RunService {
     return this.runs.findOne({ where: { id: runId } });
   }
 
+  /** To the owner, and to the person who started it when that's someone else (TEAMS-PLAN TM1.3). */
   async publish(
-    run: Pick<AgentRunEntity, 'id' | 'userId' | 'projectId' | 'sessionId' | 'status'>,
+    run: Pick<
+      AgentRunEntity,
+      'id' | 'userId' | 'actorUserId' | 'projectId' | 'sessionId' | 'status'
+    >,
     status: RunStatus = run.status,
   ): Promise<void> {
-    await this.events.publish(run.userId, {
-      type: 'agent.run.updated',
+    const event = {
+      type: 'agent.run.updated' as const,
       projectId: run.projectId,
       sessionId: run.sessionId,
       runId: run.id,
       status,
-    });
+    };
+    await this.events.publish(run.userId, event);
+    if (run.actorUserId && run.actorUserId !== run.userId) {
+      await this.events.publish(run.actorUserId, event);
+    }
   }
 
   private async markApprovalAnswered(pending: PendingApproval, approved: boolean): Promise<void> {
@@ -541,15 +558,20 @@ export class RunService {
 
   private async sessionTitle(projectId: string, sessionId: string): Promise<string | null> {
     try {
-      return (await this.sessions.require(projectId, sessionId)).title;
+      return (await this.sessions.require(projectId, sessionId, null)).title;
     } catch {
       return null;
     }
   }
 
-  private async requireRun(projectId: string, runId: string): Promise<AgentRunEntity> {
+  private async requireRun(
+    projectId: string,
+    runId: string,
+    viewer: SessionViewer,
+  ): Promise<AgentRunEntity> {
     const run = await this.runs.findOne({ where: { id: runId, projectId } });
-    if (!run) {
+    const theirs = !viewer || viewer.owner || (run && run.actorUserId === viewer.userId);
+    if (!run || !theirs) {
       throw new NotFoundException({
         code: 'RUN_NOT_FOUND',
         message: 'That request no longer exists.',

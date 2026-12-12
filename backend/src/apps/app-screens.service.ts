@@ -6,7 +6,7 @@ import { Repository } from 'typeorm';
 import type { PageCheck } from '../code/build/site-screenshots';
 import { AppConfigService } from '../config/app-config.service';
 import { ProjectFileEntity } from '../database/entities';
-import { previewUrlFor } from '../preview/preview-token';
+import { previewUrlForId } from '../preview/preview-token';
 import { AppDbService } from './app-db.service';
 import { memberRoleOf, openPreviewSession, type PreviewSession } from './preview-session';
 
@@ -47,7 +47,8 @@ export class AppScreensService {
       this.logger.warn(`app_screens.no_browser ${String(error).slice(0, 200)}`);
       return null;
     }
-    const origin = new URL(previewUrlFor(this.config, projectId).url).origin;
+    const origin = new URL((await previewUrlForId(this.config, this.files.manager, projectId)).url)
+      .origin;
     // J5/J6: the screens as the owner first sees them, signed in as the demo member with its sample likes, matches
     // and messages, when the app has one. Otherwise a temporary member, removed after.
     let session: PreviewSession;
