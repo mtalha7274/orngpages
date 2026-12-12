@@ -56,6 +56,10 @@ export class AssistantBotEntity extends BaseEntity {
   @Column({ type: 'text', default: 'auto' })
   launcherIcon!: AssistantLauncherIcon;
 
+  /** The popup's top bar colour; null: white, as before it. */
+  @Column({ type: 'text', nullable: true })
+  headerColor!: string | null;
+
   /** Hosts the popup may run on outside OrngPages (`widget.orng.site` answers only these origins). */
   @Column({ type: 'text', array: true, default: () => "'{}'" })
   allowedDomains!: string[];

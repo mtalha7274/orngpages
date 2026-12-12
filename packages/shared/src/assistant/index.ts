@@ -117,6 +117,8 @@ export const AssistantSettingsSchema = z.object({
   position: z.enum(['right', 'left']),
   /** BO0.8: the popup button's icon. */
   launcherIcon: AssistantLauncherIconSchema,
+  /** The popup's top bar in a colour of its own; null: white. Absent from servers before it. */
+  headerColor: hexColor.nullable().optional(),
   allowedDomains: z.array(AllowedDomainSchema).max(ASSISTANT_LIMITS.allowedDomains),
   dailyCapCredits: z
     .number()
@@ -467,6 +469,8 @@ export const VisitorConfigSchema = z.object({
   position: z.enum(['right', 'left']),
   /** BO0.8: the popup button's icon; absent: `auto`. */
   launcherIcon: AssistantLauncherIconSchema.optional(),
+  /** The popup's top bar colour; null or absent: white. */
+  headerColor: z.string().nullable().optional(),
   /** The business's name, used in the popup's copy. */
   business: z.string(),
   /** The owner's logo in the popup's header; null shows OrngBot's mark (or a chat icon on their colour). */
