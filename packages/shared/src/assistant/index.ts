@@ -79,8 +79,9 @@ export type AssistantSchedule = z.infer<typeof AssistantScheduleSchema>;
 const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a colour like #1f6feb');
 
 /**
- * ORNGBOT-ONBOARDING-PLAN (hosted) BO0.8: the popup button's icon. `auto`: the owner's logo when there is one, else
- * OrngBot's mark (its own colours) or a chat bubble (the owner's colour), as before the choice existed.
+ * ORNGBOT-ONBOARDING-PLAN (hosted) BO0.8: the popup button's icon. `auto`: OrngBot's mark (its own colours) or a
+ * chat bubble (the owner's colour). `logo`: the owner's logo, on the button and at the top of the chat (`auto`
+ * without a logo when there is none).
  */
 export const AssistantLauncherIconSchema = z.enum([
   'auto',
@@ -89,8 +90,13 @@ export const AssistantLauncherIconSchema = z.enum([
   'help',
   'headset',
   'smile',
+  'logo',
 ]);
 export type AssistantLauncherIcon = z.infer<typeof AssistantLauncherIconSchema>;
+
+/** The popup button's shape: a circle, or a square with round corners. */
+export const AssistantLauncherShapeSchema = z.enum(['circle', 'rounded']);
+export type AssistantLauncherShape = z.infer<typeof AssistantLauncherShapeSchema>;
 
 /** A host the popup may run on: `example.com` also allows `www.example.com`. No scheme, path or port. */
 export const AllowedDomainSchema = z
@@ -119,6 +125,8 @@ export const AssistantSettingsSchema = z.object({
   launcherIcon: AssistantLauncherIconSchema,
   /** The popup's top bar in a colour of its own; null: white. Absent from servers before it. */
   headerColor: hexColor.nullable().optional(),
+  /** The popup button's shape; absent: a circle. */
+  launcherShape: AssistantLauncherShapeSchema.optional(),
   allowedDomains: z.array(AllowedDomainSchema).max(ASSISTANT_LIMITS.allowedDomains),
   dailyCapCredits: z
     .number()
@@ -471,6 +479,8 @@ export const VisitorConfigSchema = z.object({
   launcherIcon: AssistantLauncherIconSchema.optional(),
   /** The popup's top bar colour; null or absent: white. */
   headerColor: z.string().nullable().optional(),
+  /** The popup button's shape; absent: a circle. */
+  launcherShape: AssistantLauncherShapeSchema.optional(),
   /** The business's name, used in the popup's copy. */
   business: z.string(),
   /** The owner's logo in the popup's header; null shows OrngBot's mark (or a chat icon on their colour). */

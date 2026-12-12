@@ -2,6 +2,7 @@ import type {
   ApiKeyScope,
   AssistantLeadField,
   AssistantLauncherIcon,
+  AssistantLauncherShape,
   AssistantLeadForm,
   AssistantLink,
   AssistantPageRule,
@@ -52,13 +53,17 @@ export class AssistantBotEntity extends BaseEntity {
   @Column({ type: 'text', default: 'right' })
   position!: 'right' | 'left';
 
-  /** ORNGBOT-ONBOARDING-PLAN BO0.8: the popup button's icon; `auto`: the logo, else the mark or a chat bubble. */
+  /** ORNGBOT-ONBOARDING-PLAN BO0.8: the popup button's icon; `auto`: the mark or a chat bubble; `logo`: the logo. */
   @Column({ type: 'text', default: 'auto' })
   launcherIcon!: AssistantLauncherIcon;
 
   /** The popup's top bar colour; null: white, as before it. */
   @Column({ type: 'text', nullable: true })
   headerColor!: string | null;
+
+  /** The popup button's shape: a circle, or a square with round corners. */
+  @Column({ type: 'text', default: 'circle' })
+  launcherShape!: AssistantLauncherShape;
 
   /** Hosts the popup may run on outside OrngPages (`widget.orng.site` answers only these origins). */
   @Column({ type: 'text', array: true, default: () => "'{}'" })
