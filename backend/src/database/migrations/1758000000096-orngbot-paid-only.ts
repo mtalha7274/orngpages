@@ -10,8 +10,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *   their size), for our own numbers; null when skipped.
  * - `assistant_bots."launcherIcon"`: the popup button's icon (BO0.8); `auto` is the behaviour before it.
  */
-export class OrngBotPaidOnly1758000000094 implements MigrationInterface {
-  name = 'OrngBotPaidOnly1758000000094';
+export class OrngBotPaidOnly1758000000096 implements MigrationInterface {
+  name = 'OrngBotPaidOnly1758000000096';
 
   async up(runner: QueryRunner): Promise<void> {
     await runner.query(`
