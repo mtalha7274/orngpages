@@ -20,10 +20,10 @@ describe('PublishPanel, when the scam check stops a publish', () => {
     publishedAt: '2026-10-01T10:00:00.000Z',
   });
 
-  function refuse(code: string, message: string) {
+  function refuse(code: string, message: string, status = 422) {
     server.use(
       http.post('*/api/v1/projects/:projectId/deployments', () =>
-        HttpResponse.json({ error: { code, message } }, { status: 422 }),
+        HttpResponse.json({ error: { code, message } }, { status }),
       ),
     );
     renderWithProviders(<PublishPanel project={live} onClose={() => {}} autoStart />, {
@@ -40,6 +40,24 @@ describe('PublishPanel, when the scam check stops a publish', () => {
   it('says plainly when a site is blocked', async () => {
     refuse(PUBLISH_SAFETY_CODES.blocked, PUBLISH_SAFETY_MESSAGES.blocked);
     expect(await screen.findByText(PUBLISH_SAFETY_MESSAGES.blocked)).toBeInTheDocument();
+  });
+
+  it('gives the reason when the plan’s live-site limit stops a publish, not “something went wrong” (2026-12-13)', async () => {
+    const message =
+      'You have 5 live projects, the fair-use limit on your plan. Take one offline first, or contact us to raise it.';
+    refuse('LIVE_PROJECT_LIMIT', message, 409);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See your projects' })).toHaveAttribute(
+      'href',
+      '/projects',
+    );
+    expect(screen.queryByText(/Something went wrong on our end/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+  });
+
+  it('still offers Try again when the server failed', async () => {
+    refuse('INTERNAL', 'Boom', 500);
+    expect(await screen.findByText(/Something went wrong on our end/)).toBeInTheDocument();
   });
 });
 
