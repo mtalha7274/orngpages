@@ -1,11 +1,14 @@
 import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import type { ProjectChatbot } from '@repo/shared/assistant';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { chatbotKey } from '@/features/chatbot/api';
 import { queryKeys } from '@/lib/api/query-keys';
-import { buildProject } from '@/test/fixtures';
+import { apiUrl, buildProject } from '@/test/fixtures';
+import { server } from '@/test/msw/server';
 import { createTestQueryClient, renderWithProviders } from '@/test/render';
 import { Component } from './chatbot';
 
@@ -21,12 +24,22 @@ const CONNECTED: ProjectChatbot = {
   lastError: null,
   openUrl: 'https://bot.example.com/bots/b1',
   scopes: ['memory', 'answers', 'conversations', 'bots'],
-  bots: [],
+  bots: [{ id: 'b1', name: 'Blue Lagoon Pools', status: 'on', needsPlan: false, alsoOn: [] }],
   canMakeBots: true,
+  needsPlan: false,
+  plansUrl: 'https://bot.example.com/plans',
+};
+
+const SPAS = {
+  id: 'b2',
+  name: 'Blue Lagoon Spas',
+  status: 'on' as const,
+  needsPlan: false,
+  alsoOn: ['Spa site'],
 };
 
 function setup(chatbot: ProjectChatbot) {
-  const project = buildProject({ capabilities: ['chatbot'] });
+  const project = buildProject({ capabilities: ['chatbot'], status: 'PUBLISHED' });
   const queryClient = createTestQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
   queryClient.setQueryData(queryKeys.project(project.id), project);
@@ -37,6 +50,7 @@ function setup(chatbot: ProjectChatbot) {
     </Routes>,
     { route: `/projects/${project.id}/chatbot`, queryClient },
   );
+  return project;
 }
 
 /** ORNGBOT-CONNECT-PLAN OC2.4, OC2.12: the Chatbot tab's states. */
@@ -57,5 +71,59 @@ describe('Chatbot tab', () => {
       screen.queryByRole('switch', { name: 'Show the chat on your site' }),
     ).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Disconnect' })).toBeInTheDocument();
+  });
+
+  it('switches the connected bot to another one it reaches (OC2.13)', async () => {
+    const picked: unknown[] = [];
+    server.use(
+      http.post(apiUrl('/projects/:projectId/chatbot/bot'), async ({ request }) => {
+        picked.push(await request.json());
+        return HttpResponse.json({
+          ...CONNECTED,
+          botId: 'b2',
+          botName: 'Blue Lagoon Spas',
+          openUrl: 'https://bot.example.com/bots/b2',
+          bots: [CONNECTED.bots[0], SPAS],
+        });
+      }),
+    );
+    setup({ ...CONNECTED, bots: [...CONNECTED.bots, SPAS] });
+    await userEvent.click(screen.getByRole('button', { name: /Switch bot/ }));
+    // The other bot shows where else it's used; the connected one isn't offered again.
+    expect(screen.getByText('Also on Spa site')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Use this bot' })).toHaveLength(1);
+    await userEvent.click(screen.getByRole('button', { name: 'Use this bot' }));
+    await waitFor(() => expect(picked).toEqual([{ botId: 'b2' }]));
+    await waitFor(() => expect(screen.getAllByText('Blue Lagoon Spas')[0]).toBeInTheDocument());
+  });
+
+  it('offers no switch when there is nothing to switch to', () => {
+    setup({ ...CONNECTED, canMakeBots: false });
+    expect(screen.queryByRole('button', { name: /Switch bot/ })).not.toBeInTheDocument();
+  });
+
+  it('says a bot without an OrngBot plan answers only in the test chat, with a way to choose one', () => {
+    setup({ ...CONNECTED, botStatus: 'plan_paused', needsPlan: true });
+    expect(screen.getByText(/answers only in/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Choose a plan/ })).toHaveAttribute(
+      'href',
+      'https://bot.example.com/plans',
+    );
+  });
+
+  it('lets the owner choose another bot when the one before is gone', () => {
+    setup({ ...CONNECTED, status: 'bot_gone', bots: [SPAS], canMakeBots: false });
+    expect(screen.getByText(/was deleted or moved/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use this bot' })).toBeInTheDocument();
+  });
+
+  it('marks a bot in the picker that needs a plan', () => {
+    setup({
+      ...CONNECTED,
+      status: 'pick_bot',
+      botId: null,
+      bots: [{ ...SPAS, needsPlan: true, status: 'plan_paused', alsoOn: [] }],
+    });
+    expect(screen.getByText(`Needs a ${ASSISTANT_PRODUCT_NAME} plan`)).toBeInTheDocument();
   });
 });

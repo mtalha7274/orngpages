@@ -1,7 +1,7 @@
 import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
-import type { ProjectChatbot } from '@repo/shared/assistant';
+import type { ChatbotBot, ProjectChatbot } from '@repo/shared/assistant';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Check, ExternalLink, Loader2, Plus } from 'lucide-react';
+import { AlertTriangle, ArrowLeftRight, Check, ExternalLink, Loader2, Plus } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { FullPageSpinner } from '@/components/common/FullPageSpinner';
@@ -36,7 +36,33 @@ const NOT_ANSWERING: Record<string, string> = {
   off: `It can’t answer on this ${ASSISTANT_PRODUCT_NAME} account right now.`,
 };
 
+/** OC2.13: why a bot in the picker isn't answering, in a few words. */
+const NOT_ANSWERING_SHORT: Record<string, string> = {
+  paused: 'Paused',
+  out_of_credits: 'Out of credits',
+  plan_paused: 'Over the plan’s bots',
+  daily_cap: 'At today’s spending cap',
+  empty: 'Nothing in its memory yet',
+  off: 'Not answering',
+};
+
+/** The connected bot's account has no OrngBot plan in force: it answers only in OrngBot's test chat. */
+const NEEDS_PLAN = `No ${ASSISTANT_PRODUCT_NAME} plan yet, so it answers only in ${ASSISTANT_PRODUCT_NAME}’s test chat. Choose a plan there to answer on your site.`;
+
 const RISE = 'animate-rise motion-reduce:animate-none';
+
+/** A bot's line under its name in the picker: whether it answers, and where else it's used. */
+function botNote(bot: ChatbotBot): string | null {
+  const notes = [
+    bot.needsPlan
+      ? `Needs a ${ASSISTANT_PRODUCT_NAME} plan`
+      : bot.status !== 'on'
+        ? NOT_ANSWERING_SHORT[bot.status]
+        : null,
+    bot.alsoOn.length > 0 ? `Also on ${bot.alsoOn.join(', ')}` : null,
+  ].filter((note): note is string => Boolean(note));
+  return notes.length > 0 ? notes.join(' · ') : null;
+}
 
 function failed(error: unknown, fallback: string) {
   toast.error(isApiError(error) ? error.message : fallback);
@@ -68,9 +94,9 @@ export function Component() {
         <Connect />
       ) : state.status === 'suspended' ? (
         <Suspended />
-      ) : state.status === 'key_invalid' || state.status === 'bot_gone' ? (
-        <Reconnect state={state} />
-      ) : state.status === 'pick_bot' || !state.botId ? (
+      ) : state.status === 'key_invalid' ? (
+        <Reconnect />
+      ) : state.status === 'bot_gone' || state.status === 'pick_bot' || !state.botId ? (
         <PickBot state={state} />
       ) : (
         <Connected state={state} />
@@ -124,9 +150,9 @@ function Connect() {
       description={
         <>
           A chat on your site that answers visitors from your pages and takes their details. Sign in
-          to {ASSISTANT_PRODUCT_NAME} (or make a free account), choose what it may do, and it sets
-          up a bot for your business. Its memory, conversations and look are managed in{' '}
-          {ASSISTANT_PRODUCT_NAME}.
+          to {ASSISTANT_PRODUCT_NAME} (or make an account) and choose what it may do. Then pick the
+          bot for this site, or let it make one for your business. Its memory, conversations and
+          look are managed in {ASSISTANT_PRODUCT_NAME}.
         </>
       }
       action={<ConnectButton label={`Connect ${ASSISTANT_PRODUCT_NAME}`} />}
@@ -185,16 +211,12 @@ function ConnectionGroup({ children }: { children?: ReactNode }) {
   );
 }
 
-function Reconnect({ state }: { state: ProjectChatbot }) {
+function Reconnect() {
   return (
     <PanelEmpty
       capability="chatbot"
-      title={state.status === 'bot_gone' ? 'The bot is gone' : 'Connect again'}
-      description={
-        state.status === 'bot_gone'
-          ? `The bot this project used was deleted or moved in ${ASSISTANT_PRODUCT_NAME}. Connect again to choose another.`
-          : `${ASSISTANT_PRODUCT_NAME} no longer accepts this connection (it was removed there). Connect again to bring the chat back.`
-      }
+      title="Connect again"
+      description={`${ASSISTANT_PRODUCT_NAME} no longer accepts this connection (it was removed there). Connect again to bring the chat back.`}
       action={
         <div className="flex items-center gap-2">
           <ConnectButton label="Connect again" />
@@ -217,11 +239,11 @@ function Suspended() {
   );
 }
 
-/** OC2.3: the key reaches several bots, or none it may make: the owner picks one. */
-function PickBot({ state }: { state: ProjectChatbot }) {
+/** OC2.3, OC2.13: the bot for this site, first or in place of another. */
+function usePickBot() {
   const project = useProject();
   const queryClient = useQueryClient();
-  const pick = useMutation({
+  return useMutation({
     mutationFn: (botId: string | null) => pickChatbotBot(project.id, botId),
     onSuccess: (next) => {
       queryClient.setQueryData(chatbotKey(project.id), next);
@@ -230,57 +252,81 @@ function PickBot({ state }: { state: ProjectChatbot }) {
     },
     onError: (error) => failed(error, 'That bot couldn’t be used. Try again.'),
   });
+}
+
+/** The bots to choose from, each with whether it answers and where else it's used, then "Make a new bot". */
+function BotChoices({
+  bots,
+  canMakeBots,
+  pick,
+  onPicked,
+}: {
+  bots: ChatbotBot[];
+  canMakeBots: boolean;
+  pick: ReturnType<typeof usePickBot>;
+  onPicked?: () => void;
+}) {
+  const choose = (botId: string | null) => pick.mutate(botId, { onSuccess: onPicked });
+  const project = useProject();
+  return (
+    <ul className="flex flex-col">
+      {bots.map((bot) => {
+        const note = botNote(bot);
+        return (
+          <li key={bot.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-medium">{bot.name}</p>
+              {note && <p className="truncate text-xs text-muted-foreground">{note}</p>}
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pick.isPending}
+              onClick={() => choose(bot.id)}
+            >
+              {pick.isPending && pick.variables === bot.id && (
+                <Loader2 aria-hidden className="animate-spin" />
+              )}
+              Use this bot
+            </Button>
+          </li>
+        );
+      })}
+      {canMakeBots && (
+        <li className="flex items-center justify-between gap-3 px-4 py-3">
+          <span className="text-[13px] text-muted-foreground">A new bot for {project.name}</span>
+          <Button type="button" size="sm" disabled={pick.isPending} onClick={() => choose(null)}>
+            {pick.isPending && pick.variables === null ? (
+              <Loader2 aria-hidden className="animate-spin" />
+            ) : (
+              <Plus aria-hidden />
+            )}
+            Make a new bot
+          </Button>
+        </li>
+      )}
+    </ul>
+  );
+}
+
+/** OC2.3: no bot yet (the key reaches several, or none it may make), or the one before is gone: the owner picks. */
+function PickBot({ state }: { state: ProjectChatbot }) {
+  const pick = usePickBot();
   const none = state.bots.length === 0;
+  const gone = state.status === 'bot_gone';
+  const description =
+    state.status === 'error'
+      ? (state.lastError ?? `${ASSISTANT_PRODUCT_NAME} didn’t answer. Try again in a minute.`)
+      : none && !state.canMakeBots
+        ? `The connection can’t reach any bot. Connect again and allow a bot, or let it make one.`
+        : gone
+          ? `The bot this project used was deleted or moved in ${ASSISTANT_PRODUCT_NAME}. Choose another for this site.`
+          : `Which ${ASSISTANT_PRODUCT_NAME} bot answers on this site.`;
   return (
     <div className={cn('flex flex-col', RISE)}>
-      <SettingsGroup
-        id="chatbot-pick"
-        title="Choose the bot"
-        description={
-          none && !state.canMakeBots
-            ? `The connection can’t reach any bot. Connect again and allow a bot, or let it make one.`
-            : `Which ${ASSISTANT_PRODUCT_NAME} bot answers on this site.`
-        }
-      >
-        <ul className="flex flex-col">
-          {state.bots.map((bot) => (
-            <li key={bot.id} className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="min-w-0 truncate text-[13px] font-medium">{bot.name}</span>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={pick.isPending}
-                onClick={() => pick.mutate(bot.id)}
-              >
-                {pick.isPending && pick.variables === bot.id && (
-                  <Loader2 aria-hidden className="animate-spin" />
-                )}
-                Use this bot
-              </Button>
-            </li>
-          ))}
-          {state.canMakeBots && (
-            <li className="flex items-center justify-between gap-3 px-4 py-3">
-              <span className="text-[13px] text-muted-foreground">
-                A new bot for {project.name}
-              </span>
-              <Button
-                type="button"
-                size="sm"
-                disabled={pick.isPending}
-                onClick={() => pick.mutate(null)}
-              >
-                {pick.isPending && pick.variables === null ? (
-                  <Loader2 aria-hidden className="animate-spin" />
-                ) : (
-                  <Plus aria-hidden />
-                )}
-                Make a new bot
-              </Button>
-            </li>
-          )}
-        </ul>
+      <SettingsGroup id="chatbot-pick" title="Choose the bot" description={description}>
+        <BotChoices bots={state.bots} canMakeBots={state.canMakeBots} pick={pick} />
       </SettingsGroup>
       <ConnectionGroup>
         {none && !state.canMakeBots && (
@@ -309,6 +355,10 @@ const SCOPE_LINES = [
 function Connected({ state }: { state: ProjectChatbot }) {
   const project = useProject();
   const queryClient = useQueryClient();
+  const pick = usePickBot();
+  const [switching, setSwitching] = useState(false);
+  const others = state.bots.filter((bot) => bot.id !== state.botId);
+  const canSwitch = others.length > 0 || state.canMakeBots;
   const save = useMutation({
     mutationFn: (showPopup: boolean) => updateChatbot(project.id, { showPopup }),
     onSuccess: (next) => {
@@ -318,12 +368,18 @@ function Connected({ state }: { state: ProjectChatbot }) {
     onError: (error) => failed(error, 'That didn’t save. Try again.'),
   });
   const live = project.status === 'PUBLISHED';
-  const problem = state.botStatus ? NOT_ANSWERING[state.botStatus] : undefined;
+  const problem = state.needsPlan
+    ? NEEDS_PLAN
+    : state.botStatus
+      ? NOT_ANSWERING[state.botStatus]
+      : undefined;
   const status = !live
     ? 'It starts answering once your project is published. Try it in the preview now.'
-    : state.showPopup
-      ? 'Answering visitors on your live site.'
-      : 'The chat is hidden on your site.';
+    : !state.showPopup
+      ? 'The chat is hidden on your site.'
+      : problem
+        ? 'The chat shows on your live site, but it isn’t answering yet.'
+        : 'Answering visitors on your live site.';
   return (
     <div className={cn('flex flex-col', RISE)}>
       <SettingsGroup id="chatbot-bot" title="Your bot">
@@ -334,11 +390,47 @@ function Connected({ state }: { state: ProjectChatbot }) {
               Memory, conversations, look and answers live in {ASSISTANT_PRODUCT_NAME}.
             </p>
           </div>
-          <Button type="button" size="sm" variant="outline" asChild>
-            <a href={state.openUrl} target="_blank" rel="noopener noreferrer">
-              Open in {ASSISTANT_PRODUCT_NAME} <ExternalLink aria-hidden />
-            </a>
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            {canSwitch && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-expanded={switching}
+                aria-controls="chatbot-switch"
+                onClick={() => setSwitching((open) => !open)}
+              >
+                <ArrowLeftRight aria-hidden />
+                {switching ? 'Keep this bot' : 'Switch bot'}
+              </Button>
+            )}
+            <Button type="button" size="sm" variant="outline" asChild>
+              <a href={state.openUrl} target="_blank" rel="noopener noreferrer">
+                Open in {ASSISTANT_PRODUCT_NAME} <ExternalLink aria-hidden />
+              </a>
+            </Button>
+          </div>
+        </div>
+        {/* OC2.13: the other bots this connection reaches, folded open under the bot. */}
+        <div
+          id="chatbot-switch"
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-300 motion-reduce:transition-none',
+            switching && canSwitch ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+          )}
+          inert={!switching}
+        >
+          <div className="overflow-hidden">
+            <p className="px-4 pt-3 text-xs text-muted-foreground">
+              The chat on your site answers as the bot you choose. Your pages move to its memory.
+            </p>
+            <BotChoices
+              bots={others}
+              canMakeBots={state.canMakeBots}
+              pick={pick}
+              onPicked={() => setSwitching(false)}
+            />
+          </div>
         </div>
         {/* The bot's own trouble (credits, a cap): fixed in OrngBot, so it shows here with the link above. */}
         <div
@@ -348,10 +440,17 @@ function Connected({ state }: { state: ProjectChatbot }) {
           )}
         >
           <div className="overflow-hidden">
-            <p className="flex items-start gap-2 px-4 py-3 text-[13px] text-pretty text-muted-foreground">
+            <div className="flex items-start gap-2 px-4 py-3 text-[13px] text-pretty text-muted-foreground">
               <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0 text-amber-600" />
-              {problem}
-            </p>
+              <p className="min-w-0 flex-1">{problem}</p>
+              {state.needsPlan && (
+                <Button type="button" size="sm" asChild>
+                  <a href={state.plansUrl} target="_blank" rel="noopener noreferrer">
+                    Choose a plan <ExternalLink aria-hidden />
+                  </a>
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       </SettingsGroup>

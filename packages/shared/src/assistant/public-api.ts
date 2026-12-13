@@ -39,6 +39,9 @@ export const PublicBotSchema = z.object({
   logoUrl: z.string().nullable(),
   /** The sites the popup runs on (only for a key with the `bots` scope; absent from an older OrngBot). */
   allowedDomains: z.array(z.string()).optional(),
+  /** The bot's account has no OrngBot plan in force, so it answers only in OrngBot's test chat (with `plan_paused`;
+   * absent from an older OrngBot). */
+  needsPlan: z.boolean().optional(),
 });
 export type PublicBot = z.infer<typeof PublicBotSchema>;
 
