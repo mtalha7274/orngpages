@@ -17,7 +17,7 @@ vi.mock('@/features/assets/upload', () => ({
 const ICON = { assetId: 'asset-1', url: 'https://assets.example.com/icon.png' };
 
 describe('the browser tab icon in settings', () => {
-  it('shows the initials, uploads an icon, then removes it', async () => {
+  it('shows one upload tile, uploads an icon, then removes it with the cross', async () => {
     let current: typeof ICON | null = null;
     const sent: unknown[] = [];
     server.use(
@@ -31,10 +31,14 @@ describe('the browser tab icon in settings', () => {
         return HttpResponse.json({ icon: current, usesLogo: false });
       }),
     );
-    renderWithProviders(<SiteIconRow project={buildProject({ name: 'Pool Pros' })} />);
-    // Nothing of its own yet: the site's initials, and Upload.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled());
-    expect(screen.getByText('PP')).toBeInTheDocument();
+    const { container } = renderWithProviders(
+      <SiteIconRow project={buildProject({ name: 'Pool Pros' })} />,
+    );
+    // Nothing of its own yet: one upload tile, no other buttons (2026-12-13).
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Upload a browser tab icon' })).toBeEnabled(),
+    );
+    expect(screen.queryByRole('button', { name: /Change|Remove/ })).not.toBeInTheDocument();
     // Beside its label at every width, like Status and Created: the controls on the right.
     expect(screen.getByText('Browser tab icon').parentElement!.parentElement).toHaveClass(
       'flex-row',
@@ -42,14 +46,14 @@ describe('the browser tab icon in settings', () => {
     );
 
     const file = new File(['png'], 'icon.png', { type: 'image/png' });
-    fireEvent.change(screen.getByLabelText('Upload a browser tab icon'), {
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
       target: { files: [file] },
     });
     expect(await screen.findByAltText('Your browser tab icon')).toHaveAttribute('src', ICON.url);
     expect(sent).toEqual([{ assetId: 'asset-1' }]);
-    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    // The tile itself uploads another; the cross removes it.
+    expect(screen.getByRole('button', { name: 'Change the browser tab icon' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove the browser tab icon' }));
     await waitFor(() =>
       expect(screen.queryByAltText('Your browser tab icon')).not.toBeInTheDocument(),
     );
