@@ -1,6 +1,5 @@
 import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import { ORDER_EMAILS_PER_DAY } from '@repo/shared/app';
-import { MICROS_PER_CREDIT } from '@repo/shared/plans';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Inject, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -8,7 +7,7 @@ import type { Job } from 'bullmq';
 import { Repository } from 'typeorm';
 import { AppConfigService } from '../config/app-config.service';
 import { PhoneAlertsService } from '../alerts/phone-alerts.service';
-import { AssistantBotEntity, ProjectEntity, UserEntity } from '../database/entities';
+import { ProjectEntity, UserEntity } from '../database/entities';
 import { type MailMessage, type MailTransport, SEND_MAIL_JOB } from '../mail/mail-transport';
 import { MAIL_TRANSPORT } from '../mail/mail.tokens';
 import {
@@ -26,8 +25,6 @@ import {
 } from '../mail/templates/notification-emails';
 import { newOrderTemplate, orderSummaryTemplate } from '../mail/templates/store-emails';
 import { emailBrandFor } from '../mail/templates/base-layout';
-import { BOT_CAP_SUBJECT, botCapEmail } from '../mail/templates/bot-cap-email';
-import { BOT_WEBHOOK_SUBJECT, botWebhookEmail } from '../mail/templates/bot-webhook-email';
 import { QUEUE_NAMES } from '../queue/queue-names';
 import { captureException } from '../observability/sentry';
 import { NotificationsService } from './notifications.service';
@@ -59,7 +56,6 @@ export class NotificationsProcessor extends WorkerHost {
     private readonly notifications: NotificationsService,
     @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
     @InjectRepository(ProjectEntity) private readonly projects: Repository<ProjectEntity>,
-    @InjectRepository(AssistantBotEntity) private readonly bots: Repository<AssistantBotEntity>,
     @Inject(MAIL_TRANSPORT) private readonly mail: MailTransport,
     private readonly config: AppConfigService,
     private readonly alerts: PhoneAlertsService,
@@ -71,14 +67,6 @@ export class NotificationsProcessor extends WorkerHost {
     try {
       if (job.name === 'send-notification-email') {
         await this.handleSendEmail(job.data as SendNotificationEmailJobData);
-        return;
-      }
-      if (job.name === 'send-bot-cap-email') {
-        await this.sendBotCapEmail(job.data as { botId: string });
-        return;
-      }
-      if (job.name === 'send-bot-webhook-email') {
-        await this.sendBotWebhookEmail(job.data as { webhookId: string });
         return;
       }
       if (job.name === SEND_MAIL_JOB) {
@@ -96,10 +84,14 @@ export class NotificationsProcessor extends WorkerHost {
       }
       if (job.name === 'sweep-unsent-emails') {
         await this.notifications.sweepUnsentEmails();
+        return;
       }
       if (job.name === 'send-order-summaries') {
         await this.sendOrderSummaries();
+        return;
       }
+      // A job this version doesn't know (one an older release queued): done, so it isn't retried forever.
+      this.logger.warn(`notifications.unknown_job job=${job.name} id=${job.id}`);
     } catch (error) {
       const attempts = job.opts.attempts ?? 1;
       if (job.attemptsMade + 1 >= attempts) {
@@ -264,62 +256,6 @@ export class NotificationsProcessor extends WorkerHost {
 
     await this.mail.send({ to: user.email, subject, replyTo, fromName, ...rendered });
     await this.notifications.markEmailSent(notification.id);
-  }
-
-  /** SECURITY-FIXES-PLAN SF8.4: a bot reached its daily cap (enqueued once a day per bot by `AnswerService`). */
-  private async sendBotCapEmail({ botId }: { botId: string }): Promise<void> {
-    const bot = await this.bots.findOne({
-      where: { id: botId },
-      select: { id: true, userId: true, name: true, dailyCapMicros: true, partnerKeyId: true },
-    });
-    const user = bot ? await this.users.findOne({ where: { id: bot.userId } }) : null;
-    if (!bot || !user) {
-      return;
-    }
-    // ORNGBOT-PRICING-PLAN BP0.1: a bot OrngPages' AI made is managed in the project's AI tab, not in OrngBot.
-    const [project] = bot.partnerKeyId
-      ? await this.bots.manager.query<{ projectId: string }[]>(
-          `SELECT "projectId" FROM project_integrations WHERE kind = 'orngbot' AND "botId" = $1 LIMIT 1`,
-          [bot.id],
-        )
-      : [];
-    await this.mail.send({
-      to: user.email,
-      subject: BOT_CAP_SUBJECT,
-      ...botCapEmail({
-        botName: bot.name,
-        capCredits: Math.round(bot.dailyCapMicros / MICROS_PER_CREDIT),
-        product: user.product,
-        settingsUrl: project
-          ? `${this.config.get('core').APP_URL}/projects/${project.projectId}/ai`
-          : `${this.config.get('assistant').ASSISTANT_APP_URL}/bots/${bot.id}/settings`,
-      }),
-    });
-  }
-
-  /** ORNGBOT-FEATURES-PLAN BF11.3: a bot's webhook stopped after failing too often. */
-  private async sendBotWebhookEmail({ webhookId }: { webhookId: string }): Promise<void> {
-    const [hook] = await this.bots.manager.query<{ url: string; botId: string }[]>(
-      `SELECT url, "botId" FROM assistant_webhooks WHERE id = $1`,
-      [webhookId],
-    );
-    const bot = hook
-      ? await this.bots.findOne({
-          where: { id: hook.botId },
-          select: { id: true, userId: true, name: true },
-        })
-      : null;
-    const user = bot ? await this.users.findOne({ where: { id: bot.userId } }) : null;
-    if (!hook || !bot || !user) return;
-    await this.mail.send({
-      to: user.email,
-      subject: BOT_WEBHOOK_SUBJECT,
-      ...botWebhookEmail({
-        botName: bot.name,
-        url: hook.url,
-        settingsUrl: `${this.config.get('assistant').ASSISTANT_APP_URL}/bots/${bot.id}/integrate?on=webhooks`,
-      }),
-    });
   }
 
   /** SR0.2: one email per account for yesterday's orders that went past the cap, listing them. */

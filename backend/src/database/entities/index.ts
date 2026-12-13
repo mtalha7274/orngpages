@@ -2,7 +2,6 @@ export * from './ai-key.entity';
 export * from './admin-action.entity';
 export * from './abuse-report.entity';
 export * from './safety-review.entity';
-export * from './assistant.entity';
 export * from './project-integration.entity';
 export * from './github.entity';
 export * from './mcp.entity';
@@ -18,7 +17,6 @@ export * from './agent-session.entity';
 export * from './ai-usage.entity';
 export * from './credit-clawback.entity';
 export * from './credit-ledger.entity';
-export * from './bot-wallet.entity';
 export * from './asset.entity';
 export * from './change-set.entity';
 export * from './code-version.entity';
@@ -66,29 +64,12 @@ import { AiKeyEntity } from './ai-key.entity';
 import { AiUsageEntity } from './ai-usage.entity';
 import { CreditClawbackEntity } from './credit-clawback.entity';
 import { CreditLedgerEntity } from './credit-ledger.entity';
-import { BotWalletEntity } from './bot-wallet.entity';
 import { AssetEntity } from './asset.entity';
 import { ChangeSetEntity } from './change-set.entity';
 import { CodeVersionEntity } from './code-version.entity';
 import { ContactActivityEntity } from './contact-activity.entity';
 import { ContactEntity } from './contact.entity';
 import { ProjectIntegrationEntity } from './project-integration.entity';
-import {
-  AssistantApiKeyEntity,
-  AssistantBotEntity,
-  AssistantBotTransferEntity,
-  AssistantConversationEntity,
-  AssistantLeadEntity,
-  AssistantMessageEntity,
-  AssistantOAuthClientEntity,
-  AssistantPartnerGrantEntity,
-  AssistantPartnerKeyEntity,
-  AssistantPassageEntity,
-  AssistantSourceEntity,
-  AssistantUsageDailyEntity,
-  AssistantWebhookDeliveryEntity,
-  AssistantWebhookEntity,
-} from './assistant.entity';
 import { DeploymentEntity } from './deployment.entity';
 import { DomainConnectionEntity } from './domain-connection.entity';
 import { EmailTokenEntity } from './email-token.entity';
@@ -162,7 +143,6 @@ export const ENTITIES = [
   AiUsageEntity,
   AiKeyEntity,
   CreditLedgerEntity,
-  BotWalletEntity,
   CreditClawbackEntity,
   SiteVisitEntity,
   SiteRedirectEntity,
@@ -184,20 +164,6 @@ export const ENTITIES = [
   AppPaymentEventEntity,
   SiteSecretEntity,
   SiteSecretEventEntity,
-  AssistantBotEntity,
-  AssistantBotTransferEntity,
-  AssistantSourceEntity,
-  AssistantPassageEntity,
-  AssistantConversationEntity,
-  AssistantMessageEntity,
-  AssistantLeadEntity,
-  AssistantUsageDailyEntity,
-  AssistantApiKeyEntity,
-  AssistantPartnerKeyEntity,
-  AssistantPartnerGrantEntity,
-  AssistantOAuthClientEntity,
-  AssistantWebhookEntity,
-  AssistantWebhookDeliveryEntity,
   ProjectIntegrationEntity,
   SafetyReviewEntity,
   AbuseReportEntity,

@@ -59,7 +59,7 @@ export class WorkerRootModule {
           ],
         }),
         AppLoggerModule,
-        DatabaseModule,
+        DatabaseModule.forRoot(edition.entities),
         AccountFeaturesModule,
         AppDbModule,
         QueueModule,

@@ -79,7 +79,7 @@ export class ApiModule {
         }),
         AppLoggerModule,
         AppThrottlerModule,
-        DatabaseModule,
+        DatabaseModule.forRoot(edition.entities),
         AccountFeaturesModule,
         QueueModule,
         EventsModule,

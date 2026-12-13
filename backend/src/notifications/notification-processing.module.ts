@@ -1,12 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { PhoneAlertsService } from '../alerts/phone-alerts.service';
-import {
-  AssistantBotEntity,
-  ProjectEntity,
-  PushSubscriptionEntity,
-  UserEntity,
-} from '../database/entities';
+import { ProjectEntity, PushSubscriptionEntity, UserEntity } from '../database/entities';
 import { RedisModule } from '../redis/redis.module';
 import { NotificationsModule } from './notifications.module';
 import { NotificationsProcessor } from './notifications.processor';
@@ -15,12 +10,7 @@ import { NotificationsProcessor } from './notifications.processor';
  * Never imported by the api process. */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([
-      UserEntity,
-      ProjectEntity,
-      PushSubscriptionEntity,
-      AssistantBotEntity,
-    ]),
+    TypeOrmModule.forFeature([UserEntity, ProjectEntity, PushSubscriptionEntity]),
     NotificationsModule,
     RedisModule,
   ],

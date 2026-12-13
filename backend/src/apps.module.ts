@@ -15,7 +15,7 @@ import { SitesHealthController } from './site-host/sites-health.controller';
     AppConfigModule.forRoot({ requiredGroups: ['core', 'db', 'redis', 'spam', 'store'] }),
     AppLoggerModule,
     AppThrottlerModule,
-    DatabaseModule,
+    DatabaseModule.forRoot(),
     // Producers only (order jobs); no Bull Board on the internet-facing process.
     BullModule.forRootAsync({
       inject: [AppConfigService],

@@ -44,7 +44,6 @@ function setup() {
     notifications as never,
     users as never,
     projects as never,
-    {} as never,
     mail,
     new AppConfigService({
       ROOT_DOMAIN: 'orng.site',

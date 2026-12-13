@@ -6,7 +6,24 @@ export type { ModelLimits, ModelPrice } from './providers/provider';
 
 /** The active provider's models (A3.2), matched by prefix. Anything not listed falls back to
  * `AI_CONTEXT_WINDOW_OVERRIDE` (or 128k) and a price above any listed model's, so budgets never under-count. */
-const KNOWN = AI_PROVIDER.catalog;
+const KNOWN: [prefix: string, entry: CatalogEntry][] = [...AI_PROVIDER.catalog];
+
+/**
+ * Models an edition's own features use (OrngBot's model picker, hosted), added to the provider's catalog when the
+ * edition loads, so a new one needs no change in the core. An id the catalog already has keeps the catalog's entry.
+ * Longest prefix first, as in the catalog, so `openai/gpt-5-mini` still wins over `openai/gpt-5`.
+ */
+export function registerModels(entries: readonly [prefix: string, entry: CatalogEntry][]): void {
+  for (const [prefix, entry] of entries) {
+    if (!KNOWN.some(([known]) => known === prefix)) KNOWN.push([prefix, entry]);
+  }
+  KNOWN.sort((a, b) => b[0].length - a[0].length);
+}
+
+/** The catalog's own entry for exactly this id (not a prefix match), for checks against the provider's listing. */
+export function catalogEntry(modelId: string): CatalogEntry | undefined {
+  return KNOWN.find(([prefix]) => prefix === modelId)?.[1];
+}
 
 const DEFAULT_CONTEXT_WINDOW = 128_000;
 /** Chat replies are far smaller than a model's output limit; the cap bounds a runaway reply's cost. */
