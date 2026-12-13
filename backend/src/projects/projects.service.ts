@@ -22,6 +22,7 @@ import { Repository } from 'typeorm';
 import { AppConfigService } from '../config/app-config.service';
 import { EventBus } from '../events/event-bus.service';
 import { BuilderChatPolicy } from '../platform/builder-chat.policy';
+import { toRenderAsset } from '../assets/assets.service';
 import { AssetEntity, DeploymentEntity, ProjectEntity } from '../database/entities';
 import { ProjectLifecycleService } from '../publishing/project-lifecycle.service';
 import { intakeToSiteSettings } from './intake-mapper';
@@ -232,10 +233,14 @@ export class ProjectsService {
     };
   }
 
-  /** Sets or clears the browser tab icon: an image uploaded to this project and ready. Live from the next publish. */
+  /**
+   * Sets or clears the browser tab icon: an image uploaded to this project and ready. A live site shows it at once
+   * (2026-12-13): it isn't a change to publish, so it would otherwise wait for one the owner had no reason to make.
+   */
   async setSiteIcon(project: ProjectEntity, assetId: string | null): Promise<SiteIcon> {
+    let asset: AssetEntity | null = null;
     if (assetId) {
-      const asset = await this.projects.manager
+      asset = await this.projects.manager
         .getRepository(AssetEntity)
         .findOne({ where: { id: assetId, projectId: project.id } });
       if (!asset || asset.status !== 'READY' || !asset.url) {
@@ -253,7 +258,31 @@ export class ProjectsService {
       locked.siteSettings = assetId ? { ...rest, favicon: { assetId } } : rest;
       return manager.save(locked);
     });
+    await this.iconToLive(saved, asset);
     return this.siteIcon(saved);
+  }
+
+  /**
+   * The live version takes the new icon (its settings are what a render reads), then the site renders again: new icon
+   * files, and pages whose icon links carry the new version, so browsers and the CDN fetch it.
+   */
+  private async iconToLive(project: ProjectEntity, asset: AssetEntity | null): Promise<void> {
+    if (project.status !== 'PUBLISHED' || !project.activeDeploymentId) return;
+    const deployments = this.projects.manager.getRepository(DeploymentEntity);
+    const live = await deployments.findOne({ where: { id: project.activeDeploymentId } });
+    if (!live?.snapshot) return;
+    const { favicon: _previous, ...rest } = live.snapshot.siteSettings;
+    const rendered = asset ? toRenderAsset(asset) : null;
+    await deployments.update(live.id, {
+      snapshot: {
+        ...live.snapshot,
+        siteSettings: asset ? { ...rest, favicon: { assetId: asset.id } } : rest,
+        assets: rendered
+          ? { ...live.snapshot.assets, [rendered.id]: rendered }
+          : live.snapshot.assets,
+      },
+    });
+    await queueSiteRerender(this.publishQueue, project.id, { force: true });
   }
 
   async updateName(project: ProjectEntity, name: string) {

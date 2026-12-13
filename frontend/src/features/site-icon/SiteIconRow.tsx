@@ -1,13 +1,13 @@
 import type { Project } from '@repo/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LoaderCircle } from 'lucide-react';
+import { ImagePlus, LoaderCircle, X } from 'lucide-react';
 import { useRef } from 'react';
 import { SettingRow } from '@/components/common/SettingsLayout';
-import { Button } from '@/components/ui/button';
 import { uploadImage, validateImageFile } from '@/features/assets/upload';
 import { setSiteIcon, siteIconKey, siteIconQuery } from '@/features/projects/settings-api';
 import { isApiError } from '@/lib/api/errors';
 import { toast } from '@/lib/toast';
+import { cn } from '@/lib/utils';
 
 /** The site's initials, as a live site without an icon or logo shows them. */
 export function initials(name: string): string {
@@ -40,7 +40,10 @@ function failed(error: unknown) {
 
 /**
  * The browser tab icon (favicon) of the project's live site: an image the owner uploads. Without one, the live site
- * uses the logo, else the site's initials. It reaches the live site with the next publish, like other changes.
+ * uses the logo, else the site's initials. A live site shows a new one at once (2026-12-13).
+ *
+ * One tile (you, 2026-12-13): empty, it's the upload; with an icon, clicking it uploads another, and a cross on hover
+ * (always shown on touch screens) removes it.
  */
 export function SiteIconRow({ project }: { project: Project }) {
   const queryClient = useQueryClient();
@@ -59,7 +62,7 @@ export function SiteIconRow({ project }: { project: Project }) {
       saved(
         data,
         project.status === 'PUBLISHED'
-          ? 'Icon saved. Publish to show it on your live site.'
+          ? 'Icon saved. Your live site shows it in a moment.'
           : 'Icon saved',
       ),
     onError: failed,
@@ -80,40 +83,50 @@ export function SiteIconRow({ project }: { project: Project }) {
       layout="beside"
       description={`Shows in the browser tab and in bookmarks. Without one, it’s ${fallback}.`}
     >
-      <div className="flex items-center gap-2">
-        <span className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted text-[11px] font-semibold text-muted-foreground ring-1 ring-border">
-          {icon ? (
-            <img src={icon.url} alt="Your browser tab icon" className="size-full object-contain" />
-          ) : (
-            <span aria-hidden>{initials(project.name)}</span>
-          )}
-        </span>
-        <Button
+      <div className="group relative">
+        <button
           type="button"
-          size="sm"
-          variant="outline"
           disabled={busy || query.isPending}
           onClick={() => input.current?.click()}
+          aria-label={icon ? 'Change the browser tab icon' : 'Upload a browser tab icon'}
+          title={icon ? 'Change' : 'Upload'}
+          className={cn(
+            'flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg text-muted-foreground transition-[background-color,border-color,color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default motion-reduce:transition-none',
+            icon
+              ? 'ring-1 ring-border hover:ring-foreground/30'
+              : 'border border-dashed border-foreground/25 hover:border-foreground/45 hover:bg-muted hover:text-foreground',
+          )}
         >
-          {upload.isPending && <LoaderCircle aria-hidden className="animate-spin" />}
-          {icon ? 'Change' : 'Upload'}
-        </Button>
-        {icon && (
-          <Button
+          {upload.isPending ? (
+            <LoaderCircle aria-hidden className="size-4 animate-spin" />
+          ) : icon ? (
+            <img src={icon.url} alt="Your browser tab icon" className="size-full object-contain" />
+          ) : (
+            <ImagePlus aria-hidden className="size-4" />
+          )}
+        </button>
+        {icon && !upload.isPending && (
+          <button
             type="button"
-            size="sm"
-            variant="ghost"
             disabled={busy}
             onClick={() => remove.mutate()}
+            aria-label="Remove the browser tab icon"
+            title="Remove"
+            className="absolute -top-1.5 -right-1.5 flex size-5 scale-90 items-center justify-center rounded-full bg-foreground text-background opacity-0 shadow-sm transition-[opacity,transform] duration-200 outline-none group-focus-within:scale-100 group-focus-within:opacity-100 group-hover:scale-100 group-hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none pointer-coarse:scale-100 pointer-coarse:opacity-100"
           >
-            Remove
-          </Button>
+            {remove.isPending ? (
+              <LoaderCircle aria-hidden className="size-3 animate-spin" />
+            ) : (
+              <X aria-hidden className="size-3" />
+            )}
+          </button>
         )}
         <input
           ref={input}
           type="file"
           accept="image/png,image/jpeg,image/webp"
-          aria-label="Upload a browser tab icon"
+          aria-hidden
+          tabIndex={-1}
           className="hidden"
           onChange={(event) => {
             const file = event.target.files?.[0];

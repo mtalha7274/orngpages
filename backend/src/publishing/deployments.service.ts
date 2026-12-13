@@ -47,7 +47,7 @@ import { REDIS_CLIENT } from '../redis/redis.module';
 import { AppDataService } from '../apps/app-data.service';
 import { storageKeys, StorageService } from '../storage/storage.service';
 import { CDN_PURGER, type CdnPurger } from './cdn-purger';
-import { deploymentPagePaths } from './page-paths';
+import { deploymentPagePaths, SITE_ICON_PATHS } from './page-paths';
 import { toDeploymentResponse } from './deployment-mapper';
 import { PublishLock } from './publish-lock';
 import { PROJECT_THUMBNAIL_JOB, queueSiteRerender } from './project-jobs';
@@ -555,7 +555,8 @@ export class DeploymentsService {
       status: 'LIVE',
       url: siteOrigin(host, this.config.get('core')),
     });
-    const paths = await this.pagePaths(deployment.id);
+    // The icon files too: their addresses stay the same from one version to the next.
+    const paths = [...(await this.pagePaths(deployment.id)), ...SITE_ICON_PATHS];
     try {
       await this.cdnPurger.purge([host], paths);
     } catch {
@@ -670,8 +671,9 @@ export class DeploymentsService {
         deployment.renderedHost ?? `${project.slug}.${this.config.get('core').ROOT_DOMAIN}`;
       const hosts = [...new Set([host, oldHost])];
       await this.redis.publish(SITE_CACHE_INVALIDATE_CHANNEL, JSON.stringify({ hosts }));
-      const paths = changedPagePaths(previous, manifest);
-      await this.queueIndexNow(project, host, paths);
+      const pages = changedPagePaths(previous, manifest);
+      await this.queueIndexNow(project, host, pages);
+      const paths = [...pages, ...changedIconPaths(previous, manifest)];
       if (paths.length > 0) {
         try {
           await this.cdnPurger.purge(hosts, paths);
@@ -913,6 +915,18 @@ function renderTag(host: string, search: unknown): string {
 }
 
 /** DY2.4: page paths whose file changed between two renders (all of them when the old one has no hashes). */
+/** The icon files a re-render changed (a new tab icon), for the CDN purge. */
+export function changedIconPaths(
+  previous: DeploymentManifest | null,
+  next: DeploymentManifest,
+): string[] {
+  const before = new Map((previous?.files ?? []).map((file) => [file.path, file.hash]));
+  return SITE_ICON_PATHS.filter((path) => {
+    const file = next.files.find((candidate) => `/${candidate.path}` === path);
+    return file ? !file.hash || before.get(file.path) !== file.hash : before.has(path.slice(1));
+  });
+}
+
 export function changedPagePaths(
   previous: DeploymentManifest | null,
   next: DeploymentManifest,

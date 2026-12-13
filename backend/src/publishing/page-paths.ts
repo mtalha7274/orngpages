@@ -13,3 +13,6 @@ export function deploymentPagePaths(snapshot: DeploymentEntity['snapshot'] | und
     return ['/'];
   }
 }
+
+/** A live site's icon files (ANALYTICS-SEO-PLAN AS1.2), purged from the CDN with its pages when they change. */
+export const SITE_ICON_PATHS = ['/favicon.ico', '/favicon.svg', '/apple-touch-icon.png'] as const;

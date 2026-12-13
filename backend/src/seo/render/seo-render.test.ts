@@ -138,7 +138,7 @@ describe('renderFavicons', () => {
     expect(await sharp(touch).metadata()).toMatchObject({ width: 180, height: 180 });
     const ico = icons.files.find((file) => file.path === 'favicon.ico')!.body as Buffer;
     expect(ico.readUInt16LE(2)).toBe(1);
-    expect(icons.links).toContain('href="/favicon.ico"');
+    expect(icons.links).toMatch(/href="\/favicon\.ico\?v=[0-9a-f]{10}"/);
   });
 
   it('never fetches a logo from a host outside the allowed list', async () => {

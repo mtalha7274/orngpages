@@ -1,7 +1,13 @@
 import { DataSource } from 'typeorm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { AssetEntity, ENTITIES, ProjectEntity } from '../../src/database/entities';
+import { randomUUID } from 'node:crypto';
+import {
+  AssetEntity,
+  DeploymentEntity,
+  ENTITIES,
+  ProjectEntity,
+} from '../../src/database/entities';
 import { signUpVerified } from './sign-up';
 import { createTestApp, type TestApp } from '../test-app';
 import { closeResetStateConnection, resetState } from './reset';
@@ -95,6 +101,40 @@ describe('projects', () => {
       .getRepository(ProjectEntity)
       .findOneByOrFail({ id: projectId });
     expect(cleared.siteSettings.favicon).toBeUndefined();
+
+    // A live site takes the new icon at once (2026-12-13): its live version's settings, then a re-render.
+    const live = await dataSource.getRepository(DeploymentEntity).save(
+      dataSource.getRepository(DeploymentEntity).create({
+        id: randomUUID(),
+        projectId,
+        status: 'LIVE',
+        contentVersion: 1,
+        triggeredBy: 'OWNER',
+        liveAt: new Date(),
+        snapshot: {
+          theme: saved.theme,
+          siteSettings: { ...saved.siteSettings, favicon: undefined },
+          seo: saved.seo,
+          sections: [],
+          assets: {},
+          schemaVersion: 1,
+        },
+      } as Partial<DeploymentEntity>),
+    );
+    await dataSource
+      .getRepository(ProjectEntity)
+      .update(projectId, { status: 'PUBLISHED', activeDeploymentId: live.id });
+    await auth(request(server).put(path), accessToken).send({ assetId: icon.id }).expect(200);
+    const updated = await dataSource
+      .getRepository(DeploymentEntity)
+      .findOneByOrFail({ id: live.id });
+    expect(updated.snapshot.siteSettings.favicon).toEqual({ assetId: icon.id });
+    expect(updated.snapshot.assets[icon.id]?.url).toBe('https://assets.example.com/icon.png');
+    await auth(request(server).put(path), accessToken).send({ assetId: null }).expect(200);
+    const removed = await dataSource
+      .getRepository(DeploymentEntity)
+      .findOneByOrFail({ id: live.id });
+    expect(removed.snapshot.siteSettings.favicon).toBeUndefined();
 
     // Someone else can't read or set it.
     const { accessToken: other } = await signUp('other@example.com');

@@ -463,7 +463,7 @@ export default function OrderACake() {
   it('serves real icons, and applies search settings to the live site at once (AS1.2, AS1.9, AS1.11)', async () => {
     const icon = await get(siteA, '/favicon.ico').expect(200);
     expect(icon.headers['content-type']).toMatch(/image\/x-icon/);
-    expect((await get(siteA, '/')).text).toContain('<link rel="icon" href="/favicon.ico"');
+    expect((await get(siteA, '/')).text).toContain('<link rel="icon" href="/favicon.ico?v=');
 
     const searchSettings = testApp.app.get(SearchSettingsService);
     const load = () => dataSource.getRepository(ProjectEntity).findOneByOrFail({ id: project.id });

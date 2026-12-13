@@ -1,4 +1,5 @@
 import type { Theme } from '@repo/shared';
+import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 
 /** A file of the published site whose body may be binary (icons). */
@@ -32,6 +33,11 @@ function escapeXml(value: string): string {
 /** The initials on the theme's main colour; also the fallback when a logo can't be read. */
 export function initialsSvg(name: string, theme: Theme): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="${theme.colors.primary}"/><text x="32" y="41" font-family="Liberation Sans, DejaVu Sans, Arial, Helvetica, sans-serif" font-size="26" font-weight="700" text-anchor="middle" fill="${theme.colors.primaryForeground}">${escapeXml(initials(name))}</text></svg>`;
+}
+
+/** A short version of an icon's bytes for its link, so a new icon is fetched rather than taken from a cache. */
+function version(body: string | Buffer): string {
+  return createHash('sha1').update(body).digest('hex').slice(0, 10);
 }
 
 /** A `.ico` holding one PNG (every browser and Google read PNG inside ICO). */
@@ -81,7 +87,7 @@ export async function renderFavicons(input: {
 }): Promise<Favicons> {
   const svg = initialsSvg(input.name, input.theme);
   const svgFile: SiteFile = { path: 'favicon.svg', contentType: 'image/svg+xml', body: svg };
-  const svgLink = '<link rel="icon" href="/favicon.svg" type="image/svg+xml"/>';
+  const svgLink = `<link rel="icon" href="/favicon.svg?v=${version(svg)}" type="image/svg+xml"/>`;
   try {
     const logo = input.logoUrl ? await fetchLogo(input.logoUrl, input.allowedPrefixes) : null;
     const source = logo ?? Buffer.from(svg);
@@ -105,10 +111,11 @@ export async function renderFavicons(input: {
       { path: 'favicon.ico', contentType: 'image/x-icon', body: icoFromPng(icon, 48) },
       { path: 'apple-touch-icon.png', contentType: 'image/png', body: touch },
     ];
+    // Versioned links (2026-12-13): a new icon is a new address, so browsers and the CDN don't keep the old one.
     const links = [
-      '<link rel="icon" href="/favicon.ico" sizes="48x48"/>',
+      `<link rel="icon" href="/favicon.ico?v=${version(icon)}" sizes="48x48"/>`,
       logo ? '' : svgLink,
-      '<link rel="apple-touch-icon" href="/apple-touch-icon.png"/>',
+      `<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=${version(touch)}"/>`,
     ].join('');
     return { files: logo ? files : [svgFile, ...files], links };
   } catch {

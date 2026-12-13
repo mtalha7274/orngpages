@@ -68,7 +68,8 @@ function toAsset(entity: AssetEntity): Asset {
   };
 }
 
-function toRenderAsset(entity: AssetEntity): RenderAsset | null {
+/** An asset as a render reads it (a page's or a deployment snapshot's `assets`); null until it's processed. */
+export function toRenderAsset(entity: AssetEntity): RenderAsset | null {
   if (entity.status !== 'READY' || entity.width === null || entity.height === null) {
     return null;
   }
