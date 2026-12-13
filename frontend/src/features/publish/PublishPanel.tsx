@@ -37,7 +37,21 @@ import { useCanGoLive } from './can-go-live';
  * `not-ready`: the server refused because the project doesn't load (the only thing that stops a publish).
  * `sample` (BUILDER-ENHANCEMENTS K4): an app still on sample data: set it up for real first, or publish a demo. */
 type Step =
-  'sheet' | 'sample' | 'progress' | 'success' | 'failure' | 'held' | 'blocked' | 'not-ready';
+  | 'sheet'
+  | 'sample'
+  | 'progress'
+  | 'success'
+  | 'failure'
+  | 'held'
+  | 'blocked'
+  | 'not-ready'
+  | 'refused';
+
+/** The server said no for a reason the owner can act on (a plan's live-site limit, no plan): its own words. */
+interface Refusal {
+  code: string;
+  message: string;
+}
 
 const DEPLOYMENT_STEP_LABEL: Record<Deployment['status'], string> = {
   PREPARING: 'Preparing…',
@@ -80,6 +94,7 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
   const [changingAddress, setChangingAddress] = useState(false);
   const [busy, setBusy] = useState(false);
   const [deployment, setDeployment] = useState<Deployment | null>(null);
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval>>(undefined);
 
   useEffect(() => () => clearInterval(pollRef.current), []);
@@ -134,6 +149,11 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
       poll(created.id);
     } catch (error) {
       const code = isApiError(error) ? error.code : null;
+      // 2026-12-13: any other 4xx is a refusal with a reason (the live-site limit, no plan, taken down), not "something
+      // went wrong on our end" with a Try again that can't work.
+      const refused =
+        isApiError(error) && error.status >= 400 && error.status < 500 && error.status !== 429;
+      if (refused) setRefusal({ code: error.code, message: error.message });
       setStep(
         code === PUBLISH_SAFETY_CODES.held
           ? 'held'
@@ -141,7 +161,9 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
             ? 'blocked'
             : code === NOT_READY_CODE
               ? 'not-ready'
-              : 'failure',
+              : refused
+                ? 'refused'
+                : 'failure',
       );
     }
   };
@@ -303,6 +325,31 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
             Ask the AI to fix it
           </Button>
         )}
+      </Section>
+    );
+  }
+
+  if (step === 'refused' && refusal) {
+    return (
+      <Section title="Can’t publish yet">
+        <p className="text-xs text-muted-foreground">{refusal.message}</p>
+        {refusal.code === 'LIVE_PROJECT_LIMIT' && (
+          <Button asChild>
+            <Link to="/projects" onClick={onClose}>
+              See your projects
+            </Link>
+          </Button>
+        )}
+        {refusal.code === 'PAYMENT_REQUIRED' && (
+          <Button asChild>
+            <Link to="/billing" onClick={onClose}>
+              See plans
+            </Link>
+          </Button>
+        )}
+        <Button type="button" variant="ghost" onClick={() => setStep('sheet')}>
+          Back
+        </Button>
       </Section>
     );
   }
