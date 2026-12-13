@@ -57,6 +57,8 @@ export const ProjectChatbotSchema = z.object({
   needsPlan: z.boolean(),
   /** OrngBot's plans page. */
   plansUrl: z.string(),
+  /** The site's pages are on their way to the bot (a sync queued or running after a publish, a pick or a switch). */
+  learning: z.boolean(),
 });
 export type ProjectChatbot = z.infer<typeof ProjectChatbotSchema>;
 

@@ -32,7 +32,7 @@ const NOT_ANSWERING: Record<string, string> = {
   out_of_credits: `Out of ${ASSISTANT_PRODUCT_NAME} credits: answers stop until you add credits there.`,
   plan_paused: `Paused: your ${ASSISTANT_PRODUCT_NAME} plan has more bots than it allows.`,
   daily_cap: 'It reached today’s spending cap and starts again tomorrow.',
-  empty: `Nothing in its memory yet. Publish your project, or add notes in ${ASSISTANT_PRODUCT_NAME}.`,
+  empty: `Nothing in its memory yet. Publish again to send it your pages, or add notes in ${ASSISTANT_PRODUCT_NAME}.`,
   off: `It can’t answer on this ${ASSISTANT_PRODUCT_NAME} account right now.`,
 };
 
@@ -45,6 +45,9 @@ const NOT_ANSWERING_SHORT: Record<string, string> = {
   empty: 'Nothing in its memory yet',
   off: 'Not answering',
 };
+
+/** The connection may not read the site's pages, so only notes added in OrngBot fill its memory. */
+const EMPTY_NO_PAGES = `Nothing in its memory yet. This connection doesn’t read your pages: add notes in ${ASSISTANT_PRODUCT_NAME}.`;
 
 /** The connected bot's account has no OrngBot plan in force: it answers only in OrngBot's test chat. */
 const NEEDS_PLAN = `No ${ASSISTANT_PRODUCT_NAME} plan yet, so it answers only in ${ASSISTANT_PRODUCT_NAME}’s test chat. Choose a plan there to answer on your site.`;
@@ -368,18 +371,26 @@ function Connected({ state }: { state: ProjectChatbot }) {
     onError: (error) => failed(error, 'That didn’t save. Try again.'),
   });
   const live = project.status === 'PUBLISHED';
+  // The pages are on their way (a publish, a pick or a switch just now): "nothing in its memory" isn't true for long.
+  const learning = state.learning && (state.botStatus === 'empty' || state.botStatus === null);
   const problem = state.needsPlan
     ? NEEDS_PLAN
-    : state.botStatus
-      ? NOT_ANSWERING[state.botStatus]
-      : undefined;
+    : learning
+      ? undefined
+      : state.botStatus === 'empty' && !state.scopes.includes('memory')
+        ? EMPTY_NO_PAGES
+        : state.botStatus
+          ? NOT_ANSWERING[state.botStatus]
+          : undefined;
   const status = !live
     ? 'It starts answering once your project is published. Try it in the preview now.'
     : !state.showPopup
       ? 'The chat is hidden on your site.'
       : problem
         ? 'The chat shows on your live site, but it isn’t answering yet.'
-        : 'Answering visitors on your live site.';
+        : learning && state.botStatus === 'empty'
+          ? 'It starts answering as soon as your pages are in its memory.'
+          : 'Answering visitors on your live site.';
   return (
     <div className={cn('flex flex-col', RISE)}>
       <SettingsGroup id="chatbot-bot" title="Your bot">
@@ -430,6 +441,21 @@ function Connected({ state }: { state: ProjectChatbot }) {
               pick={pick}
               onPicked={() => setSwitching(false)}
             />
+          </div>
+        </div>
+        {/* The site's pages on their way to its memory. */}
+        <div
+          className={cn(
+            'grid transition-[grid-template-rows,opacity] duration-300 motion-reduce:transition-none',
+            learning ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0',
+          )}
+          aria-hidden={!learning}
+        >
+          <div className="overflow-hidden">
+            <output className="flex items-center gap-2 px-4 py-3 text-[13px] text-muted-foreground">
+              <Loader2 aria-hidden className="size-3.5 shrink-0 animate-spin" />
+              Adding your pages to its memory…
+            </output>
           </div>
         </div>
         {/* The bot's own trouble (credits, a cap): fixed in OrngBot, so it shows here with the link above. */}
