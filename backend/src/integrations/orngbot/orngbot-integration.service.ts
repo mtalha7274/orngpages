@@ -7,9 +7,11 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import {
   type ApiKeyScope,
   ApiKeyScopeSchema,
+  type ChatbotBot,
   type ConnectToken,
   hostAllowed,
   ORNGBOT_ALLOWED_DOMAINS,
@@ -29,12 +31,15 @@ import { queueSiteRerender } from '../../publishing/project-jobs';
 import { QUEUE_NAMES } from '../../queue/queue-names';
 import { type MasterKeys, open, parseMasterKeys, seal } from '../../secrets/site-secrets.crypto';
 import { type OrngBotRevokeKeyJob, sealedOrngBotKeys } from './key-revocation';
-import { ORNGBOT_JOBS, type OrngBotSyncJob } from './jobs';
+import { externalPrefix, ORNGBOT_JOBS, type OrngBotSyncJob } from './jobs';
 import { OrngBotApiError, OrngBotClient } from './orngbot.client';
 
 /** The sealed key's name in its additional data (`<projectId>:orngbot:<keyVersion>`). */
 const KEY_NAME = 'orngbot';
 const DEFAULTS: OrngBotIntegrationOptions = { showPopup: true, syncMemory: true };
+const KEY_INVALID = `${ASSISTANT_PRODUCT_NAME} no longer accepts this connection. Connect it again.`;
+const UNREACHABLE = `${ASSISTANT_PRODUCT_NAME} didn’t answer. Try again in a minute.`;
+const BOT_LIMIT = `Your ${ASSISTANT_PRODUCT_NAME} plan has no room for another bot. Use one of your bots, or choose a bigger plan in ${ASSISTANT_PRODUCT_NAME}.`;
 
 export const optionsOf = (row: ProjectIntegrationEntity): OrngBotIntegrationOptions => ({
   ...DEFAULTS,
@@ -64,6 +69,28 @@ export function widgetOf(
   if (logo?.protocol === 'https:') origins.add(logo.origin);
   return { script: script.href, origins: [...origins] };
 }
+
+/**
+ * OC2.13: from when a bot's leads are copied into the project's Leads. The same bot keeps its place; a bot made for
+ * this project has none yet; a bot that already existed (it may answer on another site) starts from now, so its old
+ * leads don't land in this project.
+ */
+function leadsFrom(
+  bot: Pick<PublicBot, 'id'> | null,
+  before: Pick<ProjectIntegrationEntity, 'botId' | 'leadsSyncedAt'> | null,
+  made: boolean,
+): Date | null {
+  if (!bot) return null;
+  if (before && bot.id === before.botId) return before.leadsSyncedAt;
+  return made ? null : new Date();
+}
+
+const choice = (bot: PublicBot): Omit<ChatbotBot, 'alsoOn'> => ({
+  id: bot.id,
+  name: bot.name,
+  status: bot.status,
+  needsPlan: bot.needsPlan ?? false,
+});
 
 /** OS0.7: the hosts a project's site answers on, for the bot's allowed domains. */
 export function siteHosts(
@@ -162,6 +189,9 @@ export class OrngBotIntegrationService {
     try {
       return await run();
     } catch (error) {
+      if (error instanceof OrngBotApiError && error.code === 'bot_limit') {
+        throw new BadRequestException({ code: 'BOT_LIMIT', message: BOT_LIMIT });
+      }
       if (error instanceof OrngBotApiError && error.status < 500 && error.status !== 401) {
         throw new BadRequestException({ code: 'AI_REFUSED', message: error.message });
       }
@@ -170,28 +200,28 @@ export class OrngBotIntegrationService {
           { projectId: project.id, kind: 'orngbot' },
           {
             status: 'key_invalid',
-            lastError: 'OrngBot no longer accepts this connection. Connect it again.',
+            lastError: KEY_INVALID,
           },
         );
-        throw new BadRequestException({
-          code: 'AI_KEY_INVALID',
-          message: 'OrngBot no longer accepts this connection. Connect it again.',
-        });
+        throw new BadRequestException({ code: 'AI_KEY_INVALID', message: KEY_INVALID });
       }
       if (error instanceof ServiceUnavailableException) throw error;
       this.logger.warn(`orngbot.call_failed projectId=${project.id} ${String(error)}`);
-      throw new ServiceUnavailableException({
-        code: 'AI_UNREACHABLE',
-        message: "OrngBot didn't answer. Try again in a minute.",
-      });
+      throw new ServiceUnavailableException({ code: 'AI_UNREACHABLE', message: UNREACHABLE });
     }
   }
 
-  /** OC2.4: what the Chatbot tab shows. */
-  async state(project: Owned): Promise<ProjectChatbot> {
+  /**
+   * OC2.4, OC2.13: what the Chatbot tab shows. One call lists the bots the key reaches: the connected one's status
+   * comes from it, and the rest are what the owner may switch to.
+   */
+  async state(
+    project: Owned,
+    viewer: { owner: boolean } = { owner: true },
+  ): Promise<ProjectChatbot> {
     const row = await this.find(project.id);
-    const connected = Boolean(row?.ciphertext);
-    if (!row || !connected) {
+    const plansUrl = `${this.appUrl()}/plans`;
+    if (!row?.ciphertext) {
       return {
         available: this.available(),
         connected: false,
@@ -206,31 +236,42 @@ export class OrngBotIntegrationService {
         scopes: [],
         bots: [],
         canMakeBots: false,
+        needsPlan: false,
+        plansUrl,
       };
     }
-    const client = this.clientFor(row);
     const picking = row.status === 'pick_bot' || !row.botId;
-    let bot: PublicBot | null = null;
-    let bots: PublicBot[] = [];
+    let listed: PublicBot[] | null = null;
     let suspended = false;
+    let unreachable = false;
     try {
-      if (picking) bots = await client.bots();
-      else bot = await client.bot(row.botId!);
+      listed = await this.clientFor(row).bots();
     } catch (error) {
-      // The owner revoked the key in OrngBot, or the bot was deleted or moved: show it now, not at the next sync.
       if (error instanceof OrngBotApiError && error.status === 401) {
+        // The owner revoked the key in OrngBot: show it now, not at the next sync.
         row.status = 'key_invalid';
-        row.lastError = 'OrngBot no longer accepts this connection. Connect it again.';
+        row.lastError = KEY_INVALID;
         await this.integrations.update(row.id, { status: row.status, lastError: row.lastError });
-      } else if (error instanceof OrngBotApiError && error.status === 404 && !picking) {
-        await this.markBotGone(project);
-        row.status = 'bot_gone';
       } else if (error instanceof OrngBotApiError && error.code === 'account_suspended') {
         // OC2.12: our team stopped the OrngBot account. The popup is already off (OrngBot refuses it); the tab says
         // why instead of "connected". Not stored: it clears by itself once the account is back.
         suspended = true;
+      } else {
+        this.logger.warn(`orngbot.list_failed projectId=${project.id} ${String(error)}`);
+        unreachable = true;
       }
     }
+    const bot = !picking && listed ? (listed.find((b) => b.id === row.botId) ?? null) : null;
+    if (!picking && listed && !bot && row.status !== 'bot_gone') {
+      // Deleted, moved to another account, or no longer in the key's reach: the popup comes off.
+      await this.markBotGone(project);
+      row.status = 'bot_gone';
+    }
+    const status = suspended
+      ? 'suspended'
+      : unreachable && row.status === 'ok'
+        ? 'error'
+        : row.status;
     return {
       available: this.available(),
       connected: true,
@@ -238,14 +279,34 @@ export class OrngBotIntegrationService {
       botName: picking ? null : (bot?.name ?? row.botName),
       showPopup: optionsOf(row).showPopup,
       botStatus: bot && bot.status !== 'on' ? bot.status : null,
-      status: suspended ? 'suspended' : row.status,
+      status,
       lastSyncAt: row.lastSyncAt?.toISOString() ?? null,
-      lastError: row.lastError,
+      lastError: unreachable ? UNREACHABLE : row.lastError,
       openUrl: picking ? `${this.appUrl()}/bots` : `${this.appUrl()}/bots/${row.botId}`,
       scopes: scopesOf(row),
-      bots: bots.map((b) => ({ id: b.id, name: b.name })),
+      bots: await this.choices(project, listed ?? [], viewer.owner),
       canMakeBots: this.canMakeBots(row),
+      needsPlan: bot?.needsPlan ?? false,
+      plansUrl,
     };
+  }
+
+  /** OC2.13: the bots to pick from, each with the owner's other projects that already use it. */
+  private async choices(project: Owned, bots: PublicBot[], owner: boolean): Promise<ChatbotBot[]> {
+    if (bots.length === 0) return [];
+    if (!owner) return bots.map((b) => ({ ...choice(b), alsoOn: [] }));
+    // Only this OrngPages account's own projects: a bot id says nothing about anyone else's.
+    const rows = await this.integrations.manager.query<{ botId: string; name: string }[]>(
+      `SELECT i."botId", p.name FROM project_integrations i JOIN projects p ON p.id = i."projectId"
+        WHERE i.kind = 'orngbot' AND i.ciphertext IS NOT NULL AND i."botId" = ANY($1::text[])
+          AND p."userId" = $2 AND p.id <> $3 AND p."deletedAt" IS NULL
+        ORDER BY p.name`,
+      [bots.map((b) => b.id), project.userId, project.id],
+    );
+    return bots.map((b) => ({
+      ...choice(b),
+      alsoOn: rows.filter((r) => r.botId === b.id).map((r) => r.name),
+    }));
   }
 
   private canMakeBots(row: ProjectIntegrationEntity): boolean {
@@ -269,9 +330,11 @@ export class OrngBotIntegrationService {
     let bot: PublicBot | null =
       reachable.find((candidate) => candidate.id === existing?.botId) ??
       (reachable.length === 1 ? reachable[0]! : null);
+    let made = false;
     if (!bot && reachable.length === 0 && allBots && scopes.includes('bots')) {
       const businessName = (project.siteSettings?.businessName || project.name).trim().slice(0, 80);
       bot = await this.call(project, () => client.createBot({ businessName }));
+      made = true;
     }
     const sealed = seal(this.master, project.id, KEY_NAME, token.access_token);
     const row = await this.integrations.save(
@@ -295,7 +358,7 @@ export class OrngBotIntegrationService {
           },
           status: bot ? ('ok' as const) : ('pick_bot' as const),
           lastError: null,
-          leadsSyncedAt: bot && bot.id === existing?.botId ? existing.leadsSyncedAt : null,
+          leadsSyncedAt: leadsFrom(bot, existing, made),
         },
       ),
     );
@@ -310,9 +373,17 @@ export class OrngBotIntegrationService {
     if (bot) await this.chose(project, row);
   }
 
-  /** OC2.3: the bot the owner picked of those the key reaches; null makes a new one for the business. */
+  /**
+   * OC2.3, OC2.13: the bot the owner picked of those the key reaches, first or in place of the one before; null makes a
+   * new one for the business. A switch takes this site's pages out of the bot before (they'd answer for the wrong
+   * business) and copies only the new bot's leads from now on (it may answer on another site too).
+   */
   async pick(project: ProjectEntity, botId: string | null): Promise<ProjectChatbot> {
     const row = await this.requireConnected(project);
+    if (botId !== null && botId === row.botId && row.status === 'ok') return this.state(project);
+    if (row.status === 'key_invalid') {
+      throw new BadRequestException({ code: 'AI_KEY_INVALID', message: KEY_INVALID });
+    }
     const client = this.clientFor(row);
     let bot: PublicBot;
     if (botId === null) {
@@ -334,17 +405,40 @@ export class OrngBotIntegrationService {
       }
       bot = found;
     }
+    const before = row.botId;
     Object.assign(row, {
       botId: bot.id,
       botPublicId: bot.publicId,
       botName: bot.name,
       status: 'ok' as const,
       lastError: null,
-      leadsSyncedAt: null,
+      leadsSyncedAt: leadsFrom(bot, row, botId === null),
     });
     await this.integrations.save(row);
+    if (before && before !== bot.id) void this.forgetPages(row, before);
     await this.chose(project, row);
     return this.state(project);
+  }
+
+  /** OC2.13: this project's pages out of a bot it no longer uses. Best effort: a bot gone or out of reach keeps them. */
+  private async forgetPages(row: ProjectIntegrationEntity, botId: string): Promise<void> {
+    if (!scopesOf(row).includes('memory')) return;
+    try {
+      const client = this.clientFor(row);
+      const ours = externalPrefix(row.projectId);
+      const stale = (await client.sources(botId)).filter((source) =>
+        source.externalId?.startsWith(ours),
+      );
+      for (const source of stale) {
+        // eslint-disable-next-line no-await-in-loop -- one at a time, like the sync
+        await client.removeExternal(botId, source.externalId!);
+      }
+      this.logger.log(
+        `orngbot.pages_forgotten projectId=${row.projectId} bot=${botId} count=${stale.length}`,
+      );
+    } catch (error) {
+      this.logger.warn(`orngbot.forget_failed projectId=${row.projectId} ${String(error)}`);
+    }
   }
 
   /** A bot is in place: the popup on the next render and the site's pages into its memory. */

@@ -37,8 +37,9 @@ export class OrngBotIntegrationController {
   @Get()
   @NeedsRight('view')
   @ZodSerializerDto(ProjectChatbotDto)
-  get(@CurrentProject() project: ProjectEntity) {
-    return this.integration.state(project);
+  get(@CurrentProject() project: ProjectEntity, @CurrentUser() user: CurrentUserPayload) {
+    // TEAMS-PLAN: a team member sees the bot, not which of the owner's other projects use it.
+    return this.integration.state(project, { owner: user.id === project.userId });
   }
 
   @Patch()

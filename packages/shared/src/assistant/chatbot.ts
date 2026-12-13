@@ -15,6 +15,19 @@ export const OrngBotIntegrationStatusSchema = z.enum([
 ]);
 export type OrngBotIntegrationStatus = z.infer<typeof OrngBotIntegrationStatusSchema>;
 
+/** OC2.3: one bot the project's key reaches, as the Chatbot tab's picker shows it. */
+export const ChatbotBotSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** Whether it answers now, in OrngBot's words. */
+  status: PublicBotStatusSchema,
+  /** Its account has no OrngBot plan in force. */
+  needsPlan: z.boolean(),
+  /** The owner's other projects that use this bot. */
+  alsoOn: z.array(z.string()),
+});
+export type ChatbotBot = z.infer<typeof ChatbotBotSchema>;
+
 /**
  * ORNGBOT-CONNECT-PLAN OC2.4: a project's Chatbot tab. The bot lives in the owner's OrngBot account; OrngPages keeps
  * the key the owner approved, shows the popup on the site, sends it the published pages and copies its leads.
@@ -35,17 +48,22 @@ export const ProjectChatbotSchema = z.object({
   openUrl: z.string(),
   /** What the key may do, as the owner chose on OrngBot. */
   scopes: z.array(ApiKeyScopeSchema),
-  /** While `status` is `pick_bot`: the bots the key reaches. */
-  bots: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** The bots the key reaches, the connected one included, so the owner can pick or switch (empty when OrngBot didn't
+   * answer). */
+  bots: z.array(ChatbotBotSchema),
   /** The key may make a bot (it reaches every bot and has `bots`). */
   canMakeBots: z.boolean(),
+  /** The connected bot's account has no OrngBot plan in force: it answers only in OrngBot's test chat. */
+  needsPlan: z.boolean(),
+  /** OrngBot's plans page. */
+  plansUrl: z.string(),
 });
 export type ProjectChatbot = z.infer<typeof ProjectChatbotSchema>;
 
 export const UpdateProjectChatbotSchema = z.object({ showPopup: z.boolean() });
 export type UpdateProjectChatbot = z.infer<typeof UpdateProjectChatbotSchema>;
 
-/** OC2.3: the bot this project uses, of those the key reaches; null makes a new one for the business. */
+/** OC2.3, OC2.13: the bot this project uses, of those the key reaches (picked or switched); null makes a new one. */
 export const PickChatbotBotSchema = z.object({ botId: z.uuid().nullable() });
 export type PickChatbotBot = z.infer<typeof PickChatbotBotSchema>;
 
