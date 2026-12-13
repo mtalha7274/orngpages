@@ -1,4 +1,4 @@
-import type { ProjectTransfer } from '@repo/shared';
+import type { Project, ProjectTransfer } from '@repo/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
@@ -10,8 +10,12 @@ import { server } from '@/test/msw/server';
 import { createTestQueryClient, renderWithProviders } from '@/test/render';
 import { Component } from './settings';
 
-function setup(transfer: ProjectTransfer | null = null, domainReady = true) {
-  const project = buildProject();
+function setup(
+  transfer: ProjectTransfer | null = null,
+  domainReady = true,
+  overrides: Partial<Project> = {},
+) {
+  const project = buildProject({ status: 'PUBLISHED', liveContentVersion: 1, ...overrides });
   const client = createTestQueryClient();
   client.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
   client.setQueryData(queryKeys.project(project.id), project);
@@ -31,6 +35,20 @@ function setup(transfer: ProjectTransfer | null = null, domainReady = true) {
 }
 
 describe('project settings', () => {
+  it('shows no address before the first publish (2026-12-13)', () => {
+    setup(null, true, { status: 'DRAFT', liveContentVersion: null });
+    expect(screen.getByText('Not live yet')).toBeInTheDocument();
+    expect(screen.queryByText('crystal-clear-pools.lvh.me:3001')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy platform address' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument();
+  });
+  it('shows an offline site as offline, its address still changeable', () => {
+    setup(null, true, { status: 'UNPUBLISHED', liveContentVersion: 1 });
+    // The status pill and the address row both say Offline.
+    expect(screen.getAllByText('Offline')).toHaveLength(2);
+    expect(screen.queryByText('crystal-clear-pools.lvh.me:3001')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument();
+  });
   it('shows general project details, domains and owner without a store', () => {
     setup();
     expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue(

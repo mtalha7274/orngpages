@@ -175,21 +175,40 @@ function Domains({ project }: { project: Project }) {
   const address = `${project.slug}.${env.VITE_ROOT_DOMAIN}${env.VITE_SITES_PORT ? `:${env.VITE_SITES_PORT}` : ''}`;
   // 2026-12-08: the address changes in a popup that checks it's free as it's typed.
   const [changing, setChanging] = useState(false);
+  // 2026-12-13: an address shows only while the site is live there. Before the first publish it's chosen in Publish;
+  // an offline site keeps its address for when it's published again, and may change it meanwhile.
+  const status = siteStatus(project);
+  const live = status === 'live' || status === 'live-unpublished';
+  const owner = can(project, 'owner');
   return (
     <SettingsGroup id="domains" title="Domains">
       <SettingRow
         label="Platform address"
-        description="Free, and keeps working after you connect your own domain."
+        description={
+          status === 'draft'
+            ? 'You choose it when you publish. Free, and keeps working after you connect your own domain.'
+            : status === 'offline'
+              ? 'Your site is offline. It comes back at its address when you publish again.'
+              : 'Free, and keeps working after you connect your own domain.'
+        }
       >
         <span className="flex min-w-0 items-center gap-1">
-          <span className="truncate text-[13px]">{address}</span>
-          <CopyButton
-            iconOnly
-            value={address}
-            label="Copy platform address"
-            copiedLabel="Platform address copied"
-          />
-          {can(project, 'owner') && (
+          {live ? (
+            <>
+              <span className="truncate text-[13px]">{address}</span>
+              <CopyButton
+                iconOnly
+                value={address}
+                label="Copy platform address"
+                copiedLabel="Platform address copied"
+              />
+            </>
+          ) : (
+            <span className="text-[13px] text-muted-foreground">
+              {status === 'draft' ? 'Not live yet' : 'Offline'}
+            </span>
+          )}
+          {owner && status !== 'draft' && (
             <Button
               type="button"
               variant="ghost"
@@ -202,7 +221,7 @@ function Domains({ project }: { project: Project }) {
             </Button>
           )}
         </span>
-        {can(project, 'owner') && (
+        {owner && status !== 'draft' && (
           <ChangeAddressDialog project={project} open={changing} onOpenChange={setChanging} />
         )}
       </SettingRow>
