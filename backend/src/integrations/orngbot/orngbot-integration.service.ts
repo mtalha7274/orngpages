@@ -238,6 +238,7 @@ export class OrngBotIntegrationService {
         canMakeBots: false,
         needsPlan: false,
         plansUrl,
+        learning: false,
       };
     }
     const picking = row.status === 'pick_bot' || !row.botId;
@@ -288,7 +289,21 @@ export class OrngBotIntegrationService {
       canMakeBots: this.canMakeBots(row),
       needsPlan: bot?.needsPlan ?? false,
       plansUrl,
+      learning: !picking && (await this.learning(row)),
     };
+  }
+
+  /**
+   * Whether the site's pages are on their way to the bot: a sync queued (a publish, a pick, a switch) or running. The
+   * tab says so instead of "nothing in its memory" in the seconds before they arrive.
+   */
+  private async learning(row: ProjectIntegrationEntity): Promise<boolean> {
+    if (!row.botId || !optionsOf(row).syncMemory || !scopesOf(row).includes('memory')) return false;
+    try {
+      return Boolean(await this.queue.getJob(`${ORNGBOT_JOBS.syncMemory}-${row.projectId}`));
+    } catch {
+      return false; // Redis away: the tab shows the bot's own status.
+    }
   }
 
   /** OC2.13: the bots to pick from, each with the owner's other projects that already use it. */

@@ -28,6 +28,7 @@ const CONNECTED: ProjectChatbot = {
   canMakeBots: true,
   needsPlan: false,
   plansUrl: 'https://bot.example.com/plans',
+  learning: false,
 };
 
 const SPAS = {
@@ -125,5 +126,26 @@ describe('Chatbot tab', () => {
       bots: [{ ...SPAS, needsPlan: true, status: 'plan_paused', alsoOn: [] }],
     });
     expect(screen.getByText(`Needs a ${ASSISTANT_PRODUCT_NAME} plan`)).toBeInTheDocument();
+  });
+
+  it('says the pages are on their way to a new bot, not that its memory is empty, until they arrive', async () => {
+    server.use(
+      http.get(apiUrl('/projects/:projectId/chatbot'), () =>
+        HttpResponse.json({ ...CONNECTED, learning: false, botStatus: null }),
+      ),
+    );
+    setup({ ...CONNECTED, learning: true, botStatus: 'empty' });
+    expect(screen.getByRole('status')).toHaveTextContent('Adding your pages to its memory…');
+    expect(screen.queryByText(/Nothing in its memory yet/)).not.toBeInTheDocument();
+    // The tab checks again while the pages are on their way, and settles once they're in.
+    await waitFor(() => expect(screen.queryByRole('status')).not.toBeInTheDocument(), {
+      timeout: 4_000,
+    });
+    expect(screen.queryByText(/Nothing in its memory yet/)).not.toBeInTheDocument();
+  });
+
+  it('says an empty bot fills only from notes when the connection may not read the pages', () => {
+    setup({ ...CONNECTED, botStatus: 'empty', scopes: ['answers', 'conversations'] });
+    expect(screen.getByText(/doesn’t read your pages/)).toBeInTheDocument();
   });
 });

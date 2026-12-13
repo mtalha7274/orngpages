@@ -23,6 +23,9 @@ export function chatbotQuery(projectId: string) {
   return queryOptions({
     queryKey: chatbotKey(projectId),
     queryFn: ({ signal }) => apiRequest(path(projectId), { schema: ProjectChatbotSchema, signal }),
+    // While the site's pages are on their way to the bot (a few seconds after a publish, a pick or a switch), the tab
+    // checks again until they're in its memory.
+    refetchInterval: (query) => (query.state.data?.learning ? 2_000 : false),
   });
 }
 
