@@ -168,6 +168,10 @@ export function auditColumns(): Column<AdminAuditRow>[] {
           <EntityLink kind="site" id={row.targetId} className="font-mono text-xs hover:underline">
             site {row.targetId.slice(0, 8)}
           </EntityLink>
+        ) : row.targetId && row.targetType === 'bot' ? (
+          <EntityLink kind="bot" id={row.targetId} className="font-mono text-xs hover:underline">
+            bot {row.targetId.slice(0, 8)}
+          </EntityLink>
         ) : row.targetId && row.targetType === 'session' ? (
           <EntityLink kind="chat" id={row.targetId} className="font-mono text-xs hover:underline">
             chat {row.targetId.slice(0, 8)}

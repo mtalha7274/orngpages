@@ -84,7 +84,8 @@ export class AuthController {
     return result.session;
   }
 
-  /** ADMIN-PLAN A4.1: the dashboard's `/impersonate` page trades an "Open as user" link for a session. */
+  /** ADMIN-PLAN A4.1: the app's `/impersonate` page trades an "Open as user" link for a session (OrngBot's app for an
+   * OrngBot account, you 2026-12-14). */
   @Public()
   @Post('impersonate')
   @ZodSerializerDto(AuthSessionDto)
@@ -93,8 +94,9 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const result = await this.auth.startImpersonation(body.token, requestMeta(req));
-    this.tokens.setSessionCookie(res, 'pages', result.refreshToken.raw);
+    const product = this.productOf(req);
+    const result = await this.auth.startImpersonation(body.token, requestMeta(req), product);
+    this.tokens.setSessionCookie(res, product, result.refreshToken.raw);
     return result.session;
   }
 

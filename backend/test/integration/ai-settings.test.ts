@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AiSettingsService } from '../../src/ai-settings/ai-settings.service';
+import { registerAiSettings } from '../../src/ai-settings/catalogs';
 import { AppConfigService } from '../../src/config/app-config.service';
 import { ENTITIES } from '../../src/database/entities';
 import { createTestApp, type TestApp } from '../test-app';
@@ -74,5 +75,80 @@ describe('AI settings in the admin', () => {
     expect(config.get('ai').AI_MODEL_CAPABLE_FALLBACK).toBe('none');
     await settings.reset('AI_MODEL_BUILD');
     await settings.reset('AI_MODEL_CAPABLE_FALLBACK');
+  });
+
+  it("keeps another product's settings on its own page, each over its own env group", async () => {
+    await expect(settings.list('bot')).rejects.toMatchObject({ status: 404 });
+    const forget = registerAiSettings({
+      product: 'bot',
+      tabs: [{ id: 'all', label: 'All', groups: ['answers'] }],
+      groups: [{ id: 'answers', title: 'Answers', help: 'How the bot answers.' }],
+      settings: [
+        {
+          key: 'AI_REASONING_EFFORT_ASSISTANT',
+          group: 'answers',
+          label: 'Effort',
+          help: '',
+          kind: 'effort',
+        },
+        {
+          key: 'ASSISTANT_ENABLED',
+          group: 'answers',
+          label: 'On',
+          help: '',
+          kind: 'switch',
+          envGroup: 'assistant',
+        },
+      ],
+      envOnly: ['AI_MODEL_EMBEDDING'],
+      envOnlyNote: 'Env only.',
+    });
+    try {
+      expect(() =>
+        registerAiSettings({
+          product: 'pages',
+          tabs: [],
+          groups: [],
+          settings: [{ key: 'ASSISTANT_ENABLED', group: 'x', label: '', help: '', kind: 'switch' }],
+          envOnly: [],
+          envOnlyNote: '',
+        }),
+      ).toThrow(/another product/);
+      const page = await settings.list('bot');
+      expect(page.catalog.product).toBe('bot');
+      expect(page.settings.map((row) => row.key)).toEqual([
+        'AI_REASONING_EFFORT_ASSISTANT',
+        'ASSISTANT_ENABLED',
+      ]);
+      expect(page.envOnly.map((item) => item.key)).toEqual(['AI_MODEL_EMBEDDING']);
+      expect((await settings.list('pages')).settings.map((row) => row.key)).not.toContain(
+        'ASSISTANT_ENABLED',
+      );
+      expect(settings.productOf('ASSISTANT_ENABLED')).toBe('bot');
+      expect(settings.productOf('AI_MAX_STEPS')).toBe('pages');
+
+      const was = config.get('assistant').ASSISTANT_ENABLED;
+      await settings.set('ASSISTANT_ENABLED', was ? 'false' : 'true', null);
+      expect(config.get('assistant').ASSISTANT_ENABLED).toBe(!was);
+      // A change on the other group leaves this one's value in place.
+      await settings.set('AI_MAX_STEPS', '29', null);
+      expect(config.get('assistant').ASSISTANT_ENABLED).toBe(!was);
+      await settings.set('AI_REASONING_EFFORT_ASSISTANT', 'high', null);
+      expect(config.get('ai').AI_REASONING_EFFORT_ASSISTANT).toBe('high');
+      expect(config.get('ai').AI_MAX_STEPS).toBe(29);
+      await expect(settings.set('ASSISTANT_ENABLED', 'maybe', null)).rejects.toMatchObject({
+        status: 400,
+      });
+
+      await settings.reset('ASSISTANT_ENABLED');
+      expect(config.get('assistant').ASSISTANT_ENABLED).toBe(was);
+      await settings.reset('AI_REASONING_EFFORT_ASSISTANT');
+      await settings.reset('AI_MAX_STEPS');
+    } finally {
+      forget();
+      await settings.load();
+    }
+    // Once no page lists it, a value left behind is skipped.
+    await expect(settings.list('bot')).rejects.toMatchObject({ status: 404 });
   });
 });

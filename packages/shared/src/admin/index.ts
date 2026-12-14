@@ -161,6 +161,9 @@ export const AdminUsageQuerySchema = z.object({
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   userId: z.uuid().optional(),
+  /** One product's accounts (you, 2026-12-14: each product's numbers on its own pages). OrngPages' include calls
+   * with no account (platform work); absent: every call. Agent runs and their credits are OrngPages' only. */
+  product: AccountProductSchema.optional(),
 });
 export type AdminUsageQuery = z.infer<typeof AdminUsageQuerySchema>;
 

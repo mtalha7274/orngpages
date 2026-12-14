@@ -60,6 +60,9 @@ async function check(
   }
 }
 
+/** A query a report skips: no rows. */
+const noRows = <T>(): Promise<T[]> => Promise.resolve([]);
+
 export function day(value: Date | string): string {
   return new Date(value).toISOString().slice(0, 10);
 }
@@ -109,6 +112,18 @@ export class AdminReportsService {
       usage.where(`a."userId" = ${usage.param(query.userId)}`);
       runs.where(`r."userId" = ${runs.param(query.userId)}`);
     }
+    const product = query.product;
+    if (product === 'pages') {
+      usage.where(
+        `(a."userId" IS NULL OR a."userId" IN (SELECT id FROM users WHERE product = 'pages'))`,
+      );
+    } else if (product) {
+      usage.where(`a."userId" IN (SELECT id FROM users WHERE product = ${usage.param(product)})`);
+    }
+    // Agent runs, and the credits they charge, are the builder's: another product's report has none.
+    const withRuns = !product || product === 'pages';
+    // A literal from a closed list: a param here would join the shared list the other queries were given.
+    const planProduct = product === 'bot' ? 'bot' : 'pages';
     const budget = ACTION_HOLD_USD;
     const [total, byDay, byModel, byPurpose, byLane, topUsers, credits, free, drift] =
       await Promise.all([
@@ -128,14 +143,16 @@ export class AdminReportsService {
           `SELECT a.purpose, ${TOTALS_SQL} FROM ai_usages a ${usage.sql} GROUP BY 1 ORDER BY "costUsd" DESC`,
           usage.params,
         ),
-        this.dataSource.query<
-          { lane: string | null; runs: string; cost: string; credits: string }[]
-        >(
-          `SELECT r.lane, COUNT(*) AS runs, COALESCE(SUM(r."costUsd"), 0) AS cost,
+        withRuns
+          ? this.dataSource.query<
+              { lane: string | null; runs: string; cost: string; credits: string }[]
+            >(
+              `SELECT r.lane, COUNT(*) AS runs, COALESCE(SUM(r."costUsd"), 0) AS cost,
                 COALESCE(SUM(r."chargedMicros") FILTER (WHERE r."creditStatus" = 'charged'), 0) AS credits
            FROM agent_runs r ${runs.sql} GROUP BY 1 ORDER BY cost DESC`,
-          runs.params,
-        ),
+              runs.params,
+            )
+          : noRows<{ lane: string | null; runs: string; cost: string; credits: string }>(),
         query.userId
           ? Promise.resolve([])
           : this.dataSource.query<(TotalsRow & { userId: string; email: string })[]>(
@@ -143,8 +160,10 @@ export class AdminReportsService {
               ${usage.sql} GROUP BY 1, 2 ORDER BY "costUsd" DESC LIMIT 20`,
               usage.params,
             ),
-        this.dataSource.query<Record<string, string | null>[]>(
-          `SELECT r."creditAction" AS action, s.plan AS plan, COUNT(*) AS runs,
+        !withRuns
+          ? noRows<Record<string, string | null>>()
+          : this.dataSource.query<Record<string, string | null>[]>(
+              `SELECT r."creditAction" AS action, s.plan AS plan, COUNT(*) AS runs,
                 COUNT(*) FILTER (WHERE r."creditStatus" = 'charged') AS charged,
                 COALESCE(SUM(r."chargedMicros") FILTER (WHERE r."creditStatus" = 'charged'), 0) AS credits,
                 COALESCE(SUM(r."overflowMicros"), 0) AS overflow,
@@ -157,11 +176,12 @@ export class AdminReportsService {
            LEFT JOIN subscriptions s ON s."userId" = r."userId" AND s.product = 'pages'
            ${runs.sql} AND r."creditAction" IS NOT NULL
           GROUP BY 1, 2 ORDER BY 1, 2`,
-          runs.params,
-        ),
+              runs.params,
+            ),
         this.dataSource.query<{ cost: string }[]>(
           `SELECT COALESCE(SUM(a."costUsd"), 0) AS cost FROM ai_usages a ${usage.sql}
-            AND a."userId" IN (SELECT "userId" FROM subscriptions WHERE product = 'pages' AND source = 'manual')`,
+            AND a."userId" IN (SELECT "userId" FROM subscriptions
+                               WHERE product = '${planProduct}' AND source = 'manual')`,
           usage.params,
         ),
         this.dataSource.query<

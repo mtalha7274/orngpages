@@ -30,8 +30,9 @@ export interface AdminEdition {
   only: Partial<Record<AccountProduct, readonly string[]>>;
   /** The edition's own pages, under the signed-in shell. */
   routes: RouteObject[];
-  /** Which of an account's, a site's and a chat's pages exist; where one doesn't, the core shows plain text. */
-  pages: { user: boolean; site: boolean; chat: boolean };
+  /** Which of an account's, a site's, a chat's and a bot's pages exist; where one doesn't, the core shows plain text
+   * (a bot's: an edition with a chatbot product, hosted). */
+  pages: { user: boolean; site: boolean; chat: boolean; bot?: boolean };
   /** Features can be switched for chosen accounts (an accounts search); else only for everyone. */
   perAccountFeatures: boolean;
 }

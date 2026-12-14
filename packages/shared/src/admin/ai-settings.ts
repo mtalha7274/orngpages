@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { type AccountProduct, AccountProductSchema } from '../auth';
 
 /**
  * AI-SETTINGS-PLAN AM1: the AI settings our team changes in the admin, live and audited. The env files keep every value
@@ -20,7 +21,7 @@ export const AI_SETTING_GROUPS = [
   {
     id: 'other',
     title: 'Other models',
-    help: 'Titles and routing, images, the visual check and OrngBot answers.',
+    help: 'Titles and routing, images and the visual check.',
   },
   {
     id: 'effort',
@@ -37,9 +38,17 @@ export const AI_SETTING_GROUPS = [
 ] as const;
 export type AiSettingGroup = (typeof AI_SETTING_GROUPS)[number]['id'];
 
+/** A heading on the AI settings page, over the settings of one `group`. */
+export interface AiSettingGroupDef {
+  id: string;
+  title: string;
+  help: string;
+}
+
 export interface AiSettingDef {
   key: string;
-  group: AiSettingGroup;
+  /** A group of its product's catalog. */
+  group: string;
   label: string;
   help: string;
   kind: AiSettingKind;
@@ -47,6 +56,32 @@ export interface AiSettingDef {
   allowsNone?: boolean;
   min?: number;
   max?: number;
+  /** The backend env group the key belongs to (`ai` when absent): the value is checked and laid over that group. */
+  envGroup?: string;
+}
+
+/** A tab of the AI settings page: some of the catalog's groups, or the env-only list (`env: true`). */
+export interface AiSettingTab {
+  id: string;
+  label: string;
+  groups: string[];
+  env?: boolean;
+}
+
+/**
+ * One product's AI settings page (you, 2026-12-14: each product's settings on its own page in the admin). The core
+ * has OrngPages' (`PAGES_AI_SETTINGS`); an edition registers another product's in its backend
+ * (`registerAiSettings`), and the page draws whatever the API returns.
+ */
+export interface AiSettingsCatalog {
+  product: AccountProduct;
+  tabs: AiSettingTab[];
+  groups: AiSettingGroupDef[];
+  settings: readonly AiSettingDef[];
+  /** Shown read-only on the env tab. */
+  envOnly: readonly string[];
+  /** What the env tab says about them. */
+  envOnlyNote: string;
 }
 
 const model = (
@@ -128,17 +163,9 @@ export const AI_SETTINGS: readonly AiSettingDef[] = [
     "Turns with images when the text model can't see them.",
   ),
   model('AI_MODEL_REVIEW', 'other', 'Visual review', "The visual check's reviewer."),
-  model('AI_MODEL_ASSISTANT', 'other', 'OrngBot Fast', "OrngBot answers on Default's Fast."),
-  model(
-    'AI_MODEL_ASSISTANT_CAPABLE',
-    'other',
-    'OrngBot Most capable',
-    "OrngBot answers on Default's Most capable.",
-  ),
   effort('AI_REASONING_EFFORT', 'Chat', 'The chat lanes.'),
   effort('AI_REASONING_EFFORT_BUILD', 'Build', 'Design work.'),
   effort('AI_REASONING_EFFORT_UTILITY', 'Utility', 'Routing, titles, summaries.'),
-  effort('AI_REASONING_EFFORT_ASSISTANT', 'OrngBot', 'OrngBot answers.'),
   effort('AI_REASONING_EFFORT_APP', 'Apps', 'AI inside owners’ apps.'),
   toggle(
     'AI_MODEL_CHAT_VISION',
@@ -265,16 +292,33 @@ export const AI_SETTINGS: readonly AiSettingDef[] = [
 export const AI_SETTING_KEYS: readonly string[] = AI_SETTINGS.map((setting) => setting.key);
 
 /**
- * AM0.1 (you, 2026-12-08): env only, shown read-only. A test switch that would script every reply, the embedder (a
- * change breaks every OrngBot memory until it is re-embedded), and per-machine plumbing.
+ * AM0.1 (you, 2026-12-08): env only, shown read-only. A test switch that would script every reply, and per-machine
+ * plumbing.
  */
 export const AI_ENV_ONLY_KEYS = [
   'AI_FAKE_MODEL',
-  'AI_MODEL_EMBEDDING',
   'AGENT_WORKER_CONCURRENCY',
   'AGENT_RUN_STREAM_TTL_SECONDS',
   'AI_CONTEXT_WINDOW_OVERRIDE',
 ] as const;
+
+/** The core's catalog: the builder's settings. */
+export const PAGES_AI_SETTINGS: AiSettingsCatalog = {
+  product: 'pages',
+  tabs: [
+    { id: 'models', label: 'Models', groups: ['fast', 'capable', 'other'] },
+    { id: 'effort', label: 'Reasoning', groups: ['effort'] },
+    { id: 'switches', label: 'Switches', groups: ['switches'] },
+    { id: 'limits', label: 'Limits', groups: ['limits'] },
+    { id: 'app', label: 'AI in apps', groups: ['app'] },
+    { id: 'env', label: 'Env only', groups: [], env: true },
+  ],
+  groups: [...AI_SETTING_GROUPS],
+  settings: AI_SETTINGS,
+  envOnly: AI_ENV_ONLY_KEYS,
+  envOnlyNote:
+    'Changed by editing the env file and deploying: a test switch and per-server plumbing. API keys are never shown.',
+};
 
 /** An empty effort can't be set: the env reads an empty value as missing. */
 export const AI_EFFORTS = ['none', 'low', 'medium', 'high'] as const;
@@ -293,9 +337,15 @@ export interface AdminAiSettingRow {
 }
 
 export interface AdminAiSettingsResponse {
+  /** What the page draws: the product's tabs, groups and settings. */
+  catalog: AiSettingsCatalog;
   settings: AdminAiSettingRow[];
   envOnly: { key: string; value: string }[];
 }
+
+export const AdminAiSettingsQuerySchema = z.object({
+  product: AccountProductSchema.default('pages'),
+});
 
 export const AdminSetAiSettingRequestSchema = z.object({
   value: z.string().trim().max(200),

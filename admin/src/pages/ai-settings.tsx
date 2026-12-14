@@ -1,11 +1,9 @@
+import type { AccountProduct } from '@repo/shared';
 import {
   AI_EFFORTS,
-  AI_SETTING_GROUPS,
-  AI_SETTINGS,
   type AdminAiSettingRow,
   type AdminAiSettingsResponse,
   type AiSettingDef,
-  type AiSettingGroup,
 } from '@repo/shared/admin';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
@@ -23,32 +21,26 @@ import {
 } from '@/components/ui';
 import { api, post } from '@/lib/api';
 
-const QUERY_KEY = ['ai-settings'];
-
-/** The page's tabs: the models together (Fast, Capable, the rest), then one tab per kind of setting. */
-const TABS: { id: string; label: string; groups: AiSettingGroup[] }[] = [
-  { id: 'models', label: 'Models', groups: ['fast', 'capable', 'other'] },
-  { id: 'effort', label: 'Reasoning', groups: ['effort'] },
-  { id: 'switches', label: 'Switches', groups: ['switches'] },
-  { id: 'limits', label: 'Limits', groups: ['limits'] },
-  { id: 'app', label: 'AI in apps', groups: ['app'] },
-  { id: 'env', label: 'Env only', groups: [] },
-];
+const queryKey = (product: AccountProduct) => ['ai-settings', product];
 
 /**
  * AI-SETTINGS-PLAN AM1: the AI settings, live for every server and audited. Each starts from the env file's value (the
  * default); a value set here overrides it until Reset. API keys and the env-only settings stay in the env files.
+ * One page per product (you, 2026-12-14): its tabs, groups and settings come from the API, so an edition's product
+ * (OrngBot, hosted) draws its own.
  */
-export function AiSettingsPage() {
+export function AiSettingsPage({ product = 'pages' }: { product?: AccountProduct }) {
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((item) => item.id === params.get('tab')) ?? TABS[0]!;
   const query = useQuery({
-    queryKey: QUERY_KEY,
-    queryFn: () => api<AdminAiSettingsResponse>('/ai-settings'),
+    queryKey: queryKey(product),
+    queryFn: () => api<AdminAiSettingsResponse>('/ai-settings', { query: { product } }),
   });
+  const catalog = query.data?.catalog;
+  const tabs = catalog?.tabs ?? [];
+  const tab = tabs.find((item) => item.id === params.get('tab')) ?? tabs[0];
   const rows = new Map((query.data?.settings ?? []).map((row) => [row.key, row]));
-  const changedIn = (groups: AiSettingGroup[]) =>
-    AI_SETTINGS.filter(
+  const changedIn = (groups: string[]) =>
+    (catalog?.settings ?? []).filter(
       (setting) => groups.includes(setting.group) && rows.get(setting.key)?.overridden,
     ).length;
 
@@ -59,18 +51,18 @@ export function AiSettingsPage() {
         subtitle="Every setting starts from the server's env file. Change one here and it applies to every server from the next AI call; Reset puts the env value back. Every change is in the audit log."
       />
       <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="AI settings">
-        {TABS.map((item) => {
+        {tabs.map((item) => {
           const changed = changedIn(item.groups);
           return (
             <button
               key={item.id}
               type="button"
               role="tab"
-              aria-selected={tab.id === item.id}
+              aria-selected={tab?.id === item.id}
               onClick={() => setParams({ tab: item.id }, { replace: true })}
               className={cx(
                 'flex h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-semibold transition-colors',
-                tab.id === item.id
+                tab?.id === item.id
                   ? 'border-slate bg-slate text-white'
                   : 'bg-panel border-pebble text-muted hover:text-ink',
               )}
@@ -80,7 +72,7 @@ export function AiSettingsPage() {
                 <span
                   className={cx(
                     'rounded-full px-1.5 text-[0.6875rem] leading-4',
-                    tab.id === item.id ? 'bg-white/20' : 'bg-brand-soft text-slate',
+                    tab?.id === item.id ? 'bg-white/20' : 'bg-brand-soft text-slate',
                   )}
                   title={`${changed} changed from the default`}
                 >
@@ -93,19 +85,15 @@ export function AiSettingsPage() {
       </div>
       {query.isLoading && <Spinner />}
       {query.isError && <ErrorBox error={query.error} />}
-      {query.data && (
+      {query.data && catalog && tab && (
         <div
           key={tab.id}
           role="tabpanel"
           className="flex flex-col gap-5 transition-[opacity,translate] duration-200 motion-reduce:transition-none starting:translate-y-1 starting:opacity-0"
         >
-          {tab.id === 'env' ? (
+          {tab.env ? (
             <Card title="Set in the env files only">
-              <p className="mb-4 text-sm text-muted">
-                Changed by editing the env file and deploying: a test switch, the OrngBot embedder
-                (changing it means embedding every memory again) and per-server plumbing. API keys
-                are never shown.
-              </p>
+              <p className="mb-4 text-sm text-muted">{catalog.envOnlyNote}</p>
               <dl className="grid grid-cols-[minmax(12rem,auto)_1fr] gap-x-5 gap-y-2 text-sm">
                 {query.data.envOnly.map((item) => (
                   <div key={item.key} className="contents">
@@ -118,20 +106,29 @@ export function AiSettingsPage() {
               </dl>
             </Card>
           ) : (
-            AI_SETTING_GROUPS.filter((group) => tab.groups.includes(group.id)).map((group) => (
-              <Card key={group.id} title={group.title} padded={false}>
-                <p className="px-5 pb-1 text-sm text-muted">{group.help}</p>
-                <ul className="divide-line/70 divide-y">
-                  {AI_SETTINGS.filter((setting) => setting.group === group.id).map((setting) => {
-                    const row = rows.get(setting.key);
-                    return row ? (
-                      // Keyed by its value, so a saved or reset value starts a fresh draft.
-                      <SettingRow key={`${setting.key}:${row.value}`} setting={setting} row={row} />
-                    ) : null;
-                  })}
-                </ul>
-              </Card>
-            ))
+            catalog.groups
+              .filter((group) => tab.groups.includes(group.id))
+              .map((group) => (
+                <Card key={group.id} title={group.title} padded={false}>
+                  <p className="px-5 pb-1 text-sm text-muted">{group.help}</p>
+                  <ul className="divide-line/70 divide-y">
+                    {catalog.settings
+                      .filter((setting) => setting.group === group.id)
+                      .map((setting) => {
+                        const row = rows.get(setting.key);
+                        return row ? (
+                          // Keyed by its value, so a saved or reset value starts a fresh draft.
+                          <SettingRow
+                            key={`${setting.key}:${row.value}`}
+                            product={product}
+                            setting={setting}
+                            row={row}
+                          />
+                        ) : null;
+                      })}
+                  </ul>
+                </Card>
+              ))
           )}
         </div>
       )}
@@ -139,10 +136,18 @@ export function AiSettingsPage() {
   );
 }
 
-function SettingRow({ setting, row }: { setting: AiSettingDef; row: AdminAiSettingRow }) {
+function SettingRow({
+  product,
+  setting,
+  row,
+}: {
+  product: AccountProduct;
+  setting: AiSettingDef;
+  row: AdminAiSettingRow;
+}) {
   const queryClient = useQueryClient();
   const [draft, setDraft] = useState(row.value);
-  const done = (data: AdminAiSettingsResponse) => queryClient.setQueryData(QUERY_KEY, data);
+  const done = (data: AdminAiSettingsResponse) => queryClient.setQueryData(queryKey(product), data);
   const save = useMutation({
     mutationFn: (value: string) =>
       api<AdminAiSettingsResponse>(`/ai-settings/${setting.key}`, {
