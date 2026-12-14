@@ -1,9 +1,10 @@
 import {
+  AdminAiSettingsQuerySchema,
   type AdminAiSettingsResponse,
   AdminResetAiSettingRequestSchema,
   AdminSetAiSettingRequestSchema,
 } from '@repo/shared/admin';
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Req } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req } from '@nestjs/common';
 import { createZodDto } from 'nestjs-zod';
 import { AiSettingsService } from '../ai-settings/ai-settings.service';
 import { AdminAuditService } from './admin-audit.service';
@@ -12,10 +13,13 @@ import { AdminRoute, ClientIp } from './admin-route.decorator';
 
 class AdminSetAiSettingRequestDto extends createZodDto(AdminSetAiSettingRequestSchema) {}
 class AdminResetAiSettingRequestDto extends createZodDto(AdminResetAiSettingRequestSchema) {}
+class AdminAiSettingsQueryDto extends createZodDto(AdminAiSettingsQuerySchema) {}
 
 /**
  * AI-SETTINGS-PLAN AM1: the AI settings page. Models, efforts, switches and limits change live for every process;
  * every change and reset is audited (`ai.setting`). API keys and the env-only settings (AM0.1) aren't writable here.
+ * Each product has its own page (`?product=`, you 2026-12-14); a key belongs to one product, so a change answers with
+ * that product's page.
  */
 @AdminRoute()
 @Controller('admin/ai-settings')
@@ -26,8 +30,8 @@ export class AdminAiSettingsController {
   ) {}
 
   @Get()
-  list(): Promise<AdminAiSettingsResponse> {
-    return this.settings.list();
+  list(@Query() query: AdminAiSettingsQueryDto): Promise<AdminAiSettingsResponse> {
+    return this.settings.list(query.product);
   }
 
   @Put(':key')
@@ -45,10 +49,10 @@ export class AdminAiSettingsController {
       targetId: key,
       reason: body.reason,
       before: { value: change.before },
-      after: { value: change.after },
+      after: { value: change.after, product: this.settings.productOf(key) },
       ip,
     });
-    return this.settings.list();
+    return this.settings.list(this.settings.productOf(key));
   }
 
   @Post(':key/reset')
@@ -65,9 +69,9 @@ export class AdminAiSettingsController {
       targetId: key,
       reason: body.reason,
       before: { value: change.before },
-      after: { value: change.after },
+      after: { value: change.after, product: this.settings.productOf(key) },
       ip,
     });
-    return this.settings.list();
+    return this.settings.list(this.settings.productOf(key));
   }
 }

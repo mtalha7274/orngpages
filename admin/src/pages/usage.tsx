@@ -1,3 +1,4 @@
+import type { AccountProduct } from '@repo/shared';
 import type { AdminTokenTotals, AdminUsageReport } from '@repo/shared/admin';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
@@ -30,12 +31,17 @@ const totalsColumns: Column<AdminTokenTotals>[] = [
   { key: 'cost', header: 'Cost', align: 'right', render: (row) => usdCost(row.costUsd) },
 ];
 
-export function UsagePage() {
+/**
+ * One product's AI calls (you, 2026-12-14: each product's numbers on its own pages). OrngPages' adds the agent runs
+ * and what their credits earned; another product's has only its model calls.
+ */
+export function UsagePage({ product = 'pages' }: { product?: AccountProduct }) {
   const [params, setParams] = useSearchParams();
   const range = { from: params.get('from') ?? undefined, to: params.get('to') ?? undefined };
+  const builder = product === 'pages';
   const report = useQuery({
-    queryKey: ['usage', range],
-    queryFn: () => api<AdminUsageReport>('/usage', { query: range }),
+    queryKey: ['usage', product, range],
+    queryFn: () => api<AdminUsageReport>('/usage', { query: { ...range, product } }),
     placeholderData: keepPreviousData,
   });
   const setRange = (key: 'from' | 'to', value: string) => {
@@ -49,7 +55,11 @@ export function UsagePage() {
     <>
       <PageHeader
         title="AI usage"
-        subtitle="Every model call (ai_usages) and agent run, with what the credits earned."
+        subtitle={
+          builder
+            ? 'Every model call (ai_usages) and agent run, with what the credits earned.'
+            : 'Every model call (ai_usages) these accounts made.'
+        }
         actions={
           <div className="flex gap-2">
             <Field label="From">
@@ -101,79 +111,85 @@ export function UsagePage() {
             />
           </div>
 
-          <Card
-            title={`Cost vs credit revenue (net ${usd(report.data.netPerCreditUsd)} a credit)`}
-            padded={false}
-            className="mt-3"
-          >
-            <PagedTable
-              rows={report.data.credits}
-              rowKey={(row) => `${row.action}-${row.plan}`}
-              empty="No priced runs in this period."
-              columns={[
-                { key: 'action', header: 'Action', render: (row) => row.action },
-                { key: 'plan', header: 'Plan', render: (row) => row.plan },
-                { key: 'runs', header: 'Runs', align: 'right', render: (row) => count(row.runs) },
-                {
-                  key: 'charged',
-                  header: 'Charged',
-                  align: 'right',
-                  render: (row) => count(row.charged),
-                },
-                {
-                  key: 'credits',
-                  header: 'Credits',
-                  align: 'right',
-                  render: (row) => credits(row.creditsMicros),
-                },
-                {
-                  key: 'overflow',
-                  header: 'Not covered',
-                  align: 'right',
-                  render: (row) => (row.overflowMicros > 0 ? credits(row.overflowMicros) : '-'),
-                },
-                {
-                  key: 'cost',
-                  header: 'AI cost',
-                  align: 'right',
-                  render: (row) => usdCost(row.costUsd),
-                },
-                {
-                  key: 'revenue',
-                  header: 'Revenue',
-                  align: 'right',
-                  render: (row) => usdCost(row.revenueUsd),
-                },
-                {
-                  key: 'share',
-                  header: 'Cost share',
-                  align: 'right',
-                  render: (row) =>
-                    row.costShare !== null && row.costShare > COST_SHARE_LIMIT ? (
-                      <Badge tone="danger">{percent(row.costShare)}</Badge>
-                    ) : (
-                      percent(row.costShare)
-                    ),
-                },
-                {
-                  key: 'ceiling',
-                  header: 'Near ceiling',
-                  align: 'right',
-                  render: (row) =>
-                    row.nearCeiling > 0 ? (
-                      <Link className="text-warn underline" to="/runs?nearCeiling=true">
-                        {row.nearCeiling}
-                      </Link>
-                    ) : (
-                      0
-                    ),
-                },
-              ]}
-            />
-          </Card>
+          {builder && (
+            <Card
+              title={`Cost vs credit revenue (net ${usd(report.data.netPerCreditUsd)} a credit)`}
+              padded={false}
+              className="mt-3"
+            >
+              <PagedTable
+                rows={report.data.credits}
+                rowKey={(row) => `${row.action}-${row.plan}`}
+                empty="No priced runs in this period."
+                columns={[
+                  { key: 'action', header: 'Action', render: (row) => row.action },
+                  { key: 'plan', header: 'Plan', render: (row) => row.plan },
+                  { key: 'runs', header: 'Runs', align: 'right', render: (row) => count(row.runs) },
+                  {
+                    key: 'charged',
+                    header: 'Charged',
+                    align: 'right',
+                    render: (row) => count(row.charged),
+                  },
+                  {
+                    key: 'credits',
+                    header: 'Credits',
+                    align: 'right',
+                    render: (row) => credits(row.creditsMicros),
+                  },
+                  {
+                    key: 'overflow',
+                    header: 'Not covered',
+                    align: 'right',
+                    render: (row) => (row.overflowMicros > 0 ? credits(row.overflowMicros) : '-'),
+                  },
+                  {
+                    key: 'cost',
+                    header: 'AI cost',
+                    align: 'right',
+                    render: (row) => usdCost(row.costUsd),
+                  },
+                  {
+                    key: 'revenue',
+                    header: 'Revenue',
+                    align: 'right',
+                    render: (row) => usdCost(row.revenueUsd),
+                  },
+                  {
+                    key: 'share',
+                    header: 'Cost share',
+                    align: 'right',
+                    render: (row) =>
+                      row.costShare !== null && row.costShare > COST_SHARE_LIMIT ? (
+                        <Badge tone="danger">{percent(row.costShare)}</Badge>
+                      ) : (
+                        percent(row.costShare)
+                      ),
+                  },
+                  {
+                    key: 'ceiling',
+                    header: 'Near ceiling',
+                    align: 'right',
+                    render: (row) =>
+                      row.nearCeiling > 0 ? (
+                        <Link className="text-warn underline" to="/runs?nearCeiling=true">
+                          {row.nearCeiling}
+                        </Link>
+                      ) : (
+                        0
+                      ),
+                  },
+                ]}
+              />
+            </Card>
+          )}
 
           <MoreOptions
-            label="Tokens and breakdowns: models, prices billed, purposes, lanes, top accounts"
+            label={
+              builder
+                ? 'Tokens and breakdowns: models, prices billed, purposes, lanes, top accounts'
+                : 'Tokens and breakdowns: models, prices billed, purposes, top accounts'
+            }
             className="mt-5"
           >
             <BarChart
@@ -255,33 +271,35 @@ export function UsagePage() {
                   ]}
                 />
               </Card>
-              <Card title="Agent runs by lane" padded={false}>
-                <PagedTable
-                  rows={report.data.byLane}
-                  rowKey={(row) => row.lane}
-                  columns={[
-                    { key: 'lane', header: 'Lane', render: (row) => row.lane },
-                    {
-                      key: 'runs',
-                      header: 'Runs',
-                      align: 'right',
-                      render: (row) => count(row.runs),
-                    },
-                    {
-                      key: 'credits',
-                      header: 'Credits charged',
-                      align: 'right',
-                      render: (row) => credits(row.creditsMicros),
-                    },
-                    {
-                      key: 'cost',
-                      header: 'AI cost',
-                      align: 'right',
-                      render: (row) => usdCost(row.costUsd),
-                    },
-                  ]}
-                />
-              </Card>
+              {builder && (
+                <Card title="Agent runs by lane" padded={false}>
+                  <PagedTable
+                    rows={report.data.byLane}
+                    rowKey={(row) => row.lane}
+                    columns={[
+                      { key: 'lane', header: 'Lane', render: (row) => row.lane },
+                      {
+                        key: 'runs',
+                        header: 'Runs',
+                        align: 'right',
+                        render: (row) => count(row.runs),
+                      },
+                      {
+                        key: 'credits',
+                        header: 'Credits charged',
+                        align: 'right',
+                        render: (row) => credits(row.creditsMicros),
+                      },
+                      {
+                        key: 'cost',
+                        header: 'AI cost',
+                        align: 'right',
+                        render: (row) => usdCost(row.costUsd),
+                      },
+                    ]}
+                  />
+                </Card>
+              )}
               <Card title="Top accounts by cost" padded={false}>
                 <PagedTable
                   rows={report.data.topUsers}

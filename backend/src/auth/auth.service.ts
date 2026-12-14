@@ -63,6 +63,13 @@ function assertEmailVerified(user: UserEntity): void {
 }
 
 /** BS2.6: a `next` kept only when it's one of this product's own pages. */
+/** An "Open as user" link that's unknown, used, expired or for the other app. */
+const invalidImpersonationLink = () =>
+  new UnauthorizedException({
+    code: 'TOKEN_INVALID',
+    message: 'This link is invalid or has expired.',
+  });
+
 function returnPathFor(product: AccountProduct, next: string | undefined | null): string | null {
   return next && isReturnPathFor(product, next) ? next : null;
 }
@@ -352,23 +359,29 @@ export class AuthService implements OnApplicationShutdown {
    * from when the admin opened it (never refreshed past that) and its access tokens carry `imp`, so billing and
    * account routes refuse it and its runs aren't charged.
    */
-  async startImpersonation(rawToken: string, meta: RequestMeta): Promise<SessionResult> {
-    const stored = await this.redis.getdel(impersonationKey(rawToken));
-    if (!stored) {
-      throw new UnauthorizedException({
-        code: 'TOKEN_INVALID',
-        message: 'This link is invalid or has expired.',
-      });
-    }
+  /**
+   * Trades an "Open as user" link for a session in the app it was opened in. The link works only in the account's own
+   * product's app (you, 2026-12-14: OrngBot accounts too, on OrngBot's app); one opened in the other app is refused
+   * without being used up, so the right app can still take it. Once taken it's gone, even if a check below fails.
+   */
+  async startImpersonation(
+    rawToken: string,
+    meta: RequestMeta,
+    product: AccountProduct = 'pages',
+  ): Promise<SessionResult> {
+    const key = impersonationKey(rawToken);
+    const peeked = await this.redis.get(key);
+    if (!peeked) throw invalidImpersonationLink();
+    const peekedGrant = JSON.parse(peeked) as ImpersonationGrant;
+    const owner = await this.users.findOne({ where: { id: peekedGrant.userId } });
+    if (!owner || owner.product !== product) throw invalidImpersonationLink();
+    const stored = await this.redis.getdel(key);
+    if (!stored) throw invalidImpersonationLink();
     const grant = JSON.parse(stored) as ImpersonationGrant;
     const expiresAt = new Date(grant.expiresAt);
     const user = await this.users.findOne({ where: { id: grant.userId } });
-    // BS2.8: "Open as user" is OrngPages' only.
-    if (!user || user.product !== 'pages' || expiresAt.getTime() <= Date.now()) {
-      throw new UnauthorizedException({
-        code: 'TOKEN_INVALID',
-        message: 'This link is invalid or has expired.',
-      });
+    if (!user || user.product !== product || expiresAt.getTime() <= Date.now()) {
+      throw invalidImpersonationLink();
     }
     assertNotSuspended(user);
     const family = this.tokens.issueNewFamily();
