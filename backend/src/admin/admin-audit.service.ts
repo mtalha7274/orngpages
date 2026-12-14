@@ -14,7 +14,9 @@ export interface AdminAuditEntry {
     | 'template'
     | 'partner_key'
     | 'abuse_report'
-    | 'platform';
+    | 'platform'
+    /** An edition's chatbot (hosted). */
+    | 'bot';
   targetId?: string | null;
   reason?: string | null;
   before?: unknown;

@@ -2,7 +2,7 @@ import { createContext, type MouseEventHandler, type ReactNode, useContext } fro
 import { Link } from 'react-router';
 import type { AdminEdition } from '@/edition/types';
 
-const PATHS = { user: 'users', site: 'sites', chat: 'chats' } as const;
+const PATHS = { user: 'users', site: 'sites', chat: 'chats', bot: 'bot/bots' } as const;
 
 /**
  * Which of an account's, a site's and a chat's pages this edition has (OPEN-SOURCE-PLAN OS1.3), given by the app from
