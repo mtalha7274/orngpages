@@ -12,7 +12,6 @@ import {
   AccountProductSchema,
   type SignupBlockReason,
 } from '../auth';
-import { PRODUCT_NAME } from '../brand';
 import { SlugSchema } from '../utils/slug';
 
 /**
@@ -400,8 +399,6 @@ export interface AdminProjectRow {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
-  /** A screenshot of its home page exists (RE9: a personal email can show it). */
-  hasThumbnail: boolean;
   aiCost30dUsd: number;
 }
 
@@ -764,24 +761,10 @@ export interface AdminSystem {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Re-engagement (RE-ENGAGEMENT-PLAN): personal emails, drop-offs and the automatic reminders' numbers
+// Re-engagement (RE-ENGAGEMENT-PLAN): drop-offs and the automatic reminders' numbers
 
-/** RE9: a personal email to one owner, written in the admin. Placeholders are filled on the server. */
-export const AdminSendEmailRequestSchema = z.object({
-  /** "Talha from OrngPages": the name the email comes from (the address is `PERSONAL_EMAIL_FROM`). */
-  fromName: z.string().trim().min(2).max(70),
-  /** "co-founder": fills `{role}` ("I'm Talha, co-founder of OrngPages"). */
-  role: z.string().trim().min(2).max(60),
-  subject: z.string().trim().min(1).max(160),
-  body: z.string().trim().min(1).max(10_000),
-  /** The site it's about: fills `{project}` and `{site_link}`, and links the email to the site. */
-  projectId: z.uuid().nullable().default(null),
-  /** Shows the site's screenshot under the text (when it has one). */
-  includeScreenshot: z.boolean().default(false),
-});
-export type AdminSendEmailRequest = z.infer<typeof AdminSendEmailRequestSchema>;
-
-/** Every message `engagement_sends` holds: `admin` is a personal email, the others automatic reminders. */
+/** Every message `engagement_sends` holds: `admin` is a personal email sent from the admin before 2026-12-15 (the
+ * feature was removed then; the old ones stay in each account's history), the others automatic reminders. */
 export type AdminEmailRule = 're1' | 're2' | 're3' | 're4' | 're5' | 're6' | 'admin';
 
 export const ADMIN_EMAIL_RULE_LABELS: Record<AdminEmailRule, string> = {
@@ -799,7 +782,7 @@ export interface AdminUserEmail {
   rule: AdminEmailRule;
   step: number;
   subject: string;
-  /** A personal email's text, as sent (placeholders filled). */
+  /** An old personal email's text, as sent. */
   body: string | null;
   fromName: string | null;
   projectId: string | null;
@@ -812,84 +795,8 @@ export interface AdminUserEmail {
 
 export interface AdminUserEmails {
   items: AdminUserEmail[];
-  /** Where personal emails come from; null when `PERSONAL_EMAIL_FROM` isn't set and sending is refused. */
-  personalFrom: string | null;
-  /** The owner turned off reminders (personal emails still go, with a note in the admin). */
+  /** The owner turned off reminders. */
   optedOutAt: string | null;
-}
-
-/** RE9.4: the compose box's starting points. */
-export interface PersonalEmailStarter {
-  id: string;
-  label: string;
-  subject: string;
-  body: string;
-}
-
-export const PERSONAL_EMAIL_STARTERS: PersonalEmailStarter[] = [
-  {
-    id: 'what-stopped-you',
-    label: 'What stopped you?',
-    subject: '{project}: anything I can help with?',
-    body: `Hi {name},
-
-I'm {sender}, {role} of ${PRODUCT_NAME}. I noticed you built {project} but haven't put it online yet, and I wanted to ask you personally: did something get in the way?
-
-Just hit reply, even a one-line answer helps. I read every message myself, and I'm happy to help you get it live.
-
-{sender}, {role} of ${PRODUCT_NAME}`,
-  },
-  {
-    id: 'need-a-hand',
-    label: 'Need a hand publishing?',
-    subject: '{project} is almost ready',
-    body: `Hi {name},
-
-{sender} here, {role} of ${PRODUCT_NAME}. {project} looks ready to go live, and I'd love to see it online. If anything about publishing or connecting your own domain is unclear, reply and I'll walk you through it myself.
-
-You can pick it up here: {site_link}
-
-{sender}, {role} of ${PRODUCT_NAME}`,
-  },
-  {
-    id: 'thanks',
-    label: 'Thanks for trying us',
-    subject: `Thanks for trying ${PRODUCT_NAME}`,
-    body: `Hi {name},
-
-I'm {sender}, {role} of ${PRODUCT_NAME}. Thanks for giving us a try. We're a small team, so honest feedback means a lot: what were you hoping it would do, and where did it fall short?
-
-Just hit reply. I read every message myself.
-
-{sender}, {role} of ${PRODUCT_NAME}`,
-  },
-  { id: 'blank', label: 'Blank', subject: '', body: '' },
-];
-
-export interface PersonalEmailValues {
-  /** The owner's first name, or "there". */
-  name: string;
-  /** The site's name, or "your site". */
-  project: string;
-  /** The live site, or its builder when it isn't live. */
-  site_link: string;
-  /** The sender's own name, from "Talha from OrngPages". */
-  sender: string;
-  /** Their role, as typed ("co-founder"). */
-  role: string;
-}
-
-/** The sender's own name: "Talha" from "Talha from OrngPages". */
-export function senderFirstName(fromName: string): string {
-  return fromName.split(/\s+from\s+/i)[0]!.trim() || fromName.trim();
-}
-
-/** Fills `{name}`, `{project}`, `{site_link}`, `{sender}` and `{role}`; anything else in braces stays as typed. The admin's
- * preview and the server use this same function, so what was previewed is what's sent. */
-export function fillPersonalEmail(text: string, values: PersonalEmailValues): string {
-  return text.replaceAll(/\{(name|project|site_link|sender|role)\}/g, (_match, key: string) => {
-    return values[key as keyof PersonalEmailValues];
-  });
 }
 
 /** RE10: the stages where owners stop. */
@@ -927,8 +834,6 @@ export interface AdminDropOffRow {
   projectId: string | null;
   projectName: string | null;
   thumbnailUrl: string | null;
-  /** What `{site_link}` becomes: the live site, or its builder when it isn't live. */
-  siteUrl: string | null;
   /** When they reached this stage (built, verified, signed up, or last active). */
   since: string;
   lastEmailAt: string | null;
@@ -953,11 +858,8 @@ export interface AdminEngagementReport {
   /** Since when (the last 90 days). */
   from: string;
   rules: AdminEngagementRuleStats[];
-  /** Personal emails sent (their links aren't counted: they're plain links, like any email from a person). */
-  personal: { sent: number };
   /** Reminders only go out once their sender is set (`ENGAGEMENT_EMAIL_FROM`). */
   automaticEnabled: boolean;
-  personalFrom: string | null;
 }
 
 /** SECURITY-FIXES-PLAN SF1.3: one thing the scam check noticed, in words our team reads. */
