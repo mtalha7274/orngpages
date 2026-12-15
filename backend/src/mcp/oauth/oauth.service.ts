@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { MCP_SCOPES, type McpScope, parseMcpScopes } from '@repo/shared/mcp';
+import { MCP_SCOPE_IDS, MCP_SCOPES, type McpScope, parseMcpScopes } from '@repo/shared/mcp';
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
@@ -19,6 +19,7 @@ import { AccountFeaturesService } from '../../features/account-features.service'
 import { REDIS_CLIENT } from '../../redis/redis.module';
 import { ProjectAccess, type ProjectGrant } from '../../edition/ports';
 import { reachesOverMcp } from '../server/project-access';
+import { bearerChallenge } from '../mcp-challenge';
 import { McpRateLimiter } from '../mcp-rate-limiter';
 import { mcpUrls } from '../mcp-urls';
 import { OAuthClientsService } from './oauth-clients.service';
@@ -117,6 +118,19 @@ export const CONNECTING_TTL_S = 15 * 60;
 
 function connectingKey(userId: string): string {
   return `mcp:connecting:${userId}`;
+}
+
+/** MC12.5: how long a permission a tool asked for is offered on the app's next consent page. */
+export const STEP_UP_TTL_S = 15 * 60;
+
+/** MC12.5: the permissions a tool asked this owner for, through this app (one client id can serve every ChatGPT user). */
+function stepUpKey(userId: string, clientRowId: string): string {
+  return `mcp:stepup:${userId}:${clientRowId}`;
+}
+
+/** MC12.5: what the consent page offered this connection and the owner left off. A tool doesn't ask for those again. */
+function declinedKey(grantId: string): string {
+  return `mcp:declined:${grantId}`;
 }
 
 function randomId(): string {
@@ -342,6 +356,16 @@ export class McpOAuthService {
       }
       return saved;
     });
+    // MC12.5: the step-up is answered; what the owner left off isn't asked for again on this connection.
+    await this.redis.del(stepUpKey(userId, client.id));
+    const declined = pending.scopes.filter((scope) => !scopes.includes(scope));
+    if (declined.length > 0) {
+      await this.redis
+        .multi()
+        .sadd(declinedKey(grant.id), ...declined)
+        .expire(declinedKey(grant.id), TOKEN_TTL_MS.refresh / 1000)
+        .exec();
+    }
     const code = newToken('code');
     const pendingCode: PendingCode = {
       grantId: grant.id,
@@ -407,6 +431,30 @@ export class McpOAuthService {
     await this.tokens.update({ grantId, revokedAt: IsNull() }, { revokedAt: new Date() });
     await this.announce(userId, grantId);
     return true;
+  }
+
+  /**
+   * MCP-SERVER-PLAN MC12.5: the challenge a tool result carries when the connection lacks `scope`, for hosts that step
+   * up from it (ChatGPT). It names every permission the connection has plus the missing one, so the new connection
+   * doesn't lose any, and the consent page offers the missing one even if the app asks for its usual set. Null when
+   * the owner already left it off this connection.
+   */
+  async stepUpChallenge(
+    auth: Pick<McpAuth, 'userId' | 'grantId' | 'scopes'>,
+    scope: McpScope,
+    description: string,
+  ): Promise<string | null> {
+    if (await this.redis.sismember(declinedKey(auth.grantId), scope)) return null;
+    const grant = await this.grants.findOne({
+      where: { id: auth.grantId },
+      select: { id: true, clientId: true },
+    });
+    if (grant) {
+      const key = stepUpKey(auth.userId, grant.clientId);
+      await this.redis.multi().sadd(key, scope).expire(key, STEP_UP_TTL_S).exec();
+    }
+    const scopes = MCP_SCOPE_IDS.filter((id) => id === scope || auth.scopes.includes(id));
+    return bearerChallenge(mcpUrls(this.config), 'insufficient_scope', scopes, description);
   }
 
   /**
@@ -609,6 +657,12 @@ export class McpOAuthService {
     if (pending.userId && pending.userId !== userId) throw new NotFoundException();
     if (!pending.userId) {
       pending.userId = userId;
+      // MC12.5: a permission a tool asked for is offered even when the app asks again for only its usual set (ChatGPT
+      // does), unticked if it's opt-in (MF6.6). Without it the owner could never give it, and the app asked forever.
+      const stepUp = await this.redis.smembers(stepUpKey(userId, pending.clientRowId));
+      pending.scopes = MCP_SCOPE_IDS.filter(
+        (id) => pending.scopes.includes(id) || stepUp.includes(id),
+      );
       await this.redis.set(key, JSON.stringify(pending), 'KEEPTTL');
     }
     const client = await this.dataSource

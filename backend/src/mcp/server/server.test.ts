@@ -4,7 +4,7 @@ import type { McpAuditEntry, McpAuditService } from '../mcp-audit.service';
 import type { McpRateLimiter } from '../mcp-rate-limiter';
 import type { McpAuth } from '../oauth/oauth.service';
 import { kitReferenceTopic } from './instructions';
-import { McpToolError } from './mcp-error';
+import { McpScopeError, McpToolError } from './mcp-error';
 import { mcpPathRefusal } from './paths';
 import type { ServerEvent } from '@repo/shared';
 import type { OwnerHint } from '@repo/shared/mcp';
@@ -82,6 +82,9 @@ const echo = defineTool({
     ctx.ownerId = input.text === 'member' ? 'owner-9' : 'u1';
     if (input.text === 'boom') throw new Error(`internal detail ${input.text}`);
     if (input.text === 'busy') throw new McpToolError('PROJECT_BUSY', 'Busy.');
+    if (input.text === 'visitors') {
+      throw new McpScopeError('contacts:read', 'Live visitor data.', 'Ask the owner.');
+    }
     return Promise.resolve({ text: input.text });
   },
 });
@@ -114,6 +117,34 @@ describe('running a tool (MCP-SERVER-PLAN 5, 6.2, 6.4)', () => {
       error: { code: 'FORBIDDEN_SCOPE' },
     });
     expect(d.entries[0]).toMatchObject({ ok: false, errorCode: 'FORBIDDEN_SCOPE' });
+  });
+
+  it("steps up for the scope that is missing, not the tool's own (2026-12-15: Reconnect looped)", async () => {
+    const asked: string[] = [];
+    const challenge = (scope: string) => {
+      asked.push(scope);
+      return Promise.resolve(`Bearer scope="${scope}"`);
+    };
+    const d = deps();
+    const result = await runTool(echo, auth, { text: 'visitors' }, { ...d, challenge });
+    expect(asked).toEqual(['contacts:read']);
+    expect(result['_meta']).toEqual({ 'mcp/www_authenticate': ['Bearer scope="contacts:read"'] });
+    expect(d.entries[0]).toMatchObject({ ok: false, errorCode: 'FORBIDDEN_SCOPE' });
+  });
+
+  it('stops asking for a permission the owner left off this connection', async () => {
+    const d = deps();
+    const result = await runTool(
+      echo,
+      auth,
+      { text: 'visitors' },
+      { ...d, challenge: () => Promise.resolve(null) },
+    );
+    expect(result.isError).toBe(true);
+    expect(result['_meta']).toBeUndefined();
+    const body = JSON.parse(result.content[0]!.type === 'text' ? result.content[0]!.text : '');
+    expect(body.error).toMatchObject({ code: 'FORBIDDEN_SCOPE' });
+    expect(body.error.hint).toContain('left "contacts:read" off');
   });
 
   it("asks the account's allowance once the per-minute limits pass, and answers its refusal", async () => {

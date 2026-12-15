@@ -15,7 +15,7 @@ import {
 import { AppConfigService } from '../../config/app-config.service';
 import { secretsPageUrl } from '../mcp-urls';
 import { agentToolContext, fromAgentResult } from './agent-bridge';
-import { McpToolError } from './mcp-error';
+import { McpScopeError, McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
 import { ProjectIdSchema } from './read.tools';
 import { defineTool, type McpCallContext, type McpToolDef, READ_ONLY } from './tool-kit';
@@ -81,16 +81,23 @@ export class McpDataTools {
   /**
    * MCP-FIRST-PLAN MF6.6 (MC Q3, you, 2026-12-06): records visitors write (a collection of kind `user-data`: bookings,
    * sign-ups, members' data) reach a connected app only with the opt-in visitor-data permission, like leads. What the
-   * owner manages (products, a menu) stays under the ordinary permissions.
+   * owner manages (products, a menu) stays under the ordinary permissions. Live data only (MF6.6.1, you, 2026-12-15):
+   * the preview's are the test records the app and the owner made, which an app building the site must see.
    */
-  private async assertVisitorData(ctx: McpCallContext, projectId: string, collection: string) {
+  private async assertVisitorData(
+    ctx: McpCallContext,
+    projectId: string,
+    collection: string,
+    env: 'preview' | 'live' | undefined,
+  ) {
     if (ctx.auth.scopes.includes('contacts:read')) return;
     const schema = await this.records.schema(projectId);
-    if (schema?.collections[collection]?.kind !== 'user-data') return;
-    throw new McpToolError(
-      'FORBIDDEN_SCOPE',
-      `${collection} holds what visitors sent, which this connection can't see.`,
-      'Ask the owner to connect again and allow "contacts:read" (what visitors sent), if they want you to.',
+    // Visitor data is the preview's unless live is asked for (`recordsEnv`); the owner's content is one set.
+    if (schema?.collections[collection]?.kind !== 'user-data' || env !== 'live') return;
+    throw new McpScopeError(
+      'contacts:read',
+      `${collection}'s live records are what visitors sent, which this connection can't see.`,
+      "Work on the preview's test data instead (env: 'preview', the default), or ask the owner to connect again and allow \"contacts:read\" (what visitors sent), if they want you to.",
     );
   }
 
@@ -130,7 +137,7 @@ export class McpDataTools {
       output: z.looseObject({ env: z.string(), total: z.number(), records: z.array(z.unknown()) }),
       run: async (ctx, { projectId, ...input }) => {
         const project = await this.project(ctx, projectId);
-        await this.assertVisitorData(ctx, project.id, input.collection);
+        await this.assertVisitorData(ctx, project.id, input.collection, input.env);
         return fromAgentResult(
           await this.listRecordsTool.execute(agentToolContext(ctx, project), input),
         ) as { env: string; total: number; records: unknown[] };
@@ -169,7 +176,7 @@ export class McpDataTools {
       output: z.looseObject({ changeSetId: z.string(), note: z.string() }),
       run: async (ctx, input) => {
         const project = await this.project(ctx, input.projectId);
-        await this.assertVisitorData(ctx, project.id, input.collection);
+        await this.assertVisitorData(ctx, project.id, input.collection, input.env);
         const total =
           (input.add?.length ?? 0) + (input.update?.length ?? 0) + (input.remove?.length ?? 0);
         if (total === 0) {

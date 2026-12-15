@@ -7,7 +7,7 @@ import type { McpAuditService } from '../mcp-audit.service';
 import type { McpRateLimiter } from '../mcp-rate-limiter';
 import type { McpAuth } from '../oauth/oauth.service';
 import type { McpLogHook } from './log-bridge';
-import { McpToolError } from './mcp-error';
+import { McpScopeError, McpToolError } from './mcp-error';
 
 /** MCP-SERVER-PLAN 5: every tool sets all four hints explicitly (ChatGPT's app review requires it). */
 export interface McpToolHints {
@@ -197,8 +197,11 @@ export async function runTool(
   deps: {
     limiter: McpRateLimiter;
     audit: McpAuditService;
-    /** MC12.5: the `WWW-Authenticate` value asking for a scope again, for hosts that read it from the result. */
-    challenge?: (scope: McpScope, description: string) => string;
+    /**
+     * MC12.5: the `WWW-Authenticate` value asking for a scope again, for hosts that read it from the result. Null when
+     * the owner already left that permission off this connection: asking again would only loop.
+     */
+    challenge?: (scope: McpScope, description: string) => Promise<string | null>;
     /** MF5: the owner's live event stream, for the call's effects. */
     events?: McpEventSink;
     /** MF4: the project's log (activity) and the owner's hint on the result. */
@@ -223,8 +226,8 @@ export async function runTool(
   let output: unknown;
   try {
     if (!auth.scopes.includes(def.scope)) {
-      throw new McpToolError(
-        'FORBIDDEN_SCOPE',
+      throw new McpScopeError(
+        def.scope,
         `This connection can't ${def.scope.replace(':', ' ')}.`,
         `Connect again and allow "${def.scope}".`,
       );
@@ -273,13 +276,22 @@ export async function runTool(
   } catch (error) {
     if (error instanceof McpToolError) {
       code = error.code;
-      // MC12.5: a missing permission carries the challenge ChatGPT reads to ask the owner again.
-      result = errorResult(
-        error,
-        error.code === 'FORBIDDEN_SCOPE' && deps.challenge
-          ? { 'mcp/www_authenticate': [deps.challenge(def.scope, error.message)] }
-          : undefined,
-      );
+      // MC12.5: a missing permission carries the challenge ChatGPT reads to ask the owner again, for the scope that's
+      // missing (not always the tool's own: 2026-12-15, asking for the tool's own looped through Reconnect forever).
+      const challenge =
+        error instanceof McpScopeError && deps.challenge
+          ? await deps.challenge(error.scope, error.message)
+          : null;
+      result =
+        error instanceof McpScopeError && deps.challenge && !challenge
+          ? errorResult(
+              new McpToolError(
+                error.code,
+                error.message,
+                `The owner left "${error.scope}" off when they connected this app. Say what it's for; they can connect again from the builder and allow it.`,
+              ),
+            )
+          : errorResult(error, challenge ? { 'mcp/www_authenticate': [challenge] } : undefined);
     } else {
       code = 'INTERNAL';
       // MC12.7: what failed, a reference that matches the log line, and whether trying again is safe. Never internals.

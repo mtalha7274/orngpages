@@ -183,6 +183,62 @@ describe('MCP going live (MCP-SERVER-PLAN MC12)', () => {
     await client.close();
   });
 
+  it("offers the missing permission when ChatGPT reconnects with its usual set, and stops asking once it's left off (2026-12-15)", async () => {
+    const user = await userFactory(dataSource)({ features: ['mcp'] });
+    const project = '0190a000-0000-7000-8000-000000000000';
+    // Connects ChatGPT the way it does: the default permissions asked, the ones on the consent page picked.
+    const connectChatGpt = async (scopes: string[]) => {
+      const { verifier, challenge } = pkcePair();
+      const requestId = await startAuthorize(testApp.app, SHARED_CLIENT, challenge);
+      const view = await authedAgent(testApp.app, user).get(`/api/v1/oauth/consent/${requestId}`);
+      const offered = (view.body.scopes as { id: string }[]).map((scope) => scope.id);
+      const back = await approve(testApp.app, user, requestId, { allProjects: true, scopes });
+      const exchanged = await tokenRequest(testApp.app, {
+        grant_type: 'authorization_code',
+        client_id: SHARED_CLIENT,
+        code: back.searchParams.get('code')!,
+        redirect_uri: REDIRECT,
+        code_verifier: verifier,
+      });
+      const client = await mcpClient(
+        testApp.app,
+        (exchanged.body as { access_token: string }).access_token,
+      );
+      return { offered, client };
+    };
+    const listContacts = async (client: Awaited<ReturnType<typeof mcpClient>>) =>
+      (await client.callTool({ name: 'list_contacts', arguments: { projectId: project } })) as {
+        isError?: boolean;
+        ['_meta']?: Record<string, unknown>;
+        content: { type: string; text: string }[];
+      };
+    const base = ['projects:read', 'projects:write', 'projects:publish'];
+
+    const first = await connectChatGpt(base);
+    expect(first.offered).toEqual(base);
+    expect((await listContacts(first.client))['_meta']?.['mcp/www_authenticate']).toBeDefined();
+
+    // ChatGPT asks again for only its usual three: the consent page still offers contacts:read (unticked, MF6.6).
+    const ticked = await connectChatGpt([...base, 'contacts:read']);
+    expect(ticked.offered).toEqual([...base, 'contacts:read']);
+    const allowed = await listContacts(ticked.client);
+    expect(allowed['_meta']?.['mcp/www_authenticate']).toBeUndefined();
+    expect(allowed.content[0]!.text).not.toContain('FORBIDDEN_SCOPE');
+    await ticked.client.close();
+
+    // Asked again (the first connection still lacks it), and this time the owner leaves it off: no Reconnect again,
+    // a plain answer the AI can pass on.
+    expect((await listContacts(first.client))['_meta']?.['mcp/www_authenticate']).toBeDefined();
+    await first.client.close();
+    const leftOff = await connectChatGpt(base);
+    expect(leftOff.offered).toEqual([...base, 'contacts:read']);
+    const declined = await listContacts(leftOff.client);
+    expect(declined.isError).toBe(true);
+    expect(declined['_meta']?.['mcp/www_authenticate']).toBeUndefined();
+    expect(declined.content[0]!.text).toContain('left \\"contacts:read\\" off');
+    await leftOff.client.close();
+  });
+
   it('asks ChatGPT for a missing permission in the tool result, and Claude-style apps with an HTTP 403 (MC12.5)', async () => {
     const user = await userFactory(dataSource)({ features: ['mcp'] });
     // ChatGPT: its metadata document, the default permissions (no contacts).
@@ -214,7 +270,10 @@ describe('MCP going live (MCP-SERVER-PLAN MC12)', () => {
     expect(challengeText).toMatch(/^Bearer /);
     expect(challengeText).toContain('error="insufficient_scope"');
     expect(challengeText).toContain('error_description="');
-    expect(challengeText).toContain('scope="contacts:read"');
+    // Every permission it has plus the missing one, so the new connection loses none (2026-12-15).
+    expect(challengeText).toContain(
+      'scope="projects:read projects:write projects:publish contacts:read"',
+    );
     expect(challengeText).toContain('resource_metadata="');
     await chatgpt.close();
     // A DCR app (Claude Code, Cursor, VS Code): the SDK's HTTP 403, which the official client reports.
