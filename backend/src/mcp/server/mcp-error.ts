@@ -1,3 +1,5 @@
+import type { McpScope } from '@repo/shared/mcp';
+
 /** MCP-SERVER-PLAN 5: the error codes a tool answers with (as a tool error, `isError: true`). */
 export type McpErrorCode =
   | 'NOT_FOUND'
@@ -25,6 +27,20 @@ export class McpToolError extends Error {
     readonly details?: Record<string, unknown>,
   ) {
     super(message);
+  }
+}
+
+/**
+ * A permission this connection lacks. `scope` is the one to ask the owner for, which isn't always the tool's own: a
+ * `projects:read` tool on live visitor data needs `contacts:read` (MC12.5's step-up names it).
+ */
+export class McpScopeError extends McpToolError {
+  constructor(
+    readonly scope: McpScope,
+    message: string,
+    hint: string,
+  ) {
+    super('FORBIDDEN_SCOPE', message, hint);
   }
 }
 

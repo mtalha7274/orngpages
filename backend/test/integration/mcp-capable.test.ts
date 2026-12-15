@@ -281,16 +281,25 @@ describe('MCP tools as capable as our chat (MCP-FIRST-PLAN MF6, MF8)', () => {
     expect(row.capabilities ?? []).not.toContain('store');
   });
 
-  it('shows records visitors wrote only with the visitor-data permission (MC Q3, you, 2026-12-06)', async () => {
+  it("shows visitors' live records only with the visitor-data permission, the preview's test data without (MF6.6, MF6.6.1)", async () => {
     const plain = await withData();
     const menu = await callTool(plain.client, 'list_records', {
       projectId: plain.project.id,
       collection: 'menu',
     });
     expect(menu.isError).toBe(false);
+    // You, 2026-12-15: the preview's test records are the app's own to check, without contacts:read.
     for (const [tool, args] of [
       ['list_records', { collection: 'bookings' }],
-      ['change_records', { collection: 'bookings', add: [{ guest: 'Maria' }] }],
+      ['change_records', { collection: 'bookings', add: [{ guest: 'Test guest' }] }],
+    ] as const) {
+      // oxlint-disable-next-line no-await-in-loop -- one tool at a time
+      const answer = await callTool(plain.client, tool, { projectId: plain.project.id, ...args });
+      expect([tool, answer.isError, answer.body.env]).toEqual([tool, false, 'preview']);
+    }
+    for (const [tool, args] of [
+      ['list_records', { collection: 'bookings', env: 'live' }],
+      ['change_records', { collection: 'bookings', env: 'live', add: [{ guest: 'Maria' }] }],
     ] as const) {
       // oxlint-disable-next-line no-await-in-loop -- one tool at a time
       const answer = await callTool(plain.client, tool, { projectId: plain.project.id, ...args });
@@ -302,6 +311,7 @@ describe('MCP tools as capable as our chat (MCP-FIRST-PLAN MF6, MF8)', () => {
     const bookings = await callTool(allowed.client, 'list_records', {
       projectId: allowed.project.id,
       collection: 'bookings',
+      env: 'live',
     });
     expect(bookings.isError).toBe(false);
   }, 120_000);

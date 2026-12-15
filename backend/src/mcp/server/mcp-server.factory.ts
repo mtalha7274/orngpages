@@ -8,14 +8,11 @@ import {
 } from '@modelcontextprotocol/server';
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { appEnv } from '../../config/app-config.module';
-import { AppConfigService } from '../../config/app-config.service';
 import { EntitlementService } from '../../plans/entitlement.service';
 import { EventBus } from '../../events/event-bus.service';
 import { McpAuditService } from '../mcp-audit.service';
-import { bearerChallenge } from '../mcp-challenge';
-import { mcpUrls } from '../mcp-urls';
 import { McpRateLimiter } from '../mcp-rate-limiter';
-import type { McpAuth } from '../oauth/oauth.service';
+import { type McpAuth, McpOAuthService } from '../oauth/oauth.service';
 import { assertFreeCallAllowed } from './free-limits';
 import { KIT_TOPICS, kitReferenceTopic } from './instructions';
 import { McpLogBridge } from './log-bridge';
@@ -119,10 +116,10 @@ export class McpServerFactory implements OnModuleDestroy {
     private readonly findTools: McpFindTools,
     private readonly limiter: McpRateLimiter,
     private readonly audit: McpAuditService,
-    private readonly config: AppConfigService,
     private readonly events: EventBus,
     private readonly entitlements: EntitlementService,
     private readonly projectAccess: McpProjectAccess,
+    private readonly oauth: McpOAuthService,
   ) {}
 
   /** Every tool, in a fixed order (the spec asks for a deterministic `tools/list`): MCP-SERVER-PLAN 15.2's. */
@@ -193,8 +190,7 @@ export class McpServerFactory implements OnModuleDestroy {
                 await this.entitlements.currentPlan(userId),
               );
             },
-            challenge: (scope, description) =>
-              bearerChallenge(mcpUrls(this.config), 'insufficient_scope', [scope], description),
+            challenge: (scope, description) => this.oauth.stepUpChallenge(auth, scope, description),
           }) as never,
       );
     }
