@@ -242,7 +242,7 @@ export function ChangeCard({
       {lastNote && !expanded && (
         <div className="mt-1.5 text-sm text-muted-foreground [&_p]:my-0">
           {working ? (
-            <ShimmerText slow>
+            <ShimmerText slow block>
               <MarkdownText text={lastNote.text} />
             </ShimmerText>
           ) : (
@@ -322,7 +322,13 @@ export function ChangeCard({
                     const note = <MarkdownText text={line.entry.text} />;
                     return (
                       <li key={line.key} className="[&_p]:my-0">
-                        {current ? <ShimmerText slow>{note}</ShimmerText> : note}
+                        {current ? (
+                          <ShimmerText slow block>
+                            {note}
+                          </ShimmerText>
+                        ) : (
+                          note
+                        )}
                       </li>
                     );
                   }
