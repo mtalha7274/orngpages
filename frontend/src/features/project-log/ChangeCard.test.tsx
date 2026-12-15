@@ -23,11 +23,21 @@ const entry = {
 
 const noop = () => Promise.resolve();
 
-function renderCard(working: boolean) {
+const note = {
+  id: 'e2',
+  author: 'APP',
+  kind: 'PROGRESS',
+  text: 'The data model is saved.\n\nNow the bidding screens.',
+  clientName: 'Codex',
+  createdAt: AT,
+  data: {},
+} as unknown as LogEntryDto;
+
+function renderCard(working: boolean, entries: LogEntryDto[] = [entry], details = true) {
   renderWithProviders(
     <ChangeCard
       projectId="p1"
-      entries={[entry]}
+      entries={entries}
       latest
       working={working}
       undone={new Set()}
@@ -38,7 +48,7 @@ function renderCard(working: boolean) {
       undoing={false}
     />,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+  if (details) fireEvent.click(screen.getByRole('button', { name: 'Details' }));
 }
 
 const shines = (text: string) => screen.getByText(text).closest('.bg-clip-text') !== null;
@@ -53,5 +63,16 @@ describe('the change card while its app works (2026-12-08)', () => {
   it('shines nothing once the work is done', () => {
     renderCard(false);
     expect(shines('Checked the site for errors')).toBe(false);
+  });
+});
+
+describe("the change card's latest note while its app works (2026-12-15)", () => {
+  // An inline shimmer around Markdown's paragraphs left their text transparent: a blank gap the note's height.
+  it('shines the note as a block around its paragraphs, so its text shows', () => {
+    renderCard(true, [entry, note], false);
+    const paragraph = screen.getByText('The data model is saved.');
+    const shimmer = paragraph.closest('.bg-clip-text');
+    expect(shimmer?.tagName).toBe('DIV');
+    expect(shimmer?.textContent).toContain('Now the bidding screens.');
   });
 });
