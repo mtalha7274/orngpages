@@ -3,7 +3,6 @@ import {
   AdminAiCapRequestSchema,
   AdminAuditQuerySchema,
   AdminDropOffsQuerySchema,
-  AdminSendEmailRequestSchema,
   AdminCancelRequestSchema,
   AdminChangePaidPlanRequestSchema,
   AdminChargebackRequestSchema,
@@ -51,5 +50,4 @@ export class AdminRunsQueryDto extends createZodDto(AdminRunsQuerySchema) {}
 export class AdminAuditQueryDto extends createZodDto(AdminAuditQuerySchema) {}
 export class AdminBillingEventsQueryDto extends createZodDto(AdminBillingEventsQuerySchema) {}
 export class AdminUsageQueryDto extends createZodDto(AdminUsageQuerySchema) {}
-export class AdminSendEmailRequestDto extends createZodDto(AdminSendEmailRequestSchema) {}
 export class AdminDropOffsQueryDto extends createZodDto(AdminDropOffsQuerySchema) {}
