@@ -1,6 +1,6 @@
 import { workingState } from '@repo/shared/mcp';
 import { useQuery } from '@tanstack/react-query';
-import { Bot } from 'lucide-react';
+import { Bot, Ellipsis } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { AgentChatPanel } from '@/features/agent/components/AgentChatPanel';
@@ -12,8 +12,21 @@ import { useAuthStore } from '@/features/auth/auth-store';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
 import { ConnectYourAi } from '@/features/mcp/ConnectYourAi';
 import { projectLogQuery } from '@/features/project-log/api';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { LogComposer, type LogComposerHandle } from '@/features/project-log/LogComposer';
-import { ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
+import { currentApp, ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
+import {
+  SentPopup,
+  setSentPopupOff,
+  skipSentPopup,
+  useSentPopupOff,
+} from '@/features/project-log/SentPopup';
 import { can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { cn } from '@/lib/utils';
@@ -161,6 +174,18 @@ function YourAiLog({
   const names = [...new Set(log.data?.connections.map((connection) => connection.clientName))];
   const now = useNow();
   const working = (log.data?.working ?? []).find((entry) => workingState(entry, now) === 'working');
+  // YOUR-AI-PLAN YA4: after a send, the line to paste into the AI, unless it's at work now or none is connected.
+  const userId = useAuthStore((state) => state.user?.id);
+  const popupOff = useSentPopupOff(userId);
+  const [popup, setPopup] = useState(false);
+  const onSent = () => {
+    if (
+      userId &&
+      !skipSentPopup({ connected: names.length > 0, working: Boolean(working), off: popupOff })
+    ) {
+      setPopup(true);
+    }
+  };
   const locked = impersonating
     ? 'Signed in as the owner: you can read their messages, not send one'
     : !can(project, 'chat')
@@ -220,10 +245,40 @@ function YourAiLog({
               onClearRefs={select.clearLogRefs}
               focusNonce={select.focusNonce}
               locked={locked}
+              onSent={onSent}
             />
           )
         }
+        menu={
+          canConnect &&
+          userId && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <Button size="icon-sm" variant="ghost" aria-label="More">
+                  <Ellipsis aria-hidden className="size-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64">
+                <DropdownMenuCheckboxItem
+                  checked={!popupOff}
+                  onCheckedChange={(checked) => setSentPopupOff(userId, !checked)}
+                >
+                  Show the instruction after sending
+                </DropdownMenuCheckboxItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        }
       />
+      {userId && (
+        <SentPopup
+          open={popup}
+          onOpenChange={setPopup}
+          userId={userId}
+          projectName={project.name}
+          app={currentApp(log.data)}
+        />
+      )}
     </div>
   );
 }
