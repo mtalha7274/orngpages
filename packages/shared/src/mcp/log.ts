@@ -322,6 +322,8 @@ export function logRefLabel(ref: LogRef): string {
         : ref.path;
     case 'check':
       return ref.label;
+    default:
+      return unknownRef(ref);
   }
 }
 
@@ -348,7 +350,14 @@ export function sameLogRef(a: LogRef, b: LogRef): boolean {
     }
     case 'check':
       return a.label === (b as typeof a).label && a.detail === (b as typeof a).detail;
+    default:
+      return unknownRef(a);
   }
+}
+
+/** Every reference type is handled above; a new one fails to compile here until it is. */
+function unknownRef(ref: never): never {
+  throw new Error(`Unknown log reference type: ${(ref as { type: string }).type}`);
 }
 
 /** YA1.2: images one message carries (the chat's limit, CHAT-ATTACHMENTS-PLAN FA0.4). */
