@@ -261,7 +261,7 @@ export class ProjectLogController {
 
   /** YA1.4, YA3.5: "Add to my images": a sent image saved to the site's images (YA0.5). */
   @Post('attachments/:attachmentId/save-to-site')
-  @NeedsRight('chat')
+  @NeedsRight('edit')
   @NoImpersonation()
   @HttpCode(200)
   async saveToSite(
