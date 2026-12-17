@@ -41,7 +41,8 @@ export interface EmailBrand {
   product?: AccountProduct;
 }
 
-/** ORNGBOT-AUTH-PLAN BS2.3: OrngBot's emails: its name, its citrus mark and its own footer line. */
+/** ORNGBOT-AUTH-PLAN BS2.3, ORNGBOT-REBRAND-PLAN BR1.2: the bot product's emails: its name, its mark and its own
+ * footer line. */
 export const ORNGBOT_EMAIL_BRAND: EmailBrand = {
   name: ASSISTANT_PRODUCT_NAME,
   ours: true,
@@ -53,7 +54,7 @@ export function emailBrandFor(product: AccountProduct): EmailBrand {
   return product === 'bot' ? ORNGBOT_EMAIL_BRAND : { name: PRODUCT_NAME, ours: true };
 }
 
-/** The line under OrngBot's emails. */
+/** The line under the bot product's emails. */
 const BOT_FOOTER = `${ASSISTANT_PRODUCT_NAME}: a chat assistant that answers from your own website.`;
 
 export interface RenderedEmail {
@@ -68,8 +69,8 @@ const LINE = '#ebe8e2';
 const PAPER = '#f4f2ee';
 /** The brand mark's colour (`frontend/public/favicon.svg`). */
 const MARK = '#495464';
-/** OrngBot's mark (`assistant-app/src/components/common/Mark.tsx`, `--citrus`). */
-const BOT_MARK = '#ff7417';
+/** The bot product's mark: a black disc (`assistant-app/src/components/common/Mark.tsx`). */
+const BOT_MARK = '#111111';
 const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
 
 /**
@@ -109,9 +110,12 @@ export function emailImageHtml(
 }
 
 /** The logo image (`frontend/public/email-logo.png`, served by the app: the brand mark on a tile the colour of the
- * page, so it can't be recoloured and stays visible when a mail app darkens the email). Null without an app address. */
-function logoUrl(): string | null {
-  const app = process.env.APP_URL?.trim().replace(/\/+$/, '');
+ * page, so it can't be recoloured and stays visible when a mail app darkens the email). The bot product's is
+ * `assistant-app/public/email-logo.png`, on its own app (BR1.2). Null without that app's address. */
+function logoUrl(product: AccountProduct): string | null {
+  const app = (product === 'bot' ? process.env.ASSISTANT_APP_URL : process.env.APP_URL)
+    ?.trim()
+    .replace(/\/+$/, '');
   return app ? `${app}/email-logo.png` : null;
 }
 
@@ -121,13 +125,16 @@ function logoUrl(): string | null {
  * the name follows.
  */
 function markHtml(product: AccountProduct = 'pages'): string {
-  const url = product === 'pages' ? logoUrl() : null;
+  const url = logoUrl(product);
   if (url) {
     return `<img src="${attr(url)}" width="32" height="32" alt="" style="display:block;width:32px;height:32px;border:0;outline:none;" />`;
   }
   const eye = `<span style="display:inline-block;width:3px;height:5px;margin:8px 1.5px 0;border-radius:2px;background:#f4f4f2;"></span>`;
-  // OrngBot has no logo image: its mark is drawn, in citrus (a dark fill, so it stays when a mail app darkens it).
-  return `<span style="display:block;width:24px;height:24px;margin:4px;border-radius:12px;background:${product === 'bot' ? BOT_MARK : MARK};text-align:center;font-size:0;line-height:0;">${eye}${eye}</span>`;
+  // The bot product's mark, drawn: a plain dark disc (a dark fill stays when a mail app darkens the email).
+  if (product === 'bot') {
+    return `<span style="display:block;width:24px;height:24px;margin:4px;border-radius:12px;background:${BOT_MARK};font-size:0;line-height:0;"></span>`;
+  }
+  return `<span style="display:block;width:24px;height:24px;margin:4px;border-radius:12px;background:${MARK};text-align:center;font-size:0;line-height:0;">${eye}${eye}</span>`;
 }
 
 function headerHtml(brand: EmailBrand): string {

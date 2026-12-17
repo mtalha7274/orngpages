@@ -304,7 +304,14 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
               ],
             },
             {
-              // ORNGBOT-CONNECT-PLAN OC2.2: where OrngBot sends the browser back after "Connect OrngBot" (signed in).
+              // ORNGBOT-CONNECT-PLAN OC2.2: where the chatbot sends the browser back after "Connect" (signed in).
+              // ORNGBOT-REBRAND-PLAN BR1.5: `chatbot`, not the product's name; the old path still answers, for a
+              // connection started before the change.
+              path: 'connect/chatbot/callback',
+              handle: title(`Connecting ${ASSISTANT_PRODUCT_NAME}`),
+              lazy: () => import('@/routes/connect-orngbot-callback'),
+            },
+            {
               path: 'connect/orngbot/callback',
               handle: title(`Connecting ${ASSISTANT_PRODUCT_NAME}`),
               lazy: () => import('@/routes/connect-orngbot-callback'),

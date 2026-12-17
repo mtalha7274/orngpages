@@ -1,3 +1,5 @@
+import { type AccountProduct, ASSISTANT_PRODUCT_NAME } from '@repo/shared';
+
 export interface MailMessage {
   to: string;
   subject: string;
@@ -12,6 +14,9 @@ export interface MailMessage {
   headers?: Record<string, string>;
   /** OPEN-SOURCE-PLAN OS2.2.3: already handed to the worker once (`send-mail`): send here or skip, never again. */
   handedOff?: boolean;
+  /** ORNGBOT-REBRAND-PLAN BR1.3: the recipient's product. `bot` sends from the bot's own address and name
+   * (`withProductSender`). */
+  product?: AccountProduct;
 }
 
 /** The notifications job that carries a message to the worker, where a self-hosted owner's keys are. */
@@ -29,6 +34,34 @@ export function senderFor(emailFrom: string, fromName?: string): string {
   }
   const address = /<([^>]+)>/.exec(emailFrom)?.[1] ?? emailFrom.trim();
   return `"${fromName.replaceAll(/["\\\r\n<>]/g, '').slice(0, 70)}" <${address}>`;
+}
+
+/** The mail settings `withProductSender` reads. */
+export interface ProductSenderSettings {
+  ASSISTANT_EMAIL_FROM?: string;
+  ASSISTANT_EMAIL_REPLY_TO?: string;
+  MAIL_FROM_NAME_BOT?: string;
+}
+
+/**
+ * ORNGBOT-REBRAND-PLAN BR1.3: a bot account's email comes from the bot product's own address (`ASSISTANT_EMAIL_FROM`,
+ * its own sending domain) and name, with its own Reply-To. Without that address: `EMAIL_FROM`'s address under the bot
+ * product's name, as before. What the caller set itself wins.
+ */
+export function withProductSender(message: MailMessage, mail: ProductSenderSettings): MailMessage {
+  if (message.product !== 'bot') return message;
+  const from = message.from ?? mail.ASSISTANT_EMAIL_FROM;
+  const fromName =
+    message.fromName ??
+    mail.MAIL_FROM_NAME_BOT ??
+    (mail.ASSISTANT_EMAIL_FROM ? undefined : ASSISTANT_PRODUCT_NAME);
+  const replyTo = message.replyTo ?? mail.ASSISTANT_EMAIL_REPLY_TO;
+  return {
+    ...message,
+    ...(from ? { from } : {}),
+    ...(fromName ? { fromName } : {}),
+    ...(replyTo ? { replyTo } : {}),
+  };
 }
 
 export interface MailTransport {

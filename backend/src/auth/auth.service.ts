@@ -2,7 +2,6 @@ import { BuilderChatPolicy } from '../platform/builder-chat.policy';
 import { createHash, randomBytes } from 'node:crypto';
 import {
   type AccountProduct,
-  ASSISTANT_PRODUCT_NAME,
   type AuthSession,
   isReturnPathFor,
   type LoginRequest,
@@ -607,17 +606,14 @@ export class AuthService implements OnApplicationShutdown {
     const sending = sendMailSafely(this.mail, {
       ...message,
       to: user.email,
-      ...(user.product === 'bot' ? { fromName: this.botSenderName() } : {}),
+      // ORNGBOT-REBRAND-PLAN BR1.3: the transport picks the bot product's own sender.
+      product: user.product,
     }).finally(() => this.sending.delete(sending));
     this.sending.add(sending);
   }
 
   async onApplicationShutdown(): Promise<void> {
     await Promise.allSettled(this.sending);
-  }
-
-  private botSenderName(): string {
-    return this.config.get('mail').MAIL_FROM_NAME_BOT ?? ASSISTANT_PRODUCT_NAME;
   }
 
   private issueEmailToken(userId: string, type: EmailTokenType, ttlMs: number): Promise<string> {

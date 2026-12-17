@@ -1,3 +1,4 @@
+import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import type {
   AssistantLead,
   AssistantSource,
@@ -51,7 +52,7 @@ export class OrngBotClient {
       throw new OrngBotApiError(
         res.status,
         json?.error?.code ?? `http_${res.status}`,
-        json?.error?.message ?? `OrngBot answered ${res.status}.`,
+        json?.error?.message ?? `${ASSISTANT_PRODUCT_NAME} answered ${res.status}.`,
       );
     }
     return json as T;

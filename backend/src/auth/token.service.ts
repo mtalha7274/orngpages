@@ -28,7 +28,7 @@ export const REFRESH_COOKIE_NAME = 'orngpages_rt';
  * host-only on its own host anyway; locally both run on `localhost` (cookies ignore ports), so a separate name keeps
  * the sessions apart.
  */
-export const ASSISTANT_REFRESH_COOKIE_NAME = 'orngbot_rt';
+export const ASSISTANT_REFRESH_COOKIE_NAME = 'bot_rt';
 
 /** The refresh cookie of an account's product. */
 export function refreshCookieNameFor(product: AccountProduct): string {

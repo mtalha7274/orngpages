@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { ORNGBOT_ALLOWED_DOMAINS } from './limits';
 
 /**
- * OrngBot's public API (`/api/v1/public/…`, `Authorization: Bearer obk_…`) as OrngPages' Chatbot tab uses it: the
+ * OrngBot's public API (`/api/v1/public/…`, `Authorization: Bearer kyb_…`) as OrngPages' Chatbot tab uses it: the
  * fields its client reads, and the requests it sends. OrngBot answers with more; those are ignored here. OrngBot's own
  * schemas (hosted) are checked against these, so the API can't drift away from what this side reads.
  */

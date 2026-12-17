@@ -254,7 +254,15 @@ export class NotificationsProcessor extends WorkerHost {
         return;
     }
 
-    await this.mail.send({ to: user.email, subject, replyTo, fromName, ...rendered });
+    // ORNGBOT-REBRAND-PLAN BR1.3: a bot account's email comes from the bot product's own sender, never ours by name.
+    await this.mail.send({
+      to: user.email,
+      subject,
+      replyTo,
+      fromName: user.product === 'bot' ? undefined : fromName,
+      product: user.product,
+      ...rendered,
+    });
     await this.notifications.markEmailSent(notification.id);
   }
 

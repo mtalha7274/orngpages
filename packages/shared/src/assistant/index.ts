@@ -1,9 +1,9 @@
 /**
- * OrngBot, as OrngPages sees it. OrngBot (the chat assistant for any website, hosted at bot.orngpages.com) lives in the
- * hosted product and defines its own schemas there; the core talks to it only over its public API, like any other
- * platform (Connect with OrngBot, then `/api/v1/public/…` with the key). This module holds just what the core uses:
- * the project's Chatbot tab and its connect flow (`./chatbot`), the token the connect flow gets, and OrngBot's public
- * API as far as the Chatbot tab reads and sends it (`./public-api`). Extra fields OrngBot answers with are ignored.
+ * The chatbot (`ASSISTANT_PRODUCT_NAME`, hosted at kybot.dev), as OrngPages sees it. It lives in the hosted product and
+ * defines its own schemas there; the core talks to it only over its public API, like any other platform (Connect, then
+ * `/api/v1/public/…` with the key). This module holds just what the core uses: the project's Chatbot tab and its
+ * connect flow (`./chatbot`), the token the connect flow gets, and the public API as far as the Chatbot tab reads and
+ * sends it (`./public-api`). Extra fields it answers with are ignored.
  */
 
 export * from './public-api';
