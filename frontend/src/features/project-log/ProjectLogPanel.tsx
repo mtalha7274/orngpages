@@ -383,6 +383,7 @@ export function ProjectLogPanel({
   anotherOpen = false,
   onToggleAnother,
   composer,
+  menu,
   onSendNow,
 }: {
   projectId: string;
@@ -396,6 +397,8 @@ export function ProjectLogPanel({
   onToggleAnother?: () => void;
   /** YA3.3: the message field at the bottom, under an open question. */
   composer?: ReactNode;
+  /** The top bar's menu. */
+  menu?: ReactNode;
   /** YA4: "Send now" on a queued message of the viewer's own opens the line to paste into their AI. */
   onSendNow?: () => void;
 }) {
@@ -700,6 +703,7 @@ export function ProjectLogPanel({
                 <span className="text-muted-foreground">No AI connected yet</span>
               )}
             </p>
+            {menu}
             <HeaderButton
               label="Download log"
               disabled={entries.length === 0}

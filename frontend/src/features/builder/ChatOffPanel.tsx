@@ -14,6 +14,7 @@ import { ConnectYourAi } from '@/features/mcp/ConnectYourAi';
 import { projectLogQuery } from '@/features/project-log/api';
 import { LogComposer, type LogComposerHandle } from '@/features/project-log/LogComposer';
 import { ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
+import { SendNowPopup } from '@/features/project-log/SendNowPopup';
 import { can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { cn } from '@/lib/utils';
@@ -161,6 +162,14 @@ function YourAiLog({
   const names = [...new Set(log.data?.connections.map((connection) => connection.clientName))];
   const now = useNow();
   const working = (log.data?.working ?? []).find((entry) => workingState(entry, now) === 'working');
+  // YOUR-AI-PLAN YA4 (you, 2026-12-17): a sent message is queued for the AI; its "Send now" opens the line to paste
+  // into the AI to have it read it at once. As things stood at the click, so it doesn't change while open.
+  const [popup, setPopup] = useState<{ working: boolean } | null>(null);
+  const [popupOpen, setPopupOpen] = useState(false);
+  const sendNow = () => {
+    setPopup({ working: Boolean(working) });
+    setPopupOpen(true);
+  };
   const locked = impersonating
     ? 'Signed in as the owner: you can read their messages, not send one'
     : !can(project, 'chat')
@@ -223,7 +232,16 @@ function YourAiLog({
             />
           )
         }
+        onSendNow={canConnect && names.length > 0 ? sendNow : undefined}
       />
+      {popup && (
+        <SendNowPopup
+          open={popupOpen}
+          onOpenChange={setPopupOpen}
+          projectName={project.name}
+          working={popup.working}
+        />
+      )}
     </div>
   );
 }
