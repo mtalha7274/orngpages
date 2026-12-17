@@ -29,7 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDraftPrefillStore } from '@/features/agent/draft-store';
 import { Switch } from '@/features/app/ProductSheet';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useCanAskAi } from '@/features/auth/hooks';
 import { CapabilityOff } from '@/features/capabilities/CapabilityOff';
 import { useProject } from '@/features/projects/use-project';
 import {
@@ -296,7 +296,8 @@ function Overview({
   const project = useProject();
   const prefill = useDraftPrefillStore((state) => state.prefill);
   // MCP-FIRST-PLAN MF1: the "with AI" fixes need the AI chat.
-  const builderChat = useBuilderChat();
+  // YOUR-AI-PLAN YA3.6: the AI chat, or the message field to the owner's own AI.
+  const builderChat = useCanAskAi();
   const settings = useSettingsMutation();
   // The check is quick; spin for at least a second so pressing it visibly does something.
   const [pressed, setPressed] = useState(false);
@@ -510,7 +511,8 @@ function FindingRow({
 }) {
   const project = useProject();
   const prefill = useDraftPrefillStore((state) => state.prefill);
-  const builderChat = useBuilderChat();
+  // YOUR-AI-PLAN YA3.6: the AI chat, or the message field to the owner's own AI.
+  const builderChat = useCanAskAi();
   const settings = useSettingsMutation();
   const [redirecting, setRedirecting] = useState(false);
   const impact = IMPACT[finding.impact];
@@ -534,7 +536,15 @@ function FindingRow({
             type="button"
             variant="outline"
             size="sm"
-            onClick={() => prefill(fix.message, project.id)}
+            onClick={() =>
+              prefill(fix.message, project.id, [
+                {
+                  type: 'check',
+                  label: finding.title.slice(0, 200),
+                  detail: finding.detail.slice(0, 1_000),
+                },
+              ])
+            }
           >
             Fix with AI
           </Button>

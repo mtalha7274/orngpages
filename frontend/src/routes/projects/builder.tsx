@@ -19,7 +19,7 @@ import { LeaveCodeGuard } from '@/features/code/LeaveCodeGuard';
 import { useProject } from '@/features/projects/use-project';
 import { askOwner, can, canOpenPanelTab } from '@/features/projects/access';
 import { toast } from '@/lib/toast';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useCanAskAi } from '@/features/auth/hooks';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 const DESKTOP_QUERY = '(min-width: 1024px)';
@@ -35,7 +35,7 @@ export function Component() {
   // OS1.3.7: the hosted product's plan banner; none self-hosted.
   const BuilderBanner = edition().billing?.BuilderBanner;
   const project = useProject();
-  const builderChat = useBuilderChat();
+  const canAskAi = useCanAskAi();
   const isDesktop = useMediaQuery(DESKTOP_QUERY);
   const isTabletUp = useMediaQuery(TABLET_UP_QUERY);
   const sessions = useCurrentSession(project.id);
@@ -78,8 +78,8 @@ export function Component() {
   // sent, so the owner decides.
   useEffect(() => {
     const ask = searchParams.get('ask')?.trim().slice(0, 2000);
-    // MCP-FIRST-PLAN MF1: with the AI chat off there's no composer to type it into; the param is still dropped.
-    if (ask && builderChat) {
+    // YOUR-AI-PLAN YA3.6: typed into the chat, or the message field to the owner's own AI.
+    if (ask && canAskAi) {
       useDraftPrefillStore.getState().prefill(ask, project.id);
     }
     if (searchParams.has('welcome') || searchParams.has('ask')) {

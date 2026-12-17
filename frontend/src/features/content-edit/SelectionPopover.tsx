@@ -15,7 +15,7 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { validateImageFile } from '@/features/assets/upload';
 import { useDraftPrefillStore } from '@/features/agent/draft-store';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useCanAskAi } from '@/features/auth/hooks';
 import { useUndoChangeSet } from '@/features/agent/use-undo-change-set';
 import type { PreviewCommand, PreviewRect } from '@/features/preview/preview-types';
 import { projectQuery } from '@/features/projects/api';
@@ -98,8 +98,8 @@ export function SelectionPopover({
   onClose,
 }: SelectionPopoverProps) {
   const queryClient = useQueryClient();
-  // MCP-FIRST-PLAN MF1.5: without the AI chat, nothing here hands work to it.
-  const builderChat = useBuilderChat();
+  // YOUR-AI-PLAN YA3.6: the AI chat, or the message field to the owner's own AI.
+  const builderChat = useCanAskAi();
   const { undo } = useUndoChangeSet(projectId);
   const project = useQuery(projectQuery(projectId)).data;
   const siteBase = project

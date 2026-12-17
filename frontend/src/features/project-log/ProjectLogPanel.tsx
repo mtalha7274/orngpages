@@ -4,7 +4,10 @@ import { PRODUCT_NAME } from '@repo/shared';
 import {
   groupEntries,
   hostForClient,
+  type LogAttachmentDto,
   type LogItem,
+  type LogRef,
+  type OwnerMessageData,
   spanText,
   type LogCard,
   type LogEntryDto,
@@ -14,6 +17,7 @@ import {
 } from '@repo/shared/mcp';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Download, FileText, Globe, Info, Plus, Undo2 } from 'lucide-react';
+import { can } from '@/features/projects/access';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { ShimmerText } from '@/components/common/ShimmerText';
@@ -43,8 +47,11 @@ import {
   redoMany,
   revertMany,
   undoMemberPublish,
+  withdrawLogMessage,
 } from './api';
 import { ChangeCard } from './ChangeCard';
+import { MessageAttachments } from './LogAttachments';
+import { RefChip } from './LogComposer';
 
 export { groupEntries, spanText };
 
@@ -88,12 +95,30 @@ function openCard(entries: readonly LogEntryDto[]): { entry: LogEntryDto; card: 
   return null;
 }
 
-function Waiting({ entry, app }: { entry: LogEntryDto; app: string | null }) {
+/** YA3.5: a read message with no reply and no change from the app after this long says its answer is in the app. */
+const ANSWERED_ELSEWHERE_MS = 5 * 60_000;
+
+function Waiting({
+  entry,
+  app,
+  message,
+}: {
+  entry: LogEntryDto;
+  app: string | null;
+  message?: OwnerMessageView;
+}) {
   if (entry.readAt) {
     return (
-      <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
-        <Check aria-hidden className="size-3" /> Read by {entry.readBy ?? 'your AI'}
-      </p>
+      <>
+        <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
+          <Check aria-hidden className="size-3" /> Read by {entry.readBy ?? 'your AI'}
+        </p>
+        {message?.answeredElsewhere && (
+          <p className="mt-0.5 text-right text-xs text-muted-foreground">
+            {entry.readBy ?? 'Your AI'} read this. Its answer is in {entry.readBy ?? 'your AI'}.
+          </p>
+        )}
+      </>
     );
   }
   return (
@@ -120,25 +145,80 @@ function Waiting({ entry, app }: { entry: LogEntryDto; app: string | null }) {
         iconOnly
         variant="ghost"
       />
+      {message?.onWithdraw && (
+        // YA1.6: taken back while no AI has read it.
+        <button
+          type="button"
+          className="ml-1 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+          disabled={message.withdrawing}
+          onClick={message.onWithdraw}
+        >
+          Withdraw
+        </button>
+      )}
     </p>
   );
 }
 
+/** YA3.5: what an owner message shows beyond its words: what it points at, its files, and what can be done with it. */
+export interface OwnerMessageView {
+  projectId: string;
+  attachments: readonly LogAttachmentDto[];
+  /** May add a sent image to the site's images (the edit right). */
+  canSave: boolean;
+  /** Read, with nothing from the app since, for a while: its answer is in the app's own chat. */
+  answeredElsewhere: boolean;
+  onWithdraw?: () => void;
+  withdrawing?: boolean;
+}
+
 /** The owner's words: written here, or asked in the app's own chat and posted by it (a request). */
-function OwnerBubble({ entry, app }: { entry: LogEntryDto; app: string | null }) {
+function OwnerBubble({
+  entry,
+  app,
+  message,
+}: {
+  entry: LogEntryDto;
+  app: string | null;
+  message?: OwnerMessageView;
+}) {
+  const data = entry.data as OwnerMessageData;
+  const refs: LogRef[] = data.refs ?? [];
+  const withdrawn = Boolean(data.withdrawnAt);
   return (
     <div className="flex flex-col items-end">
-      <div className="max-w-[85%] rounded-2xl bg-muted px-3 py-2 text-sm whitespace-pre-wrap">
+      {refs.length > 0 && (
+        <div className="mb-1 flex max-w-[85%] flex-wrap justify-end gap-1">
+          {refs.map((logRef) => (
+            <RefChip key={JSON.stringify(logRef)} logRef={logRef} />
+          ))}
+        </div>
+      )}
+      <div
+        className={cn(
+          'max-w-[85%] rounded-2xl bg-muted px-3 py-2 text-sm whitespace-pre-wrap transition-opacity duration-300 motion-reduce:transition-none',
+          withdrawn && 'opacity-60',
+        )}
+      >
         {entry.text}
       </div>
+      {message && (
+        <MessageAttachments
+          projectId={message.projectId}
+          attachments={message.attachments}
+          canSave={message.canSave && !withdrawn}
+        />
+      )}
       {entry.actorName && (
         // TEAMS-PLAN TM3: written by someone the project is shared with.
         <p className="mt-1 text-xs text-muted-foreground">{entry.actorName}</p>
       )}
       {entry.kind === 'REQUEST' ? (
         <p className="mt-1 text-xs text-muted-foreground">In {entry.clientName ?? 'your AI'}</p>
+      ) : withdrawn ? (
+        <p className="mt-1 text-xs text-muted-foreground">Withdrawn</p>
       ) : (
-        <Waiting entry={entry} app={app} />
+        <Waiting entry={entry} app={app} message={message} />
       )}
     </div>
   );
@@ -211,10 +291,13 @@ export function LogEntryView({
   entry,
   app,
   publish,
+  message,
 }: {
   entry: LogEntryDto;
   app: string | null;
   publish?: PublishUndo;
+  /** YA3.5: an owner message's references, files and actions. */
+  message?: OwnerMessageView;
 }) {
   if (entry.kind === 'NOTE') return <NoteRow entry={entry} />;
   if (entry.author === 'SYSTEM' && entry.data.memberChange === 'publish') {
@@ -229,7 +312,7 @@ export function LogEntryView({
     );
   }
   if (entry.author === 'OWNER' || entry.kind === 'REQUEST') {
-    return <OwnerBubble entry={entry} app={app} />;
+    return <OwnerBubble entry={entry} app={app} message={message} />;
   }
   if (entry.kind === 'CARD') {
     const card = entry.data as unknown as LogCard;
@@ -247,7 +330,8 @@ export function LogEntryView({
   }
   return (
     <div className="text-sm">
-      <p className="mb-1 text-xs text-muted-foreground">
+      <p className="mb-1 flex items-center gap-1.5 text-xs text-muted-foreground">
+        {entry.clientName && <ClientLogo name={entry.clientName} className="size-3.5" />}
         {entry.clientName
           ? `${entry.clientName}${entry.actorName ? ` (${entry.actorName})` : ''}`
           : (entry.actorName ?? 'Your AI')}
@@ -307,6 +391,7 @@ export function ProjectLogPanel({
   another,
   anotherOpen = false,
   onToggleAnother,
+  composer,
 }: {
   projectId: string;
   /** Shown above the log and scrolled with it (the connect card), so who is at work always stays in view. */
@@ -317,6 +402,8 @@ export function ProjectLogPanel({
   anotherOpen?: boolean;
   /** "Connect another AI" in the top bar (left out while the first connect card shows). */
   onToggleAnother?: () => void;
+  /** YA3.3: the message field at the bottom, under an open question. */
+  composer?: ReactNode;
 }) {
   const queryClient = useQueryClient();
   const query = useQuery(projectLogQuery(projectId));
@@ -324,7 +411,8 @@ export function ProjectLogPanel({
   const [olderBefore, setOlderBefore] = useState<string | null | undefined>(undefined);
   // MF4.9: each app's newest work line shimmers while it's at work on it.
   const working = query.data?.working ?? [];
-  const tick = useTick(15_000, working.length > 0);
+  // Every 15 s while an app works; every minute otherwise (YA3.5's "its answer is in the app" line).
+  const tick = useTick(working.length > 0 ? 15_000 : 60_000, true);
   const busy = new Set(
     working
       .filter((entry) => workingState(entry, tick) === 'working')
@@ -372,20 +460,45 @@ export function ProjectLogPanel({
     }
   };
 
+  // YA1.6: taking back a message no AI has read yet.
+  const [withdrawing, setWithdrawing] = useState<string | null>(null);
+  const withdraw = async (entryId: string) => {
+    setWithdrawing(entryId);
+    try {
+      await withdrawLogMessage(projectId, entryId);
+      toast.success('Withdrawn');
+    } catch (error) {
+      toast.error(
+        isApiError(error) && error.status === 409
+          ? 'Your AI already read it.'
+          : isApiError(error) && error.status === 404
+            ? 'Only the person who wrote it can withdraw it.'
+            : "That didn't work. Please try again.",
+      );
+    } finally {
+      setWithdrawing(null);
+      await refresh();
+    }
+  };
+
   if (query.isError) {
     return (
-      <div
-        ref={scroller}
-        className="min-h-0 flex-1 overflow-y-auto"
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
-        }}
-      >
-        {lead}
-        <div className="p-3">
-          <InlineError message="The log didn't load." onRetry={() => void query.refetch()} />
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div
+          ref={scroller}
+          className="min-h-0 flex-1 overflow-y-auto"
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+          }}
+        >
+          {lead}
+          <div className="p-3">
+            <InlineError message="The log didn't load." onRetry={() => void query.refetch()} />
+          </div>
         </div>
+        {/* The owner can still write while the log is down (YA3.3). */}
+        {composer}
       </div>
     );
   }
@@ -401,6 +514,37 @@ export function ProjectLogPanel({
     liveDeploymentId: page?.liveDeploymentId ?? null,
     pending: publishUndoing,
     onUndo: (deploymentId) => void undoPublish(deploymentId),
+  };
+  const attachmentsOf = new Map<string, LogAttachmentDto[]>();
+  for (const attachment of page?.attachments ?? []) {
+    if (!attachment.entryId) continue;
+    attachmentsOf.set(attachment.entryId, [
+      ...(attachmentsOf.get(attachment.entryId) ?? []),
+      attachment,
+    ]);
+  }
+  const owner = Boolean(project.data) && !project.data?.access;
+  const canSave = project.data ? can(project.data, 'edit') : false;
+  const canWrite = project.data ? can(project.data, 'chat') : false;
+  const messageView = (entry: LogEntryDto): OwnerMessageView | undefined => {
+    if (entry.author !== 'OWNER' || entry.kind !== 'MESSAGE') return undefined;
+    const readAt = entry.readAt ? Date.parse(entry.readAt) : null;
+    const answeredElsewhere =
+      readAt !== null &&
+      tick - readAt > ANSWERED_ELSEWHERE_MS &&
+      !entries.some((other) => other.author === 'APP' && Date.parse(other.createdAt) > readAt);
+    return {
+      projectId,
+      attachments: attachmentsOf.get(entry.id) ?? [],
+      canSave,
+      answeredElsewhere,
+      // The writer or the owner (the server decides; a member sees it on their own words).
+      onWithdraw:
+        canWrite && !entry.readAt && (owner || Boolean(entry.actorName))
+          ? () => void withdraw(entry.id)
+          : undefined,
+      withdrawing: withdrawing === entry.id,
+    };
   };
   // With the connect card above and nothing in the log yet, the card says it all (connected or not).
   const quiet = Boolean(lead) && entries.length === 0 && !before;
@@ -586,9 +730,11 @@ export function ProjectLogPanel({
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : quiet ? null : entries.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {app
-                ? 'Your AI’s changes show here, each with a picture and Undo.'
-                : 'Connect your AI to start. Its changes show here, each with a picture and Undo.'}
+              {composer
+                ? `Tell ${app ?? 'your AI'} what to build or change. It reads your messages here, and its changes show here with a picture and Undo.`
+                : app
+                  ? 'Your AI’s changes show here, each with a picture and Undo.'
+                  : 'Connect your AI to start. Its changes show here, each with a picture and Undo.'}
             </p>
           ) : (
             groupEntries(entries).map((item, index, items) =>
@@ -612,7 +758,13 @@ export function ProjectLogPanel({
                   undoing={undoing || cardUndoing}
                 />
               ) : (
-                <LogEntryView key={item.entry.id} entry={item.entry} app={app} publish={publish} />
+                <LogEntryView
+                  key={item.entry.id}
+                  entry={item.entry}
+                  app={app}
+                  publish={publish}
+                  message={messageView(item.entry)}
+                />
               ),
             )
           )}
@@ -658,6 +810,7 @@ export function ProjectLogPanel({
           }
         />
       ) : null}
+      {composer}
     </div>
   );
 }

@@ -1,14 +1,20 @@
+import { workingState } from '@repo/shared/mcp';
 import { useQuery } from '@tanstack/react-query';
 import { Bot } from 'lucide-react';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { AgentChatPanel } from '@/features/agent/components/AgentChatPanel';
 import { ChatTools } from '@/features/agent/components/ChatTools';
+import { DropOverlay, useFileDrop } from '@/features/agent/components/FileDrop';
 import type { useCurrentSession } from '@/features/agent/use-sessions';
+import { useNow } from '@/features/agent/build-status';
+import { useAuthStore } from '@/features/auth/auth-store';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
 import { ConnectYourAi } from '@/features/mcp/ConnectYourAi';
 import { projectLogQuery } from '@/features/project-log/api';
+import { LogComposer, type LogComposerHandle } from '@/features/project-log/LogComposer';
 import { ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
+import { can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { cn } from '@/lib/utils';
 import type { useSectionSelect } from './use-section-select';
@@ -105,7 +111,12 @@ function ChatTabs({ canConnect, ...props }: ChatSlotProps & { canConnect: boolea
           <AgentChatPanel {...props} />
         </>
       ) : tab === 'log' ? (
-        <YourAiLog key={props.projectId} projectId={props.projectId} canConnect={canConnect} />
+        <YourAiLog
+          key={props.projectId}
+          projectId={props.projectId}
+          select={props.select}
+          canConnect={canConnect}
+        />
       ) : null}
     </div>
   );
@@ -117,10 +128,12 @@ function ChatTabs({ canConnect, ...props }: ChatSlotProps & { canConnect: boolea
  */
 function YourAiLog({
   projectId,
+  select,
   lead,
   canConnect = true,
 }: {
   projectId: string;
+  select: ReturnType<typeof useSectionSelect>;
   lead?: ReactNode;
   /** TM7.3: false shows the timeline alone, with no connect card and no "+" (the account can't connect an AI). */
   canConnect?: boolean;
@@ -141,46 +154,77 @@ function YourAiLog({
     else if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setAdding(false);
     else setClosing(true);
   };
+  // YOUR-AI-PLAN YA3.3: the field to the owner's own AI, and files dropped anywhere on the panel.
+  const composer = useRef<LogComposerHandle>(null);
+  const drop = useFileDrop((files) => composer.current?.addFiles(files));
+  const impersonating = useAuthStore((state) => state.impersonation !== null);
+  const names = [...new Set(log.data?.connections.map((connection) => connection.clientName))];
+  const now = useNow();
+  const working = (log.data?.working ?? []).find((entry) => workingState(entry, now) === 'working');
+  const locked = impersonating
+    ? 'Signed in as the owner: you can read their messages, not send one'
+    : !can(project, 'chat')
+      ? 'Your role on this project can’t message its AI'
+      : undefined;
   return (
-    <ProjectLogPanel
-      // Another project (the AI made one, MF3.8) starts its own log: no earlier entries carried over.
-      key={projectId}
-      projectId={projectId}
-      // MF3.9: the log's "+" turns into a cross while the card for one more app is open below its top bar.
-      onToggleAnother={canConnect && appStarted ? toggleAnother : undefined}
-      anotherOpen={adding && !closing}
-      another={
-        appStarted &&
-        adding && (
-          <div
-            inert={closing || undefined}
-            className={cn(
-              'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
-              'starting:grid-rows-[0fr] starting:opacity-0',
-              closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
-            )}
-            onTransitionEnd={(event) => {
-              if (closing && event.target === event.currentTarget) {
-                setAdding(false);
-                setClosing(false);
-              }
-            }}
-          >
-            <div className="min-h-0 overflow-hidden border-b border-separator">
-              <ConnectYourAi projectId={projectId} projectName={project.name} another />
+    <div className="relative flex min-h-0 flex-1 flex-col" {...(canConnect ? drop.handlers : {})}>
+      {canConnect && drop.dragging && <DropOverlay />}
+      <ProjectLogPanel
+        // Another project (the AI made one, MF3.8) starts its own log: no earlier entries carried over.
+        key={projectId}
+        projectId={projectId}
+        // MF3.9: the log's "+" turns into a cross while the card for one more app is open below its top bar.
+        onToggleAnother={canConnect && appStarted ? toggleAnother : undefined}
+        anotherOpen={adding && !closing}
+        another={
+          appStarted &&
+          adding && (
+            <div
+              inert={closing || undefined}
+              className={cn(
+                'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
+                'starting:grid-rows-[0fr] starting:opacity-0',
+                closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
+              )}
+              onTransitionEnd={(event) => {
+                if (closing && event.target === event.currentTarget) {
+                  setAdding(false);
+                  setClosing(false);
+                }
+              }}
+            >
+              <div className="min-h-0 overflow-hidden border-b border-separator">
+                <ConnectYourAi projectId={projectId} projectName={project.name} another />
+              </div>
             </div>
-          </div>
-        )
-      }
-      lead={
-        <>
-          {canConnect && !appStarted && (
-            <ConnectYourAi projectId={projectId} projectName={project.name} />
-          )}
-          {lead}
-        </>
-      }
-    />
+          )
+        }
+        lead={
+          <>
+            {canConnect && !appStarted && (
+              <ConnectYourAi projectId={projectId} projectName={project.name} />
+            )}
+            {lead}
+          </>
+        }
+        composer={
+          canConnect && (
+            <LogComposer
+              ref={composer}
+              projectId={projectId}
+              app={names.length === 1 ? names[0]! : null}
+              workingApp={working?.clientName ?? null}
+              refs={select.logRefs}
+              onAddRefs={select.addLogRefs}
+              onRemoveRef={select.removeLogRef}
+              onClearRefs={select.clearLogRefs}
+              focusNonce={select.focusNonce}
+              locked={locked}
+            />
+          )
+        }
+      />
+    </div>
   );
 }
 
@@ -224,7 +268,7 @@ export function ChatOffPanel({ projectId, sessions, select }: ChatSlotProps) {
         </div>
       )}
       {canConnect ? (
-        <YourAiLog projectId={projectId} lead={showEarlierButton} />
+        <YourAiLog projectId={projectId} select={select} lead={showEarlierButton} />
       ) : (
         <>
           <section className="m-3 rounded-xl border border-separator bg-card p-4">
@@ -239,7 +283,7 @@ export function ChatOffPanel({ projectId, sessions, select }: ChatSlotProps) {
           </section>
           {showEarlierButton}
           {/* TM7.3: a shared project's timeline, with no connect card. */}
-          {team && <YourAiLog projectId={projectId} canConnect={false} />}
+          {team && <YourAiLog projectId={projectId} select={select} canConnect={false} />}
         </>
       )}
     </div>

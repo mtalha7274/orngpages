@@ -172,13 +172,83 @@ export function ChangeCard({
   };
   // 2026-12-08 (you: "more human readable"): sentences, not a list of parts; the time is in the header.
   const summary = cardSentence(entries);
+  // A short reply shows whole, like the chat's; a long one opens from six lines.
+  const longReply = Boolean(reply && reply.text.length > 600);
+
+  // YOUR-AI-PLAN YA3.2: like the chat: the app's reply in full under its name, then what it changed as one compact
+  // row (a small picture, the words, Undo), the details a click away.
+  const row = (picture || summary || working || lastNote || target) && (
+    <div className="mt-2 flex animate-in gap-2.5 rounded-lg border border-separator bg-card/40 p-2 duration-300 fade-in motion-reduce:animate-none">
+      {picture && (
+        <button
+          type="button"
+          aria-label="Show on page"
+          className="block w-24 shrink-0 self-start overflow-hidden rounded-md border border-separator"
+          onClick={show}
+        >
+          <img
+            src={picture.url}
+            alt={`The page after ${app}'s changes`}
+            loading="lazy"
+            onError={() => setBrokenUrl(picture.url)}
+            className="aspect-[16/10] w-full object-cover object-top"
+          />
+        </button>
+      )}
+      <div className="min-w-0 flex-1">
+        {summary ? (
+          <p className="text-sm">{working ? <ShimmerText slow>{summary}</ShimmerText> : summary}</p>
+        ) : (
+          working && (
+            <p className="text-sm">
+              <ShimmerText slow>Working</ShimmerText>
+            </p>
+          )
+        )}
+        {lastNote && !expanded && (
+          <div className="mt-1 text-sm text-muted-foreground [&_p]:my-0">
+            {working ? (
+              <ShimmerText slow block>
+                <MarkdownText text={lastNote.text} />
+              </ShimmerText>
+            ) : (
+              <MarkdownText text={lastNote.text} />
+            )}
+          </div>
+        )}
+        <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
+          <button
+            type="button"
+            className="flex items-center gap-1 hover:text-foreground"
+            aria-expanded={expanded}
+            onClick={toggleDetails}
+          >
+            <ChevronRight
+              aria-hidden
+              className={cn(
+                'size-3.5 transition-transform duration-200 motion-reduce:transition-none',
+                expanded && 'rotate-90',
+              )}
+            />
+            Details
+          </button>
+          {target && !picture && (
+            <button
+              type="button"
+              className="flex items-center gap-1 hover:text-foreground"
+              onClick={show}
+            >
+              <Eye aria-hidden className="size-3.5" />
+              Show on page
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 
   return (
-    <article
-      aria-label={`${app}'s changes`}
-      aria-busy={working || undefined}
-      className="rounded-xl border border-separator bg-card/40 p-3 text-sm"
-    >
+    <article aria-label={`${app}'s changes`} aria-busy={working || undefined} className="text-sm">
       <header className="flex items-center gap-2">
         <AppLogo host={hostForClient(app) ?? { id: 'generic', name: app }} className="size-4" />
         <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
@@ -212,91 +282,33 @@ export function ChangeCard({
           </Button>
         )}
       </header>
-      {picture && (
-        <button
-          type="button"
-          aria-label="Show on page"
-          className="mt-2 block w-full overflow-hidden rounded-lg border border-separator"
-          onClick={show}
-        >
-          <img
-            src={picture.url}
-            alt={`The page after ${app}'s changes`}
-            loading="lazy"
-            onError={() => setBrokenUrl(picture.url)}
-            className="aspect-[16/10] w-full object-cover object-top"
-          />
-        </button>
-      )}
-      {summary ? (
-        <p className="mt-2 text-sm">
-          {working ? <ShimmerText slow>{summary}</ShimmerText> : summary}
-        </p>
-      ) : (
-        working && (
-          <p className="mt-2 text-sm">
-            <ShimmerText slow>Working</ShimmerText>
-          </p>
-        )
-      )}
-      {lastNote && !expanded && (
-        <div className="mt-1.5 text-sm text-muted-foreground [&_p]:my-0">
-          {working ? (
-            <ShimmerText slow block>
-              <MarkdownText text={lastNote.text} />
-            </ShimmerText>
-          ) : (
-            <MarkdownText text={lastNote.text} />
-          )}
-        </div>
-      )}
       {reply && (
-        <div
-          ref={replyRef}
-          style={{ maxHeight: replyMore.maxHeight }}
-          onTransitionEnd={replyMore.onTransitionEnd}
-          className={cn(
-            'mt-2 overflow-hidden border-l-2 border-separator pl-2.5 text-sm transition-[max-height] duration-300 ease-out motion-reduce:transition-none [&_p]:my-1',
-            replyMore.clamped && 'line-clamp-3',
+        <>
+          <div
+            ref={replyRef}
+            data-reply
+            style={{ maxHeight: replyMore.maxHeight }}
+            onTransitionEnd={replyMore.onTransitionEnd}
+            className={cn(
+              'mt-1 overflow-hidden text-sm transition-[max-height] duration-300 ease-out motion-reduce:transition-none [&_p]:my-1',
+              longReply && replyMore.clamped && 'line-clamp-6',
+            )}
+          >
+            <MarkdownText text={reply.text} />
+          </div>
+          {longReply && (
+            <button
+              type="button"
+              className="mt-0.5 text-xs text-muted-foreground hover:text-foreground"
+              aria-expanded={replyMore.more}
+              onClick={replyMore.toggle}
+            >
+              {replyMore.more ? 'Less' : 'More'}
+            </button>
           )}
-        >
-          <MarkdownText text={reply.text} />
-        </div>
+        </>
       )}
-      <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
-        <button
-          type="button"
-          className="flex items-center gap-1 hover:text-foreground"
-          aria-expanded={expanded}
-          onClick={toggleDetails}
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn('size-3.5 transition-transform duration-200', expanded && 'rotate-90')}
-          />
-          Details
-        </button>
-        {target && !picture && (
-          <button
-            type="button"
-            className="flex items-center gap-1 hover:text-foreground"
-            onClick={show}
-          >
-            <Eye aria-hidden className="size-3.5" />
-            Show on page
-          </button>
-        )}
-        {reply && reply.text.length > 240 && (
-          <button
-            type="button"
-            className="hover:text-foreground"
-            aria-expanded={replyMore.more}
-            onClick={replyMore.toggle}
-          >
-            {replyMore.more ? 'Less' : 'More'}
-          </button>
-        )}
-      </div>
+      {row}
       {open && (
         <div
           inert={closing || undefined}

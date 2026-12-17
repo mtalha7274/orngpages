@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useDraftPrefillStore } from '@/features/agent/draft-store';
 import { analyticsQuery, liveVisitorsQuery } from '@/features/analytics/api';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useCanAskAi } from '@/features/auth/hooks';
 import { VisitsChart } from '@/features/analytics/VisitsChart';
 import { PanelEmpty } from '@/features/builder/PanelEmpty';
 import { PANEL_TAB_ROW, panelTabClass } from '@/features/builder/panel-tabs';
@@ -346,8 +346,8 @@ function NoVisits({
   liveUrl: string | null | undefined;
   onAsk: () => void;
 }) {
-  // MCP-FIRST-PLAN MF1: with the AI chat off there's no one to ask here.
-  const builderChat = useBuilderChat();
+  // YOUR-AI-PLAN YA3.6: the AI chat, or the message field to the owner's own AI.
+  const builderChat = useCanAskAi();
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     if (!liveUrl) return;
@@ -489,8 +489,8 @@ function Overview({
 
 /** A quiet last row in a card that drafts a message for the AI (credits only if the owner sends it). */
 function AskRow({ label, tip, onClick }: { label: string; tip?: string; onClick: () => void }) {
-  // MCP-FIRST-PLAN MF1: no row at all with the AI chat off.
-  const builderChat = useBuilderChat();
+  // YOUR-AI-PLAN YA3.6: the AI chat, or the message field to the owner's own AI.
+  const builderChat = useCanAskAi();
   if (!builderChat) return null;
   const row = (
     <button

@@ -301,7 +301,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
   });
 
   it('opens a long reply with More and closes it with Less, folding before the cut returns (you, 2026-12-07)', async () => {
-    const long = `Refreshed the homepage. ${'More words about the change. '.repeat(12)}`;
+    const long = `Refreshed the homepage. ${'More words about the change. '.repeat(25)}`;
     serve({
       connections: claude,
       entries: [
@@ -314,17 +314,17 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       ],
     });
     renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
-    const reply = (await screen.findByText(/Refreshed the homepage/)).closest('.border-l-2')!;
-    expect(reply).toHaveClass('line-clamp-3');
+    const reply = (await screen.findByText(/Refreshed the homepage/)).closest('[data-reply]')!;
+    expect(reply).toHaveClass('line-clamp-6');
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(reply).not.toHaveClass('line-clamp-3');
+    expect(reply).not.toHaveClass('line-clamp-6');
     const less = screen.getByRole('button', { name: 'Less' });
     expect(less).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(less);
     // Still open while it folds; the cut returns when the fold ends.
-    expect(reply).not.toHaveClass('line-clamp-3');
+    expect(reply).not.toHaveClass('line-clamp-6');
     fireEvent.transitionEnd(reply);
-    expect(reply).toHaveClass('line-clamp-3');
+    expect(reply).toHaveClass('line-clamp-6');
   });
 
   it("shows what the owner asked in their AI's own chat as their message, and its reply on the work's card", async () => {

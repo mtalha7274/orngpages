@@ -591,7 +591,14 @@ export function CodeEditorPanel({ project }: { project: Project }) {
   /** CE1.5: the chat starts with the file named; on phones the Chat tab comes forward. */
   const askAi = (target: TreeTarget) => {
     const text = target.kind === 'file' ? `In ${target.path}, ` : `In the folder ${target.path}/, `;
-    useDraftPrefillStore.getState().prefill(text, projectId);
+    // YOUR-AI-PLAN YA3.6: the message to the owner's own AI carries the file as a reference too.
+    useDraftPrefillStore
+      .getState()
+      .prefill(
+        text,
+        projectId,
+        target.kind === 'file' ? [{ type: 'file', path: target.path.slice(0, 300) }] : [],
+      );
     if (!tabletUp) {
       void navigate(`/projects/${projectId}`);
     }

@@ -121,8 +121,9 @@ export function Conversation({
   const drop = useFileDrop((files) => composer.current?.addFiles(files));
   const location = useMemo(() => ({ projectId, sessionId }), [projectId, sessionId]);
   // Only a prefill meant for this site (or for whichever site is open) lands here.
+  // A read-only panel (earlier chats beside "Your AI") leaves it to the message field (YOUR-AI-PLAN YA3.6).
   const draftPrefill = useDraftPrefillStore((state) =>
-    state.projectId === null || state.projectId === projectId ? state.text : null,
+    !readOnly && (state.projectId === null || state.projectId === projectId) ? state.text : null,
   );
   const working = chat.status === 'submitted' || chat.status === 'streaming';
   // PLAN-MODE-PLAN PM3 / PRODUCT-REVIEW §2.7: whatever the latest reply asks (a choice, facts, a go-ahead, a key)
