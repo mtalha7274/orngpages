@@ -94,12 +94,10 @@ const ANSWERED_ELSEWHERE_MS = 5 * 60_000;
 
 function Waiting({
   entry,
-  app,
   message,
   copy,
 }: {
   entry: LogEntryDto;
-  app: string | null;
   message?: OwnerMessageView;
   /** The message's copy icon, at the end of the line. */
   copy: ReactNode;
@@ -125,7 +123,8 @@ function Waiting({
     'font-semibold text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground disabled:opacity-50 motion-reduce:transition-none';
   return (
     <p className="mt-1 flex flex-wrap items-center justify-end gap-x-1.5 text-xs text-muted-foreground">
-      <span>Queued for {app ?? 'your AI'}</span>
+      {/* Just "Queued" (you, 2026-12-17): any of the owner's AIs may pick it up. */}
+      <span>Queued</span>
       {message?.onSendNow && (
         <>
           <span aria-hidden>·</span>
@@ -167,15 +166,7 @@ export interface OwnerMessageView {
 }
 
 /** The owner's words: written here, or asked in the app's own chat and posted by it (a request). */
-function OwnerBubble({
-  entry,
-  app,
-  message,
-}: {
-  entry: LogEntryDto;
-  app: string | null;
-  message?: OwnerMessageView;
-}) {
+function OwnerBubble({ entry, message }: { entry: LogEntryDto; message?: OwnerMessageView }) {
   const data = entry.data as OwnerMessageData;
   const refs: LogRef[] = data.refs ?? [];
   const withdrawn = Boolean(data.withdrawnAt);
@@ -220,7 +211,7 @@ function OwnerBubble({
           {copy}
         </p>
       ) : (
-        <Waiting entry={entry} app={app} message={message} copy={copy} />
+        <Waiting entry={entry} message={message} copy={copy} />
       )}
     </div>
   );
@@ -291,12 +282,10 @@ function MemberPublishRow({ entry, publish }: { entry: LogEntryDto; publish?: Pu
 /** One entry, by who wrote it. App text is the app's; the owner's own words show as theirs. */
 export function LogEntryView({
   entry,
-  app,
   publish,
   message,
 }: {
   entry: LogEntryDto;
-  app: string | null;
   publish?: PublishUndo;
   /** YA3.5: an owner message's references, files and actions. */
   message?: OwnerMessageView;
@@ -314,7 +303,7 @@ export function LogEntryView({
     );
   }
   if (entry.author === 'OWNER' || entry.kind === 'REQUEST') {
-    return <OwnerBubble entry={entry} app={app} message={message} />;
+    return <OwnerBubble entry={entry} message={message} />;
   }
   if (entry.kind === 'CARD') {
     const card = entry.data as unknown as LogCard;
@@ -794,7 +783,6 @@ export function ProjectLogPanel({
                 <LogEntryView
                   key={item.entry.id}
                   entry={item.entry}
-                  app={app}
                   publish={publish}
                   message={messageView(item.entry)}
                 />

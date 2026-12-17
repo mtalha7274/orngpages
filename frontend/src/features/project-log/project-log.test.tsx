@@ -107,8 +107,8 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       session: testSession,
     });
     await screen.findByText('Add prices');
-    // Who it's queued for, and Send now (the popup with the line to paste).
-    expect(screen.getByText('Queued for Claude')).toBeInTheDocument();
+    // Queued, and Send now (the popup with the line to paste).
+    expect(screen.getByText('Queued')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'About waiting' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
     expect(onSendNow).toHaveBeenCalledTimes(1);
