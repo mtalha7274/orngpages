@@ -18,6 +18,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Download, FileText, Globe, Plus, Undo2 } from 'lucide-react';
 import { can } from '@/features/projects/access';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { CopyButton } from '@/components/common/CopyButton';
 import { ShimmerText } from '@/components/common/ShimmerText';
 import { InlineError } from '@/components/common/InlineError';
 import { Button } from '@/components/ui/button';
@@ -95,16 +96,20 @@ function Waiting({
   entry,
   app,
   message,
+  copy,
 }: {
   entry: LogEntryDto;
   app: string | null;
   message?: OwnerMessageView;
+  /** The message's copy icon, at the end of the line. */
+  copy: ReactNode;
 }) {
   if (entry.readAt) {
     return (
       <>
         <p className="mt-1 flex items-center justify-end gap-1 text-xs text-muted-foreground">
           <Check aria-hidden className="size-3" /> Read by {entry.readBy ?? 'your AI'}
+          {copy}
         </p>
         {message?.answeredElsewhere && (
           <p className="mt-0.5 text-right text-xs text-muted-foreground">
@@ -142,6 +147,7 @@ function Waiting({
           </button>
         </>
       )}
+      {copy}
     </p>
   );
 }
@@ -173,6 +179,8 @@ function OwnerBubble({
   const data = entry.data as OwnerMessageData;
   const refs: LogRef[] = data.refs ?? [];
   const withdrawn = Boolean(data.withdrawnAt);
+  // You, 2026-12-17: every message of the owner's can be copied, from the end of its line.
+  const copy = <CopyButton value={entry.text} label="Copy message" iconOnly />;
   return (
     <div className="flex flex-col items-end">
       {refs.length > 0 && (
@@ -202,11 +210,17 @@ function OwnerBubble({
         <p className="mt-1 text-xs text-muted-foreground">{entry.actorName}</p>
       )}
       {entry.kind === 'REQUEST' ? (
-        <p className="mt-1 text-xs text-muted-foreground">In {entry.clientName ?? 'your AI'}</p>
+        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          In {entry.clientName ?? 'your AI'}
+          {copy}
+        </p>
       ) : withdrawn ? (
-        <p className="mt-1 text-xs text-muted-foreground">Withdrawn</p>
+        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
+          Withdrawn
+          {copy}
+        </p>
       ) : (
-        <Waiting entry={entry} app={app} message={message} />
+        <Waiting entry={entry} app={app} message={message} copy={copy} />
       )}
     </div>
   );
