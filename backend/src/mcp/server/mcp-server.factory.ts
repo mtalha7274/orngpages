@@ -32,6 +32,7 @@ export const TOOL_ORDER: readonly string[] = [
   'list_projects',
   'read_messages',
   'get_handoff',
+  'read_attachment',
   'get_project',
   'list_files',
   'read_files',
@@ -58,6 +59,7 @@ export const TOOL_ORDER: readonly string[] = [
   'set_site_icon',
   'search_photos',
   'list_images',
+  'save_attachment_to_site',
   'get_analytics',
   'list_contacts',
   'create_project',
@@ -73,7 +75,7 @@ export const MAX_TOOL_LIST_BYTES = 64_000;
 const SERVER_INFO = {
   name: mcpServerName(appEnv() === 'prod'),
   title: PRODUCT_NAME,
-  version: '1.0.1',
+  version: '1.1.0',
 };
 
 /**

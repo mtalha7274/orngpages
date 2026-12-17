@@ -516,6 +516,8 @@ function affectedSections(changes: CodeVersionFileChange[]): string[] {
  * build and render every page → only then persist the files and one `code_versions` row. A failed build changes
  * nothing and returns diagnostics the caller (The AI or the code editor) can act on.
  */
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 @Injectable()
 export class CodeStoreService {
   private readonly logger = new Logger(CodeStoreService.name);
@@ -876,6 +878,16 @@ export class CodeStoreService {
           }
         }
         const badImages = await this.foreignImages(manager, projectId, changes);
+        // YOUR-AI-PLAN YA2.4: a file attached to the owner's message is private and expires: it goes on the site only
+        // once saved to the site's images.
+        const messageFiles = badImages.filter((url) => url.includes(`/assets/${projectId}/_log/`));
+        if (messageFiles.length > 0) {
+          throw new EditError(
+            'EDIT_FAILED',
+            `These images are attached to the owner's messages, which are private and expire: ${messageFiles.join(', ')}`,
+            'Save the image to the site first (save_attachment_to_site with its attachmentId), then use the address it answers.',
+          );
+        }
         if (badImages.length > 0) {
           // CE1.17: an owner pasting another site's image link gets owner wording.
           const byOwner = meta.source === 'OWNER';
@@ -1236,7 +1248,10 @@ export class CodeStoreService {
         refs.set(match[0], { owner: match[1]!, assetId: match[2]! });
       }
     }
-    const ours = [...refs].filter(([, ref]) => ref.owner === projectId);
+    // Only uuid-shaped ids can be site images (the owner's message files sit under `_log/`, YA2.4).
+    const ours = [...refs].filter(
+      ([, ref]) => ref.owner === projectId && UUID_RE.test(ref.assetId),
+    );
     const known = new Set(
       ours.length === 0
         ? []
@@ -1250,6 +1265,24 @@ export class CodeStoreService {
     return [...refs]
       .filter(([, ref]) => ref.owner !== projectId || !known.has(ref.assetId))
       .map(([url]) => url);
+  }
+
+  /**
+   * YOUR-AI-PLAN YA2.1: the files changed since a version the owner's preview showed (a message's reference), up to
+   * now; null when that version isn't in the project's line any more (undone, or too far back to tell).
+   */
+  async filesChangedSince(projectId: string, versionId: string): Promise<Set<string> | null> {
+    const project = await this.projects.findOne({
+      where: { id: projectId },
+      select: { id: true, codeVersionId: true },
+    });
+    if (!project) return null;
+    return this.pathsChangedSince(
+      this.dataSource.manager,
+      projectId,
+      project.codeVersionId,
+      versionId,
+    );
   }
 
   /** Paths touched by the versions after `baseVersionId` up to `headId`; null when the base isn't an ancestor. */

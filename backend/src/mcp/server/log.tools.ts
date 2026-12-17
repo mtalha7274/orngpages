@@ -5,7 +5,10 @@ import {
   LOG_HANDOFF_CHARS,
   LOG_MESSAGE_MAX,
   LOG_TRIM_CHARS,
+  type LogAttachmentDto,
+  type LogRef,
   looksLikeSecret,
+  type OwnerMessageData,
 } from '@repo/shared/mcp';
 import { RequestDetailsInputSchema } from '@repo/shared/tools';
 import { Injectable } from '@nestjs/common';
@@ -13,17 +16,27 @@ import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { z } from 'zod';
 import { FeatureIntentService } from '../../apps/feature-intent.service';
+import { AssetsService } from '../../assets/assets.service';
 import { StoreContractService } from '../../apps/store/store-contract';
 import { CodeStoreService } from '../../code/code-store.service';
 import { siteListing } from '../../code/site-listing';
 import { checkSite } from '../../code/tools/code.tools';
 import { AppConfigService } from '../../config/app-config.service';
-import { type ProjectEntity, UserEntity } from '../../database/entities';
+import {
+  type ProjectEntity,
+  type ProjectLogEntryEntity,
+  UserEntity,
+} from '../../database/entities';
 import { computeLiveUrl } from '../../projects/live-url';
 import { entryMarkdown, handoffBody, logMarkdown } from '../../project-log/log-format';
 import {
+  LogAttachmentError,
+  LogAttachmentsService,
+} from '../../project-log/log-attachments.service';
+import {
   LogLimitError,
   type LogWriter,
+  type OwnerMessage,
   ownerMessage,
   ProjectLogService,
 } from '../../project-log/project-log.service';
@@ -66,6 +79,48 @@ const LOG_WRITE = {
 };
 
 const EXPORT_PAGE = 100;
+/** YA2.2: the most of a text file one `read_attachment` call returns. */
+const TEXT_PAGE_CHARS = 50_000;
+
+/** YA2.2: an attachment's refusal, as the tool error the app can act on. */
+function attachmentToolError(error: unknown): never {
+  if (error instanceof LogAttachmentError) {
+    throw new McpToolError(
+      error.code === 'NOT_FOUND'
+        ? 'NOT_FOUND'
+        : error.code === 'EXPIRED'
+          ? 'NOT_FOUND'
+          : 'BAD_INPUT',
+      error.message,
+      error.code === 'EXPIRED'
+        ? 'Its file is gone. Ask the owner (post_message) to attach it again if you still need it.'
+        : undefined,
+      { reason: error.code },
+    );
+  }
+  throw error;
+}
+
+/** YA2.1: the file a reference's code lives in ("src/pages/Home.tsx" from "src/pages/Home.tsx:12:7"). */
+function refFile(ref: LogRef): string | null {
+  if (ref.type === 'file') return ref.path;
+  if ((ref.type === 'element' || ref.type === 'section') && ref.source) {
+    return ref.source.replace(/:\d+:\d+$/, '');
+  }
+  return null;
+}
+
+/** YA2.1: an attachment as the app gets it: enough to decide whether to open it. */
+function attachmentOut(file: LogAttachmentDto): Record<string, unknown> {
+  return {
+    attachmentId: file.id,
+    kind: file.kind,
+    name: file.name,
+    ...(file.kind === 'image' ? { width: file.width, height: file.height } : { chars: file.chars }),
+    ...(file.savedToSite ? { onSite: file.savedToSite.url } : {}),
+    ...(file.expired ? { expired: true } : {}),
+  };
+}
 
 /** An owner message or card answer (`ownerMessage`), listed loosely to keep the tool list small (MF6.8's budget). */
 const MessageOut = z.record(z.string(), z.unknown());
@@ -105,6 +160,8 @@ export class McpLogTools {
     private readonly storeContract: StoreContractService,
     private readonly config: AppConfigService,
     private readonly pictures: ChangePictures,
+    private readonly attachments: LogAttachmentsService,
+    private readonly assets: AssetsService,
     @InjectRepository(UserEntity) private readonly users: Repository<UserEntity>,
   ) {}
 
@@ -116,7 +173,169 @@ export class McpLogTools {
       this.writeHandoffNote(),
       this.askOwner(),
       this.exportLog(),
+      this.readAttachment(),
+      this.saveAttachmentToSite(),
     ] as McpToolDef[];
+  }
+
+  /**
+   * YA2.1: the owner's messages as the app gets them: their references (each marked `changedSince` when its file was
+   * changed after the owner picked it, so the app looks again) and their files (opened with read_attachment).
+   */
+  private async messagesOut(
+    project: ProjectEntity,
+    entries: readonly ProjectLogEntryEntity[],
+  ): Promise<OwnerMessage[]> {
+    const withFiles = entries.filter(
+      (entry) => ((entry.data as OwnerMessageData).attachmentIds?.length ?? 0) > 0,
+    );
+    const files = await this.attachments.forEntries(withFiles.map((entry) => entry.id));
+    const changedCache = new Map<string, Promise<Set<string> | null>>();
+    const changed = (versionId: string) => {
+      if (!changedCache.has(versionId)) {
+        changedCache.set(versionId, this.code.filesChangedSince(project.id, versionId));
+      }
+      return changedCache.get(versionId)!;
+    };
+    return Promise.all(
+      entries.map(async (entry) => {
+        const message = ownerMessage(entry);
+        if (message.refs) {
+          message.refs = await Promise.all(
+            message.refs.map(async (ref) => {
+              const file = refFile(ref);
+              const versionId = 'versionId' in ref ? ref.versionId : null;
+              if (!file || !versionId) return ref;
+              const since = await changed(versionId);
+              // Unknown history (undone since, or long ago) counts as changed: look again.
+              return !since || since.has(file) ? { ...ref, changedSince: true } : ref;
+            }),
+          );
+        }
+        const mine = files.filter((file) => file.entryId === entry.id);
+        if (mine.length > 0) message.attachments = mine.map(attachmentOut);
+        return message;
+      }),
+    );
+  }
+
+  /** YA2.2: an attachment of a message this connection may read: sent, not withdrawn, for this person (YA1.7). */
+  private async readableAttachment(ctx: McpCallContext, project: ProjectEntity, id: string) {
+    const attachment = await this.attachments.find(project.id, id);
+    const entry = attachment?.entryId
+      ? await this.log.ownerEntry(project.id, attachment.entryId)
+      : null;
+    const reader = writer(ctx);
+    const mine = reader.actorUserId
+      ? entry?.actorUserId === reader.actorUserId
+      : !entry?.actorUserId || entry.actorUserId === project.userId;
+    if (!attachment || !entry || !mine || (entry.data as OwnerMessageData).withdrawnAt) {
+      throw new McpToolError(
+        'NOT_FOUND',
+        'No such attachment on this project.',
+        'Use an attachmentId from read_messages or get_handoff.',
+      );
+    }
+    return attachment;
+  }
+
+  /** YA2.2: one file the owner attached: an image as an image (and its description), a text file as text. */
+  private readAttachment() {
+    return defineTool({
+      name: 'read_attachment',
+      title: 'Read an attachment',
+      description:
+        "Open a file the owner attached to a message: an image to look at, or a text file's text, in pages (pass nextCursor).",
+      scope: 'projects:read',
+      right: 'chat',
+      effects: [],
+      annotations: READ_ONLY,
+      input: z.object({
+        projectId: ProjectIdSchema,
+        attachmentId: z.uuid(),
+        cursor: z.string().max(12).optional().describe('nextCursor from the previous page.'),
+      }),
+      output: z.object({
+        name: z.string(),
+        kind: z.string(),
+        description: z.string().optional(),
+        text: z.string().optional(),
+        nextCursor: z.string().nullable().optional(),
+        onSite: z.string().optional(),
+      }),
+      run: async (ctx, input) => {
+        const project = await this.project(ctx, input.projectId);
+        const attachment = await this.readableAttachment(ctx, project, input.attachmentId);
+        if (attachment.kind === 'text') {
+          if (attachment.expiredAt || attachment.text === null) {
+            attachmentToolError(new LogAttachmentError('EXPIRED', `${attachment.name} expired.`));
+          }
+          const start = Math.max(0, Number.parseInt(input.cursor ?? '0', 10) || 0);
+          const end = Math.min(attachment.text.length, start + TEXT_PAGE_CHARS);
+          return {
+            name: attachment.name,
+            kind: 'text',
+            text: attachment.text.slice(start, end),
+            nextCursor: end < attachment.text.length ? String(end) : null,
+          };
+        }
+        const { buffer } = await this.attachments
+          .imageBytes(attachment, 'preview')
+          .catch(attachmentToolError);
+        const [dto] = await this.attachments
+          .forEntries([attachment.entryId!])
+          .then((files) => files.filter((file) => file.id === attachment.id));
+        const size = `${attachment.width ?? '?'}×${attachment.height ?? '?'}`;
+        const description = `Image "${attachment.name}", ${size}, ${(attachment.bytes / 1_048_576).toFixed(1)} MB, ${dto?.savedToSite ? `on the site at ${dto.savedToSite.url}` : 'not on the site: save_attachment_to_site only if the owner wants it there'}.`;
+        const structured = {
+          name: attachment.name,
+          kind: 'image',
+          description,
+          ...(dto?.savedToSite ? { onSite: dto.savedToSite.url } : {}),
+        };
+        return {
+          kind: 'content' as const,
+          content: [
+            { type: 'image' as const, data: buffer.toString('base64'), mimeType: 'image/webp' },
+            { type: 'text' as const, text: JSON.stringify(structured) },
+          ],
+          structured,
+        };
+      },
+    });
+  }
+
+  /** YA2.3: an attached image the owner wants on the site, saved to the site's images (YA0.5). */
+  private saveAttachmentToSite() {
+    return defineTool({
+      name: 'save_attachment_to_site',
+      title: 'Save an attached image to the site',
+      description:
+        "Save an image the owner attached to the site's images and get its address for the site's code. For pictures meant for the site, not screenshots of a problem.",
+      scope: 'projects:write',
+      right: 'edit',
+      effects: ['log'],
+      effectsSentByService: true,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      input: z.object({ projectId: ProjectIdSchema, attachmentId: z.uuid() }),
+      output: z.object({ assetId: z.string(), url: z.string() }),
+      run: async (ctx, input) => {
+        const project = await this.project(ctx, input.projectId);
+        await this.readableAttachment(ctx, project, input.attachmentId);
+        const saved = await this.attachments
+          .saveToSite(project.id, input.attachmentId, (buffer, mimeType, alt) =>
+            this.assets.importImageBuffer(project.id, buffer, mimeType, alt, 'UPLOAD'),
+          )
+          .catch(attachmentToolError);
+        await this.log.changed(project);
+        return saved;
+      },
+    });
   }
 
   private async project(ctx: McpCallContext, projectId: string): Promise<ProjectEntity> {
@@ -133,7 +352,7 @@ export class McpLogTools {
       name: 'read_messages',
       title: 'Read messages',
       description:
-        'What the owner wrote for the connected app: `request`, asked at sign-up before any project existed, and, with a projectId, their unread messages there (now marked read).',
+        'What the owner wrote for the connected app: `request`, asked at sign-up, and with a projectId their unread messages there (now marked read), with what they point at (refs) and attachments.',
       ...MARKS_READ,
       input: z.object({ projectId: ProjectIdSchema.optional() }),
       output: z.object({ request: z.string().nullable(), messages: z.array(MessageOut) }),
@@ -146,7 +365,10 @@ export class McpLogTools {
           }),
           project ? this.log.takeUnread(project.id, writer(ctx)) : Promise.resolve([]),
         ]);
-        return { request: user?.pendingPrompt ?? null, messages: unread.map(ownerMessage) };
+        return {
+          request: user?.pendingPrompt ?? null,
+          messages: project ? await this.messagesOut(project, unread) : [],
+        };
       },
     });
   }
@@ -212,7 +434,7 @@ export class McpLogTools {
             : null,
           since: body.entries,
           omitted: body.omitted,
-          ownerMessages: unread.map(ownerMessage),
+          ownerMessages: await this.messagesOut(project, unread),
           project: {
             name: project.name,
             status: project.status,

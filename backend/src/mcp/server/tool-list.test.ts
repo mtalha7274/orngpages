@@ -23,7 +23,7 @@ function allTools(): McpToolDef[] {
     new McpDataTools(none, none, none, none, none),
     new McpBusinessTools(none, none, none, none, none, none),
     new McpFindTools(none, none, none, none),
-    new McpLogTools(none, none, none, none, none, none, none, none),
+    new McpLogTools(none, none, none, none, none, none, none, none, none, none),
   ].flatMap((tools) => tools.defs());
 }
 
