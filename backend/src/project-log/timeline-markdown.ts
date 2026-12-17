@@ -7,6 +7,8 @@ import {
   groupEntries,
   type LogCard,
   type LogEntryDto,
+  logRefLabel,
+  type OwnerMessageData,
   stepsOf,
   workSummary,
 } from '@repo/shared/mcp';
@@ -97,6 +99,19 @@ function detailLines(entries: readonly LogEntryDto[], undone: ReadonlySet<string
   );
 }
 
+/** YA1.8: what an owner message pointed at and how many files went with it, and whether it was taken back. */
+function ownerExtras(entry: LogEntryDto): string {
+  const data = entry.data as OwnerMessageData;
+  const parts = [
+    ...(data.withdrawnAt ? ['withdrawn'] : []),
+    ...(data.refs?.length ? [`about ${data.refs.map(logRefLabel).join(', ')}`] : []),
+    ...(data.attachmentIds?.length
+      ? [`${data.attachmentIds.length} ${data.attachmentIds.length === 1 ? 'file' : 'files'}`]
+      : []),
+  ];
+  return parts.length > 0 ? ` (${parts.join(' · ')})` : '';
+}
+
 function entryBlock(entry: LogEntryDto): string {
   const at = clock(entry.createdAt);
   const app = entry.clientName ?? 'Your AI';
@@ -117,7 +132,7 @@ function entryBlock(entry: LogEntryDto): string {
       return `### ${at} · Your answer\n\n${quoted(entry.text)}`;
     case 'MESSAGE':
       return entry.author === 'OWNER'
-        ? `### ${at} · You\n\n${quoted(entry.text)}`
+        ? `### ${at} · You${ownerExtras(entry)}\n\n${quoted(entry.text)}`
         : `### ${at} · ${entry.author === 'SYSTEM' ? (entry.clientName ?? 'Note') : app}\n\n${entry.text.trim()}`;
     default:
       return `### ${at} · ${app}\n\n${entry.text.trim()}`;

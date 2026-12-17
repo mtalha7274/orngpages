@@ -5,6 +5,7 @@ import type { Job } from 'bullmq';
 import { Repository } from 'typeorm';
 import { AssetEntity } from '../database/entities';
 import { QUEUE_NAMES } from '../queue/queue-names';
+import { LogAttachmentsService } from '../project-log/log-attachments.service';
 import type { AssetJobData } from './assets.service';
 import { AssetsService } from './assets.service';
 
@@ -17,6 +18,7 @@ export class AssetProcessingProcessor extends WorkerHost {
   constructor(
     private readonly assetsService: AssetsService,
     @InjectRepository(AssetEntity) private readonly assets: Repository<AssetEntity>,
+    private readonly logAttachments: LogAttachmentsService,
   ) {
     super();
   }
@@ -35,6 +37,10 @@ export class AssetProcessingProcessor extends WorkerHost {
     if (job.name === 'cleanup-orphans') {
       const removed = await this.assetsService.cleanupOrphans();
       this.logger.log(`asset_processing.orphans_removed count=${removed}`);
+    }
+    if (job.name === 'cleanup-log-attachments') {
+      const { unsent, expired } = await this.logAttachments.cleanup();
+      this.logger.log(`log_attachments.cleanup unsent=${unsent} expired=${expired}`);
     }
   }
 }

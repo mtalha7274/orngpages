@@ -6,6 +6,7 @@ export * from './project-integration.entity';
 export * from './github.entity';
 export * from './mcp.entity';
 export * from './project-log-entry.entity';
+export * from './project-log-attachment.entity';
 export * from './app-order.entity';
 export * from './app-payment-event.entity';
 export * from './app-record-change.entity';
@@ -86,6 +87,7 @@ import { SignupBlockEntity } from './signup-block.entity';
 import { SiteSecretEntity, SiteSecretEventEntity } from './site-secret.entity';
 import { SiteTemplateEntity } from './site-template.entity';
 import { PlatformSettingEntity } from './platform-setting.entity';
+import { ProjectLogAttachmentEntity } from './project-log-attachment.entity';
 import { ProjectLogEntryEntity } from './project-log-entry.entity';
 import { SiteVisitEntity } from './site-visit.entity';
 import { SiteRedirectEntity } from './site-redirect.entity';
@@ -152,6 +154,7 @@ export const ENTITIES = [
   SiteTemplateEntity,
   PlatformSettingEntity,
   ProjectLogEntryEntity,
+  ProjectLogAttachmentEntity,
   PushSubscriptionEntity,
   AdminActionEntity,
   WelcomeGrantEntity,

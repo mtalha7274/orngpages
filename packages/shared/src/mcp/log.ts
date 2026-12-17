@@ -1,5 +1,11 @@
 import { z } from 'zod';
 import { DetailFieldSchema, MAX_DETAIL_FIELDS } from '../agent/details';
+import {
+  MAX_IMAGE_ATTACHMENTS,
+  MAX_TEXT_ATTACHMENTS,
+  MAX_TEXT_FILE_CHARS,
+} from '../agent/text-attachment';
+import { SOURCE_REF_RE } from '../code/content-edit';
 import { ChangeFactsSchema } from './change-words';
 
 /**
@@ -212,6 +218,8 @@ export interface LogPageDto {
   liveDeploymentId?: string | null;
   /** TEAMS-PLAN TM7.3: the project is shared with someone, so the timeline shows even where connecting an AI doesn't. */
   team?: boolean;
+  /** YA1.2: the attachments of this page's messages. */
+  attachments?: LogAttachmentDto[];
 }
 
 /** MF4.9: what the owner sees while their AI works: who, since when, and what it's doing now in plain words. */
@@ -254,11 +262,159 @@ export function stillWorking(working: LogWorking | null | undefined, now: number
   return workingState(working, now) === 'working';
 }
 
-/** `POST /projects/:id/log/messages`: the owner's message to their AI (since MF4.14, only the description a project starts from). */
+/**
+ * YOUR-AI-PLAN YA1.1: what a message points at. `element` and `section`: something picked in the preview (Select's
+ * "Ask AI"), with where its code is and the code version the preview showed, so the AI can tell when it changed since;
+ * `file`: a file (and lines) from the Code view; `check`: a publish or SEO check's finding.
+ */
+const refText = (max: number) => z.string().trim().max(max);
+const SourceSchema = z.string().max(300).regex(SOURCE_REF_RE);
+export const LogRefSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('element'),
+    pagePath: refText(300),
+    sectionId: z.string().min(1).max(80),
+    label: refText(120),
+    kind: z.string().max(20).optional(),
+    tag: z.string().max(20).optional(),
+    source: SourceSchema.optional(),
+    iteration: z.number().int().nonnegative().max(500).optional(),
+    text: refText(300).optional(),
+    href: refText(500).optional(),
+    src: refText(500).optional(),
+    versionId: z.uuid().nullable().optional(),
+  }),
+  z.object({
+    type: z.literal('section'),
+    pagePath: refText(300),
+    sectionId: z.string().min(1).max(80),
+    label: refText(120),
+    source: SourceSchema.optional(),
+    versionId: z.uuid().nullable().optional(),
+  }),
+  z.object({
+    type: z.literal('file'),
+    path: z.string().min(1).max(300),
+    startLine: z.number().int().positive().max(100_000).optional(),
+    endLine: z.number().int().positive().max(100_000).optional(),
+    versionId: z.uuid().nullable().optional(),
+  }),
+  z.object({
+    type: z.literal('check'),
+    label: refText(200),
+    detail: refText(1_000),
+  }),
+]);
+export type LogRef = z.infer<typeof LogRefSchema>;
+
+/** YA1.1: references one message carries. */
+export const LOG_REFS_MAX = 10;
+
+/** YA1.1: a reference's chip label ("Hero: “Clean pools”", "src/pages/Home.tsx:12-20"). */
+export function logRefLabel(ref: LogRef): string {
+  switch (ref.type) {
+    case 'element':
+    case 'section':
+      return ref.label;
+    case 'file':
+      return ref.startLine
+        ? `${ref.path}:${ref.startLine}${ref.endLine && ref.endLine !== ref.startLine ? `-${ref.endLine}` : ''}`
+        : ref.path;
+    case 'check':
+      return ref.label;
+  }
+}
+
+/** YA1.1: whether two references point at the same thing (the composer keeps one of each). */
+export function sameLogRef(a: LogRef, b: LogRef): boolean {
+  if (a.type !== b.type) return false;
+  switch (a.type) {
+    case 'element':
+    case 'section': {
+      const other = b as typeof a;
+      return (
+        a.sectionId === other.sectionId &&
+        a.pagePath === other.pagePath &&
+        a.source === other.source &&
+        (a.type === 'section' ||
+          a.iteration === (other as typeof a & { type: 'element' }).iteration)
+      );
+    }
+    case 'file': {
+      const other = b as typeof a;
+      return (
+        a.path === other.path && a.startLine === other.startLine && a.endLine === other.endLine
+      );
+    }
+    case 'check':
+      return a.label === (b as typeof a).label && a.detail === (b as typeof a).detail;
+  }
+}
+
+/** YA1.2: images one message carries (the chat's limit, CHAT-ATTACHMENTS-PLAN FA0.4). */
+export const LOG_IMAGE_ATTACHMENTS_MAX = MAX_IMAGE_ATTACHMENTS;
+/** YA1.2: text files one message carries. */
+export const LOG_TEXT_ATTACHMENTS_MAX = MAX_TEXT_ATTACHMENTS;
+/** YA1.2: the image types a message takes (the chat's "Photos" picker). */
+export const LOG_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+/** YA1.2: unsent uploads one person keeps on a project at once (drafts in several tabs, retries). */
+export const LOG_UNSENT_ATTACHMENTS_MAX = 20;
+/** YA1.3: an upload never sent goes after this long. */
+export const LOG_ATTACHMENT_UNSENT_MS = 24 * 60 * 60_000;
+/** YA1.3 (YA0.12): an attachment goes this long after the AI read its message, unless it was saved to the site. */
+export const LOG_ATTACHMENT_AFTER_READ_DAYS = 30;
+/** YA1.3 (YA0.12): an attachment whose message was never read goes this long after sending. */
+export const LOG_ATTACHMENT_UNREAD_DAYS = 90;
+/** YA1.2: the longest side of the copy the AI sees and the panel shows (Claude's own image limit). */
+export const LOG_IMAGE_PREVIEW_PX = 1_568;
+
+/** YA1.2: `POST /projects/:id/log/attachments`: a text file, read in the browser (the chat's FA rules). */
+export const LogTextAttachmentSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  mediaType: z.string().min(1).max(100),
+  text: z.string().min(1).max(MAX_TEXT_FILE_CHARS),
+});
+export type LogTextAttachmentInput = z.infer<typeof LogTextAttachmentSchema>;
+
+/** YA1.2: an attachment as the dashboard shows it. */
+export interface LogAttachmentDto {
+  id: string;
+  /** The message it went with; null while it waits in the composer. */
+  entryId: string | null;
+  kind: 'image' | 'text';
+  name: string;
+  mimeType: string;
+  bytes: number;
+  width: number | null;
+  height: number | null;
+  /** Text files: their length. */
+  chars: number | null;
+  /** YA1.4: saved to the site's images (YA0.5): that image, while it exists. */
+  savedToSite: { assetId: string; url: string } | null;
+  /** YA1.3: its file is gone (the message keeps its name). */
+  expired: boolean;
+  /** When it goes, once sent. */
+  expiresAt: string | null;
+}
+
+/** `POST /projects/:id/log/messages`: the owner's message to their AI, with what it points at and its files (YA1.5). */
 export const OwnerLogMessageSchema = z.object({
   text: z.string().trim().min(1).max(LOG_MESSAGE_MAX),
+  refs: z.array(LogRefSchema).max(LOG_REFS_MAX).default([]),
+  attachmentIds: z
+    .array(z.uuid())
+    .max(LOG_IMAGE_ATTACHMENTS_MAX + LOG_TEXT_ATTACHMENTS_MAX)
+    .default([]),
 });
-export type OwnerLogMessage = z.infer<typeof OwnerLogMessageSchema>;
+export type OwnerLogMessage = z.input<typeof OwnerLogMessageSchema>;
+
+/** YA1.5: what an owner message's `data` holds. */
+export interface OwnerMessageData {
+  refs?: LogRef[];
+  attachmentIds?: string[];
+  /** YA1.6: withdrawn before an AI read it. */
+  withdrawnAt?: string;
+}
 
 /**
  * `POST /projects/:id/log/cards/:entryId/details`: the owner's answers from the question dock (one per field, in the
