@@ -40,20 +40,15 @@ export function SendNowPopup({
   open,
   onOpenChange,
   projectName,
-  app,
   working = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   projectName: string;
-  /** The app at work, or the one the owner last used here; null with several. */
-  app: string | null;
-  /** The app is at work on the project now. */
+  /** An AI is at work on the project now. */
   working?: boolean;
 }) {
   const instruction = instructionText(projectName);
-  const name = app ?? 'your AI';
-  const Name = capital(name);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -67,11 +62,12 @@ export function SendNowPopup({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Send it to {name} now</DialogTitle>
+          {/* "Your AI", never one app's name (you, 2026-12-17): any of the owner's AIs may read it. */}
+          <DialogTitle>Send it to your AI now</DialogTitle>
           <DialogDescription>
             {working
-              ? `${Name} is working on your site and reads your message in its next step. To be sure, send it now:`
-              : `Your message is queued: ${name} reads it the next time it works on your site. To start now:`}
+              ? 'Your AI is working on your site and reads your message in its next step. To be sure, send it now:'
+              : 'Your message is queued: your AI reads it the next time it works on your site. To start now:'}
           </DialogDescription>
         </DialogHeader>
         <ol className="flex flex-col gap-3">
@@ -86,9 +82,9 @@ export function SendNowPopup({
             </div>
           </Step>
           <Step n={2}>
-            <p>Paste it into {name} and send it.</p>
+            <p>Paste it into your AI and send it.</p>
             <p className="mt-0.5 text-muted-foreground">
-              {Name} reads your message here and gets to work.
+              It reads your message here and gets to work.
             </p>
           </Step>
         </ol>
@@ -101,8 +97,4 @@ export function SendNowPopup({
       </DialogContent>
     </Dialog>
   );
-}
-
-function capital(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }

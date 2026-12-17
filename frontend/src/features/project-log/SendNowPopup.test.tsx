@@ -11,35 +11,28 @@ describe('"Send now" on a queued message (YOUR-AI-PLAN YA4)', () => {
     );
   });
 
-  it('says the message is queued, and how to send it now: copy, then paste into the app', () => {
+  it('says the message is queued, and how to send it now: copy, then paste into your AI', () => {
     const onOpenChange = vi.fn<(open: boolean) => void>();
-    renderWithProviders(
-      <SendNowPopup open onOpenChange={onOpenChange} projectName="Pool Pros" app="Codex" />,
-      { session: testSession },
-    );
-    const dialog = screen.getByRole('dialog', { name: 'Send it to Codex now' });
-    expect(dialog).toHaveTextContent('Your message is queued: Codex reads it the next time');
+    renderWithProviders(<SendNowPopup open onOpenChange={onOpenChange} projectName="Pool Pros" />, {
+      session: testSession,
+    });
+    const dialog = screen.getByRole('dialog', { name: 'Send it to your AI now' });
+    expect(dialog).toHaveTextContent('Your message is queued: your AI reads it the next time');
     expect(screen.getByText('Copy this line')).toBeInTheDocument();
     expect(screen.getByText(instructionText('Pool Pros'))).toBeInTheDocument();
-    expect(screen.getByText('Paste it into Codex and send it.')).toBeInTheDocument();
+    expect(screen.getByText('Paste it into your AI and send it.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy the line' })).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it('with the app at work, says it reads it in its next step; "your AI" with several apps', () => {
-    const { unmount } = renderWithProviders(
-      <SendNowPopup open onOpenChange={() => undefined} projectName="X" app="Codex" working />,
+  it('with an AI at work, says it reads it in its next step', () => {
+    renderWithProviders(
+      <SendNowPopup open onOpenChange={() => undefined} projectName="X" working />,
       { session: testSession },
     );
     expect(screen.getByRole('dialog')).toHaveTextContent(
-      'Codex is working on your site and reads your message in its next step.',
+      'Your AI is working on your site and reads your message in its next step.',
     );
-    unmount();
-    renderWithProviders(
-      <SendNowPopup open onOpenChange={() => undefined} projectName="X" app={null} />,
-      { session: testSession },
-    );
-    expect(screen.getByRole('dialog', { name: 'Send it to your AI now' })).toBeInTheDocument();
   });
 });

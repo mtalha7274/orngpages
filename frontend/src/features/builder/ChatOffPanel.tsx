@@ -13,7 +13,7 @@ import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
 import { ConnectYourAi } from '@/features/mcp/ConnectYourAi';
 import { projectLogQuery } from '@/features/project-log/api';
 import { LogComposer, type LogComposerHandle } from '@/features/project-log/LogComposer';
-import { currentApp, ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
+import { ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
 import { SendNowPopup } from '@/features/project-log/SendNowPopup';
 import { can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
@@ -164,10 +164,10 @@ function YourAiLog({
   const working = (log.data?.working ?? []).find((entry) => workingState(entry, now) === 'working');
   // YOUR-AI-PLAN YA4 (you, 2026-12-17): a sent message is queued for the AI; its "Send now" opens the line to paste
   // into the AI to have it read it at once. As things stood at the click, so it doesn't change while open.
-  const [popup, setPopup] = useState<{ app: string | null; working: boolean } | null>(null);
+  const [popup, setPopup] = useState<{ working: boolean } | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
   const sendNow = () => {
-    setPopup({ app: working?.clientName ?? currentApp(log.data), working: Boolean(working) });
+    setPopup({ working: Boolean(working) });
     setPopupOpen(true);
   };
   const locked = impersonating
@@ -239,7 +239,6 @@ function YourAiLog({
           open={popupOpen}
           onOpenChange={setPopupOpen}
           projectName={project.name}
-          app={popup.app}
           working={popup.working}
         />
       )}
