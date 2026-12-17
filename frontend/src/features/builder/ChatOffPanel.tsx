@@ -1,6 +1,6 @@
 import { workingState } from '@repo/shared/mcp';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, Ellipsis } from 'lucide-react';
+import { Bot } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { AgentChatPanel } from '@/features/agent/components/AgentChatPanel';
@@ -12,21 +12,9 @@ import { useAuthStore } from '@/features/auth/auth-store';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
 import { ConnectYourAi } from '@/features/mcp/ConnectYourAi';
 import { projectLogQuery } from '@/features/project-log/api';
-import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { LogComposer, type LogComposerHandle } from '@/features/project-log/LogComposer';
 import { currentApp, ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
-import {
-  SentPopup,
-  setSentPopupOff,
-  skipSentPopup,
-  useSentPopupOff,
-} from '@/features/project-log/SentPopup';
+import { SendNowPopup } from '@/features/project-log/SendNowPopup';
 import { can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { cn } from '@/lib/utils';
@@ -174,20 +162,13 @@ function YourAiLog({
   const names = [...new Set(log.data?.connections.map((connection) => connection.clientName))];
   const now = useNow();
   const working = (log.data?.working ?? []).find((entry) => workingState(entry, now) === 'working');
-  // YOUR-AI-PLAN YA4: after a send, "sent", and the two ways on: wait for the AI, or paste the line into it now.
-  // As things stood at the send, so the popup doesn't change under the owner while it's open.
-  const userId = useAuthStore((state) => state.user?.id);
-  const popupOff = useSentPopupOff(userId);
+  // YOUR-AI-PLAN YA4 (you, 2026-12-17): a sent message is queued for the AI; its "Send now" opens the line to paste
+  // into the AI to have it read it at once. As things stood at the click, so it doesn't change while open.
   const [popup, setPopup] = useState<{ app: string | null; working: boolean } | null>(null);
   const [popupOpen, setPopupOpen] = useState(false);
-  const onSent = () => {
-    if (userId && !skipSentPopup({ connected: names.length > 0, off: popupOff })) {
-      setPopup({
-        app: working?.clientName ?? currentApp(log.data),
-        working: Boolean(working),
-      });
-      setPopupOpen(true);
-    }
+  const sendNow = () => {
+    setPopup({ app: working?.clientName ?? currentApp(log.data), working: Boolean(working) });
+    setPopupOpen(true);
   };
   const locked = impersonating
     ? 'Signed in as the owner: you can read their messages, not send one'
@@ -248,36 +229,15 @@ function YourAiLog({
               onClearRefs={select.clearLogRefs}
               focusNonce={select.focusNonce}
               locked={locked}
-              onSent={onSent}
             />
           )
         }
-        menu={
-          canConnect &&
-          userId && (
-            <DropdownMenu modal={false}>
-              <DropdownMenuTrigger asChild>
-                <Button size="icon-sm" variant="ghost" aria-label="More">
-                  <Ellipsis aria-hidden className="size-4" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-64">
-                <DropdownMenuCheckboxItem
-                  checked={!popupOff}
-                  onCheckedChange={(checked) => setSentPopupOff(userId, !checked)}
-                >
-                  Show the instruction after sending
-                </DropdownMenuCheckboxItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          )
-        }
+        onSendNow={canConnect && names.length > 0 ? sendNow : undefined}
       />
-      {userId && popup && (
-        <SentPopup
+      {popup && (
+        <SendNowPopup
           open={popupOpen}
           onOpenChange={setPopupOpen}
-          userId={userId}
           projectName={project.name}
           app={popup.app}
           working={popup.working}

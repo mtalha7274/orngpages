@@ -189,8 +189,6 @@
   --animate-drift: drift 18s ease-in-out infinite;
   --animate-marquee: marquee 50s linear infinite;
   --animate-progress: progress linear both;
-  /* A tick drawing itself (the sent popup): set the path's stroke-dasharray to its length. */
-  --animate-draw: draw 0.45s 0.2s ease-out both;
 
   @keyframes drift {
     0%,
@@ -225,15 +223,6 @@
       transform: none;
     }
   }
-  @keyframes draw {
-    from {
-      stroke-dashoffset: var(--draw-length, 24);
-    }
-    to {
-      stroke-dashoffset: 0;
-    }
-  }
-
   @keyframes pop {
     from {
       opacity: 0;
