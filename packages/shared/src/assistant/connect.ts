@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /**
  * ORNGBOT-CONNECT-PLAN (OC1): "Connect with OrngBot", the sign-in a platform uses to get an OrngBot API key for an
- * owner (OAuth 2.1 with PKCE). The token endpoint's answer: `access_token` is an ordinary `obk_` key, limited to what
+ * owner (OAuth 2.1 with PKCE). The token endpoint's answer: `access_token` is an ordinary `kyb_` key, limited to what
  * the owner chose; `key_id` names it in the public API.
  */
 export const ConnectTokenSchema = z.object({

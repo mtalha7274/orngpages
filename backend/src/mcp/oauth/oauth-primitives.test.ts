@@ -38,7 +38,7 @@ describe('redirect URIs (MCP-SERVER-PLAN 4.2)', () => {
     'http://localhost:8787/callback',
     'http://127.0.0.1:33418',
     'http://[::1]:5000/cb',
-    'http://orngpages.localhost/connect/orngbot/callback',
+    'http://orngpages.localhost/connect/chatbot/callback',
     'cursor://anysphere.cursor-mcp/oauth/callback',
     'com.example.app:/oauth',
   ])('lets an app register %s', (uri) => {

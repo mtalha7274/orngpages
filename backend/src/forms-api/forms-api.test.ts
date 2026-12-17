@@ -117,7 +117,7 @@ function setup(options: { project?: ProjectEntity; canPublish?: boolean } = {}) 
         ? { ROOT_DOMAIN: 'orng.site', APP_URL: 'https://orngpages.com' }
         : group === 'admin'
           ? { ADMIN_URL: 'https://admin.orngpages.com' }
-          : { ASSISTANT_APP_URL: 'https://bot.orngpages.com' },
+          : { ASSISTANT_APP_URL: 'https://kybot.dev' },
   };
   const notify = vi.fn<(...args: unknown[]) => Promise<object>>(async () => ({}));
   const outside = new OutsideFormsService(

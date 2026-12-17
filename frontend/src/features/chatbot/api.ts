@@ -37,7 +37,7 @@ export function updateChatbot(projectId: string, patch: UpdateProjectChatbot) {
   });
 }
 
-/** OC2.2: where OrngBot's approval page is; the browser goes there and comes back to `/connect/orngbot/callback`. */
+/** OC2.2: where OrngBot's approval page is; the browser goes there and comes back to `/connect/chatbot/callback`. */
 export function startChatbotConnect(projectId: string) {
   return apiRequest(`${path(projectId)}/connect`, {
     method: 'POST',

@@ -28,7 +28,7 @@ import { AUTH_COOKIE_PATH, refreshCookieNameFor, TokenService } from './token.se
  * product (ORNGBOT-AUTH-PLAN BS2.2): locally both apps share `localhost`. */
 const SIGNUP_CLAIM_COOKIE_NAMES: Record<AccountProduct, string> = {
   pages: 'orngpages_signup',
-  bot: 'orngbot_signup',
+  bot: 'bot_signup',
 };
 const SIGNUP_CLAIM_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 

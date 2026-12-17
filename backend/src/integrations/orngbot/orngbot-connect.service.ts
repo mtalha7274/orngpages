@@ -8,7 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { PRODUCT_NAME } from '@repo/shared';
+import { ASSISTANT_PRODUCT_NAME, PRODUCT_NAME } from '@repo/shared';
 import {
   type ChatbotConnectFinish,
   type ChatbotConnectResult,
@@ -64,7 +64,7 @@ export class OrngBotConnectClient {
   ) {}
 
   private redirectUri(): string {
-    return `${this.config.get('core').APP_URL.replace(/\/$/, '')}/connect/orngbot/callback`;
+    return `${this.config.get('core').APP_URL.replace(/\/$/, '')}/connect/chatbot/callback`;
   }
 
   /** Registration takes JSON (RFC 7591); the token and revoke endpoints take a form (RFC 6749, RFC 7009). */
@@ -106,7 +106,7 @@ export class OrngBotConnectClient {
       this.logger.warn(`orngbot.connect_register_failed status=${res?.status ?? 'unreachable'}`);
       throw new ServiceUnavailableException({
         code: 'AI_UNREACHABLE',
-        message: "OrngBot didn't answer. Try again in a minute.",
+        message: `${ASSISTANT_PRODUCT_NAME} didn't answer. Try again in a minute.`,
       });
     }
     const value: StoredClient = { clientId: json.client_id, redirectUri, issuer };
@@ -125,7 +125,7 @@ export class OrngBotConnectClient {
     if (!this.integration.available()) {
       throw new ServiceUnavailableException({
         code: 'AI_UNAVAILABLE',
-        message: "OrngBot isn't available on this server.",
+        message: `${ASSISTANT_PRODUCT_NAME} isn't available on this server.`,
       });
     }
     const clientId = await this.clientId();
@@ -165,11 +165,19 @@ export class OrngBotConnectClient {
     if (!project || project.deletedAt) throw new NotFoundException();
     // OC2.12: RFC 9207. OrngBot names itself in every answer; one that doesn't, or names another server, isn't from the
     // OrngBot this request went to (a mix-up), so its code is never sent anywhere.
-    if (input.iss !== this.integration.appUrl()) {
-      this.logger.warn(`orngbot.connect_issuer_mismatch projectId=${project.id}`);
+    const expected = this.integration.appUrl();
+    if (input.iss !== expected) {
+      this.logger.warn(
+        `orngbot.connect_issuer_mismatch projectId=${project.id} iss=${JSON.stringify(input.iss ?? null)}`,
+      );
+      // ORNGBOT-REBRAND-PLAN BR1.5: a server that moved (the old address redirects) names its new address. Say which
+      // setting to change rather than failing without a reason; the code still isn't sent anywhere.
+      const moved = this.integration.remote() && validHttpsOrigin(input.iss);
       throw new BadRequestException({
         code: 'CONNECT_FAILED',
-        message: "That answer didn't come from OrngBot. Connect again.",
+        message: moved
+          ? `${ASSISTANT_PRODUCT_NAME} answered from ${moved}, not ${expected}. Set CHATBOT_URL=${moved} in .env, restart, and connect again.`
+          : `That answer didn't come from ${ASSISTANT_PRODUCT_NAME}. Connect again.`,
       });
     }
     if (input.error || !input.code) return { projectId: project.id, connected: false };
@@ -188,7 +196,7 @@ export class OrngBotConnectClient {
       );
       throw new BadRequestException({
         code: 'CONNECT_FAILED',
-        message: "OrngBot didn't accept the connection. Connect again.",
+        message: `${ASSISTANT_PRODUCT_NAME} didn't accept the connection. Connect again.`,
       });
     }
     // A reconnect replaces the key: the one before goes back to OrngBot, but only once the new one is in place, so a
@@ -231,6 +239,17 @@ export class OrngBotConnectClient {
   /** OrngBot answers 200 for any key it no longer has (RFC 7009 2.2), so anything else is worth another try. */
   private async giveBack(key: string): Promise<void> {
     const res = await this.post('revoke', { token: key, client_id: await this.clientId() });
-    if (!res.ok) throw new Error(`OrngBot answered ${res.status}`);
+    if (!res.ok) throw new Error(`${ASSISTANT_PRODUCT_NAME} answered ${res.status}`);
+  }
+}
+
+/** An `https://` origin (nothing after the host), or null. */
+function validHttpsOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.origin === value.replace(/\/$/, '') ? url.origin : null;
+  } catch {
+    return null;
   }
 }

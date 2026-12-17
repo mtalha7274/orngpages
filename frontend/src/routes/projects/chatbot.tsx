@@ -108,7 +108,7 @@ export function Component() {
   );
 }
 
-/** OC2.2: off to OrngBot's approval page; it comes back to `/connect/orngbot/callback`. */
+/** OC2.2: off to OrngBot's approval page; it comes back to `/connect/chatbot/callback`. */
 function useStartConnect() {
   const project = useProject();
   return useMutation({

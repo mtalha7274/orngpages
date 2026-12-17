@@ -82,7 +82,7 @@ export class OrngBotIntegrationController {
   }
 }
 
-/** OC2.2: the callback page (`/connect/orngbot/callback`) hands back what OrngBot sent. */
+/** OC2.2: the callback page (`/connect/chatbot/callback`) hands back what OrngBot sent. */
 @Controller('orngbot/connect')
 export class OrngBotConnectCallbackController {
   constructor(private readonly connect: OrngBotConnectClient) {}

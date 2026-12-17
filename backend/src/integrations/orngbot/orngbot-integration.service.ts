@@ -1,4 +1,5 @@
 import { InjectQueue } from '@nestjs/bullmq';
+import { assistantWidgetHost, remoteChatbotUrl } from '../../config/assistant-hosts';
 import {
   BadRequestException,
   Injectable,
@@ -124,11 +125,16 @@ export class OrngBotIntegrationService {
   ) {
     const { SITE_SECRETS_KEYS, SITE_SECRETS_CURRENT } = this.config.get('secrets');
     this.master = parseMasterKeys(SITE_SECRETS_KEYS, SITE_SECRETS_CURRENT);
+    const { CHATBOT_URL, ORNGBOT_URL } = this.config.get('assistant');
+    if (ORNGBOT_URL && !CHATBOT_URL) {
+      // ORNGBOT-REBRAND-PLAN BR1.5: the old name still works; the new one is what the docs and defaults say.
+      this.logger.warn('ORNGBOT_URL is renamed CHATBOT_URL: rename it in .env');
+    }
   }
 
-  /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot (`ORNGBOT_URL`, self-hosted: the live one), or null for ours. */
+  /** OPEN-SOURCE-PLAN OS0.7: another server's chatbot (`CHATBOT_URL`, self-hosted: the live one), or null for ours. */
   remote(): string | null {
-    return this.config.get('assistant').ORNGBOT_URL?.replace(/\/$/, '') ?? null;
+    return remoteChatbotUrl(this.config.get('assistant'));
   }
 
   /** Where OrngBot's public API answers, from this server. */
@@ -157,7 +163,10 @@ export class OrngBotIntegrationService {
   /** The approved key, opened. */
   secretOf(row: ProjectIntegrationEntity): string {
     if (!row.ciphertext || !row.iv || !row.authTag || !row.keyVersion) {
-      throw new NotFoundException({ code: 'AI_OFF', message: 'Connect OrngBot first.' });
+      throw new NotFoundException({
+        code: 'AI_OFF',
+        message: `Connect ${ASSISTANT_PRODUCT_NAME} first.`,
+      });
     }
     if (!this.master) throw new Error('SITE_SECRETS_KEYS is not set');
     return open(this.master, row.projectId, KEY_NAME, {
@@ -497,7 +506,10 @@ export class OrngBotIntegrationService {
   private async requireConnected(project: Owned): Promise<ProjectIntegrationEntity> {
     const row = await this.find(project.id);
     if (!row?.ciphertext) {
-      throw new NotFoundException({ code: 'AI_OFF', message: 'Connect OrngBot first.' });
+      throw new NotFoundException({
+        code: 'AI_OFF',
+        message: `Connect ${ASSISTANT_PRODUCT_NAME} first.`,
+      });
     }
     return row;
   }
@@ -510,7 +522,7 @@ export class OrngBotIntegrationService {
       { projectId: project.id, kind: 'orngbot' },
       {
         status: 'bot_gone',
-        lastError: 'This bot moved to another account or was deleted. Connect OrngBot again.',
+        lastError: `This bot moved to another account or was deleted. Connect ${ASSISTANT_PRODUCT_NAME} again.`,
       },
     );
     this.logger.log(`orngbot.bot_gone projectId=${project.id}`);
@@ -581,7 +593,7 @@ export class OrngBotIntegrationService {
     return {
       publicId: row.botPublicId,
       frameOrigin: siteOrigin(
-        `${this.config.get('assistant').ASSISTANT_WIDGET_LABEL}.${this.config.get('core').ROOT_DOMAIN}`,
+        assistantWidgetHost(this.config.get('assistant'), this.config.get('core').ROOT_DOMAIN),
         this.config.get('core'),
       ),
     };

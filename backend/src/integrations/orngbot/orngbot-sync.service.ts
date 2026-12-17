@@ -1,4 +1,5 @@
 import { CodeStoreService } from '../../code/code-store.service';
+import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
@@ -81,7 +82,7 @@ export class OrngBotSyncService {
         if (error instanceof OrngBotApiError && error.status === 401) {
           await this.integrations.update(row.id, {
             status: 'key_invalid',
-            lastError: 'OrngBot no longer accepts this connection. Connect it again.',
+            lastError: `${ASSISTANT_PRODUCT_NAME} no longer accepts this connection. Connect it again.`,
           });
           return [];
         }
@@ -252,7 +253,7 @@ export class OrngBotSyncService {
       if (error instanceof OrngBotApiError && error.status === 401) {
         await this.integrations.update(row.id, {
           status: 'key_invalid',
-          lastError: 'OrngBot no longer accepts this connection. Connect it again.',
+          lastError: `${ASSISTANT_PRODUCT_NAME} no longer accepts this connection. Connect it again.`,
         });
         return;
       }
@@ -261,7 +262,7 @@ export class OrngBotSyncService {
         lastError:
           error instanceof OrngBotApiError
             ? error.message
-            : "Your pages couldn't be sent to OrngBot. We'll try again.",
+            : `Your pages couldn't be sent to ${ASSISTANT_PRODUCT_NAME}. We'll try again.`,
       });
       throw error;
     }

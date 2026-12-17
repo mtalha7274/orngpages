@@ -93,7 +93,7 @@ describe('OrngBot accounts (separate sign-in)', () => {
 
   it('signs up on OrngBot: an OrngBot account, its own cookie, and an OrngBot email linking back', async () => {
     const signup = await signUp(botOrigin, 'bot-owner@example.com', PASSWORD, '/plans');
-    expect(cookie(signup, 'orngbot_signup')).not.toBeNull();
+    expect(cookie(signup, 'bot_signup')).not.toBeNull();
     expect(cookie(signup, 'orngpages_signup')).toBeNull();
 
     const [account] = await accounts('bot-owner@example.com');
@@ -114,7 +114,7 @@ describe('OrngBot accounts (separate sign-in)', () => {
     const verified = await verify(botOrigin, token!);
     expect(verified.status).toBe(200);
     expect(verified.body.next).toBe('/plans');
-    const session = cookie(verified, 'orngbot_rt');
+    const session = cookie(verified, 'bot_rt');
     expect(session).not.toBeNull();
     expect(cookie(verified, 'orngpages_rt')).toBeNull();
 
@@ -122,7 +122,7 @@ describe('OrngBot accounts (separate sign-in)', () => {
     const refreshed = await request(server())
       .post('/api/v1/auth/refresh')
       .set('Origin', botOrigin)
-      .set('Cookie', `orngbot_rt=${session}`)
+      .set('Cookie', `bot_rt=${session}`)
       .expect(201);
     await request(server())
       .get('/api/v1/me')
@@ -158,7 +158,7 @@ describe('OrngBot accounts (separate sign-in)', () => {
     expect((await login(pagesOrigin, 'orngbot-password-2')).status).toBe(401);
     const bot = await login(botOrigin, 'orngbot-password-2');
     expect(bot.status).toBe(201);
-    expect(cookie(bot, 'orngbot_rt')).not.toBeNull();
+    expect(cookie(bot, 'bot_rt')).not.toBeNull();
     const pages = await login(pagesOrigin, 'pages-password-1');
     expect(pages.status).toBe(201);
     expect(cookie(pages, 'orngpages_rt')).not.toBeNull();
@@ -170,7 +170,7 @@ describe('OrngBot accounts (separate sign-in)', () => {
       botOrigin,
       mailTo('cross@example.com', 'Verify your email').token!,
     );
-    const session = cookie(verified, 'orngbot_rt')!;
+    const session = cookie(verified, 'bot_rt')!;
     expect(session).toBeTruthy();
 
     await request(server())
@@ -182,7 +182,7 @@ describe('OrngBot accounts (separate sign-in)', () => {
     await request(server())
       .post('/api/v1/auth/refresh')
       .set('Origin', botOrigin)
-      .set('Cookie', `orngbot_rt=${session}`)
+      .set('Cookie', `bot_rt=${session}`)
       .expect(401);
   });
 
@@ -292,7 +292,7 @@ describe('OrngBot accounts (separate sign-in)', () => {
     google = { sub: 'g-both', email: 'ana@gmail.com' };
     const bot = await viaGoogle(botOrigin);
     expect(bot.headers.location).toBe(`${botOrigin}/auth/google/done?new=1&next=%2Fplans`);
-    expect(cookie(bot, 'orngbot_rt')).not.toBeNull();
+    expect(cookie(bot, 'bot_rt')).not.toBeNull();
     expect(cookie(bot, 'orngpages_rt')).toBeNull();
 
     const pages = await viaGoogle(pagesOrigin);
@@ -309,27 +309,27 @@ describe('OrngBot accounts (separate sign-in)', () => {
     // A callback for OrngBot that reaches OrngPages' host is refused: its cookie would land on the wrong host.
     const wrongHost = await viaGoogle(botOrigin, new URL(pagesOrigin).host);
     expect(wrongHost.headers.location).toBe(`${botOrigin}/signup?google=failed`);
-    expect(cookie(wrongHost, 'orngbot_rt')).toBeNull();
+    expect(cookie(wrongHost, 'bot_rt')).toBeNull();
   });
 
   it('signs out of OrngBot only', async () => {
     await signUp(botOrigin, 'out@example.com');
     const verified = await verify(botOrigin, mailTo('out@example.com', 'Verify your email').token!);
-    const session = cookie(verified, 'orngbot_rt')!;
+    const session = cookie(verified, 'bot_rt')!;
     const out = await request(server())
       .post('/api/v1/auth/logout')
       .set('Origin', botOrigin)
-      .set('Cookie', `orngbot_rt=${session}`)
+      .set('Cookie', `bot_rt=${session}`)
       .expect(204);
     expect(
       ((out.headers['set-cookie'] ?? []) as unknown as string[]).some((line) =>
-        line.startsWith('orngbot_rt=;'),
+        line.startsWith('bot_rt=;'),
       ),
     ).toBe(true);
     await request(server())
       .post('/api/v1/auth/refresh')
       .set('Origin', botOrigin)
-      .set('Cookie', `orngbot_rt=${session}`)
+      .set('Cookie', `bot_rt=${session}`)
       .expect(401);
   });
 });

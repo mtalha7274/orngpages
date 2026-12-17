@@ -3,7 +3,13 @@ import { AppConfigModule } from '../config/app-config.module';
 import { AppConfigService } from '../config/app-config.service';
 import { Queue } from 'bullmq';
 import { QUEUE_NAMES } from '../queue/queue-names';
-import { type MailMessage, type MailTransport, mailReady, SEND_MAIL_JOB } from './mail-transport';
+import {
+  type MailMessage,
+  type MailTransport,
+  mailReady,
+  SEND_MAIL_JOB,
+  withProductSender,
+} from './mail-transport';
 import { MAIL_TRANSPORT } from './mail.tokens';
 import { ResendTransport } from './resend.transport';
 import { guardForDev } from './dev-allowlist.transport';
@@ -53,7 +59,7 @@ export class ConfiguredResendTransport implements MailTransport {
     if (this.current?.id !== id) {
       this.current = { id, transport: new ResendTransport(key, from) };
     }
-    await this.current.transport.send(rest);
+    await this.current.transport.send(withProductSender(rest, mail));
   }
 }
 

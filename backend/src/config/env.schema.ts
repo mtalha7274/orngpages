@@ -281,6 +281,17 @@ export const envGroups = {
       (value) => (value === '' ? undefined : value),
       z.string().trim().min(1).max(70).optional(),
     ),
+    /** ORNGBOT-REBRAND-PLAN BR1.3: the bot accounts' own sender, on the bot product's own sending domain
+     * ("Kybot <hello@notify.kybot.dev>"). Empty: EMAIL_FROM's address under the bot product's name. */
+    ASSISTANT_EMAIL_FROM: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(3).optional(),
+    ),
+    /** BR1.3: where replies to the bot accounts' emails go. Empty: no Reply-To. */
+    ASSISTANT_EMAIL_REPLY_TO: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.email().optional(),
+    ),
     /** DYNAMIC-SITES-PLAN DY3.7 (Q14), OFFER-PLAN OF3.10: app emails (sign-in links, order emails) come from a
      * separate sending subdomain, so a spam complaint about one app can't hurt OrngPages' own mail.
      * "hello@mail.example.com"; empty: EMAIL_FROM (dev only: production refuses to start, OF3.11). */
@@ -342,9 +353,14 @@ export const envGroups = {
       (value) => (value === '' ? undefined : value),
       z.url().optional(),
     ),
-    /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot that projects connect to (self-hosted: the live one,
-     * `https://bot.orngpages.com`): "Connect with OrngBot", its public API and its popup all go there, and the bots are
-     * paid on the owners' OrngBot plans. Empty: this server's own OrngBot (`ASSISTANT_ENABLED`). */
+    /** OPEN-SOURCE-PLAN OS0.7, ORNGBOT-REBRAND-PLAN BR1.5: another server's chatbot that projects connect to
+     * (self-hosted: the live one, `https://kybot.dev`): "Connect with …", its public API and its popup all go there,
+     * and the bots are paid on the owners' plans there. Empty: this server's own (`ASSISTANT_ENABLED`). */
+    CHATBOT_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url({ protocol: /^https?$/ }).optional(),
+    ),
+    /** BR1.5: `CHATBOT_URL`'s old name, still read when `CHATBOT_URL` is unset (the log warns). */
     ORNGBOT_URL: z.preprocess(
       (value) => (value === '' ? undefined : value),
       z.url({ protocol: /^https?$/ }).optional(),
@@ -354,6 +370,15 @@ export const envGroups = {
       .string()
       .regex(/^[a-z0-9-]+$/)
       .default('widget'),
+    /** ORNGBOT-REBRAND-PLAN BR1.4: the popup's full host, on the bot product's own domain (`widget.kybot.dev`).
+     * Empty: `<ASSISTANT_WIDGET_LABEL>.<ROOT_DOMAIN>`. */
+    ASSISTANT_WIDGET_HOST: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z
+        .string()
+        .regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)
+        .optional(),
+    ),
   }),
   analytics: z.object({
     /**

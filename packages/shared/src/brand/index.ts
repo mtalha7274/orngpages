@@ -3,7 +3,7 @@
 export const PRODUCT_NAME = 'OrngPages';
 
 /** ORNGBOT-PLAN: the chat assistant's product name, everywhere it's shown. Like `PRODUCT_NAME`, a one-line rename. */
-export const ASSISTANT_PRODUCT_NAME = 'OrngBot';
+export const ASSISTANT_PRODUCT_NAME = 'Kybot';
 
 /** The builder's public source code (OPEN-SOURCE-PLAN): Apache 2.0, anyone can run it on their own server. */
 export const SOURCE_REPO = 'mtalha7274/orngpages';

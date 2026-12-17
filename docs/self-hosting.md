@@ -104,14 +104,16 @@ two tabs, Your AI and AI chat.
 
 ## The Chatbot
 
-A project's Chatbot tab puts an OrngBot chat popup on the site, answering visitors from the site's own pages. It
-connects to the live OrngBot at [bot.orngpages.com](https://bot.orngpages.com): press **Connect with OrngBot**, sign in
-or sign up there, and approve. The bot is yours on OrngBot, with its own plans and credits; this server only keeps
+A project's Chatbot tab puts a [Kybot](https://kybot.dev) chat popup on the site, answering visitors from the site's
+own pages. It connects to the live Kybot at [kybot.dev](https://kybot.dev): press **Connect with Kybot**, sign in or
+sign up there, and approve. The bot is yours on Kybot, with its own plans and credits; this server only keeps
 the key you approved, sends the published pages to the bot's memory, copies its leads into the project's Leads and
 adds the popup to the site (its address is added to the bot's allowed websites by itself).
 
-The way back from OrngBot must be `https://`, or `http://` on this computer (`localhost` or `*.localhost`), so a trial
-on another machine over plain `http://` can't connect. `ORNGBOT_URL=` (empty) in `.env` turns the Chatbot off.
+The way back from Kybot must be `https://`, or `http://` on this computer (`localhost` or `*.localhost`), so a trial
+on another machine over plain `http://` can't connect. `CHATBOT_URL=` (empty) in `.env` turns the Chatbot off.
+Kybot used to live at `bot.orngpages.com`, set as `ORNGBOT_URL`: an install with that line still runs, but connecting
+asks you to set `CHATBOT_URL=https://kybot.dev` instead.
 
 ## The terminal
 

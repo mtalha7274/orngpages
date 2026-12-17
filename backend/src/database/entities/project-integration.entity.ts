@@ -11,7 +11,7 @@ export interface OrngBotIntegrationOptions {
   /** OC2.3: the key reaches every bot of the account (false: limited to chosen ones). */
   allBots?: boolean;
   /**
-   * OPEN-SOURCE-PLAN OS0.7: with another server's OrngBot (`ORNGBOT_URL`), the popup's script there (the bot's own
+   * OPEN-SOURCE-PLAN OS0.7: with another server's chatbot (`CHATBOT_URL`), the popup's script there (the bot's own
    * embed snippet) and the origins the site's CSP lets it use (its widget host and the logo's host).
    */
   widget?: { script: string; origins: string[] };
@@ -49,7 +49,7 @@ export class ProjectIntegrationEntity extends BaseEntity {
   @Column({ type: 'bytea', nullable: true })
   authTag!: Buffer | null;
 
-  /** `obk_live_••••4f2a`. */
+  /** `kyb_live_••••4f2a`. */
   @Column({ type: 'text', nullable: true })
   keyHint!: string | null;
 
