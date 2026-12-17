@@ -7,6 +7,8 @@ import { raw, type Request, type Response } from 'express';
  * dashboard used, "Presigned post requests are not yet implemented", so every upload failed in production).
  */
 export const ASSET_FILE_PATH = '/api/v1/projects/:projectId/assets/:assetId/file';
+/** YOUR-AI-PLAN YA1.2: an image attached to a message for the owner's AI, sent the same way. */
+export const LOG_IMAGE_PATH = '/api/v1/projects/:projectId/log/attachments/image';
 
 /**
  * The raw body of `PUT …/assets/:assetId/file`, up to the largest upload (10 MB), ahead of Nest's JSON parser. Over
@@ -15,7 +17,7 @@ export const ASSET_FILE_PATH = '/api/v1/projects/:projectId/assets/:assetId/file
 export function applyAssetUploadParser(app: INestApplication): void {
   const parser = raw({ type: () => true, limit: MAX_UPLOAD_BYTES });
   app.use(
-    ASSET_FILE_PATH,
+    [ASSET_FILE_PATH, LOG_IMAGE_PATH],
     function assetUploadRaw(req: Request, res: Response, next: (error?: unknown) => void) {
       if (req.method !== 'PUT') {
         next();

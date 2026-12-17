@@ -46,5 +46,11 @@ export class AssetsModule implements OnModuleInit {
       { pattern: '0 3 * * *' },
       { name: 'cleanup-orphans' },
     );
+    // YOUR-AI-PLAN YA1.3: message attachments past their time lose their files, every hour.
+    await this.assetQueue.upsertJobScheduler(
+      'log-attachments-cleanup',
+      { pattern: '17 * * * *' },
+      { name: 'cleanup-log-attachments' },
+    );
   }
 }

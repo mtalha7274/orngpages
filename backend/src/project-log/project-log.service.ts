@@ -19,7 +19,9 @@ import {
   LOG_WORKING_MS,
   type LogWorking,
   workingState,
+  type LogRef,
   type OwnerHint,
+  type OwnerMessageData,
 } from '@repo/shared/mcp';
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -35,11 +37,13 @@ import {
 import {
   McpBuilderSessionEntity,
   McpGrantProjectEntity,
+  ProjectLogAttachmentEntity,
   ProjectLogEntryEntity,
 } from '../database/entities';
 import { ProjectAccess } from '../edition/ports';
 import { EventBus } from '../events/event-bus.service';
 import { REDIS_CLIENT } from '../redis/redis.module';
+import { LogAttachmentsService } from './log-attachments.service';
 import { activityText, canMerge, type LogLine, withStep, workingLabel } from './log-format';
 
 /** The connection writing or reading: its grant and the app's name at the time. */
@@ -139,16 +143,50 @@ export type OwnerMessage = {
   text: string;
   at: string;
   data?: Record<string, unknown>;
+  /** YA2.1: what the message points at (elements picked in the preview, files, checks). */
+  refs?: LogRef[];
+  /** YA2.1: its files; `read_attachment` opens one. */
+  attachments?: Record<string, unknown>[];
 };
 
 export function ownerMessage(entry: ProjectLogEntryEntity): OwnerMessage {
+  const refs = entry.kind === 'MESSAGE' ? (entry.data as OwnerMessageData).refs : undefined;
   return {
     id: entry.id,
     kind: entry.kind === 'ANSWER' ? 'answer' : 'message',
     text: entry.text,
     at: entry.createdAt.toISOString(),
     ...(entry.kind === 'ANSWER' ? { data: entry.data } : {}),
+    ...(refs && refs.length > 0 ? { refs } : {}),
   };
+}
+
+/**
+ * YA1.7 (YA0.7): the owner messages a reader's AI takes: a member's AI only that member's, the owner's AI the owner's
+ * (and older ones with no writer). Card answers go to whichever app reads first, as before. SQL on the alias `e`.
+ */
+function forReaderSql(
+  reader: LogWriter,
+  projectParam: string,
+): { sql: string; params: Record<string, string> } {
+  if (reader.actorUserId) {
+    return {
+      sql: `(e.kind <> 'MESSAGE' OR e."actorUserId" = :readerUserId)`,
+      params: { readerUserId: reader.actorUserId },
+    };
+  }
+  return {
+    sql: `(e.kind <> 'MESSAGE' OR e."actorUserId" IS NULL
+           OR e."actorUserId" = (SELECT p."userId" FROM projects p WHERE p.id = :${projectParam}))`,
+    params: {},
+  };
+}
+
+/** YA1.6: a message withdrawn before an app read it, or one that can't be. */
+export class LogWithdrawError extends Error {
+  constructor(readonly code: 'NOT_FOUND' | 'ALREADY_READ') {
+    super(code === 'ALREADY_READ' ? 'Your AI already read this message.' : 'No such message.');
+  }
 }
 
 /** TEAMS-PLAN TM6.2 (§7): what the timeline calls someone who deleted their account. */
@@ -191,6 +229,8 @@ export class ProjectLogService {
     private readonly events: EventBus,
     /** TEAMS-PLAN TM1.2: the project's members, whose own AI connections it lists; absent in the sites root. */
     @Optional() private readonly access?: ProjectAccess,
+    /** YA1.2: message attachments (absent only where a test builds the service by hand). */
+    @Optional() private readonly attachments?: LogAttachmentsService,
   ) {}
 
   /** Adds one entry. An app's entries count toward the project's daily limit. */
@@ -248,13 +288,108 @@ export class ProjectLogService {
     });
   }
 
-  /** The owner's message to their AI (the description a project starts from), waiting until an app gets it. */
-  postOwnerMessage(
+  /**
+   * The owner's (or a member's) message to their AI, waiting until their app gets it (YA1.5): its text, what it points
+   * at (`refs`) and its files, which go with it in one transaction.
+   */
+  async postOwnerMessage(
     project: LogProject,
     text: string,
     actorUserId: string | null = null,
+    extra: { refs?: LogRef[]; attachmentIds?: string[] } = {},
   ): Promise<ProjectLogEntryEntity> {
-    return this.append(project, { author: 'OWNER', kind: 'MESSAGE', text, actorUserId });
+    const refs = extra.refs ?? [];
+    const attachmentIds = extra.attachmentIds ?? [];
+    if (attachmentIds.length === 0) {
+      return this.append(project, {
+        author: 'OWNER',
+        kind: 'MESSAGE',
+        text,
+        actorUserId,
+        ...(refs.length > 0 ? { data: { refs } } : {}),
+      });
+    }
+    if (!this.attachments || !actorUserId) throw new Error('log_attachments.unavailable');
+    const files = await this.attachments.checkSendable(project.id, actorUserId, attachmentIds);
+    const data: OwnerMessageData = {
+      ...(refs.length > 0 ? { refs } : {}),
+      attachmentIds: files.map((file) => file.id),
+    };
+    const entry = await this.dataSource.transaction(async (manager) => {
+      const saved = await manager.save(
+        manager.create(ProjectLogEntryEntity, {
+          projectId: project.id,
+          author: 'OWNER',
+          kind: 'MESSAGE',
+          text: text.slice(0, LOG_TEXT_MAX),
+          data: data as Record<string, unknown>,
+          grantId: null,
+          clientName: null,
+          actorUserId,
+        }),
+      );
+      await this.attachments!.attach(manager, saved.id, actorUserId, data.attachmentIds ?? []);
+      return saved;
+    });
+    await this.afterWrite(project, entry, entry.text.length);
+    return entry;
+  }
+
+  /**
+   * YA1.6: an unread message withdrawn by the person who wrote it (or the owner). One update decides a race with an
+   * app reading it at the same moment: whichever comes first wins. Its files go; the text stays, marked withdrawn.
+   */
+  async withdraw(
+    project: LogProject,
+    entryId: string,
+    userId: string,
+  ): Promise<ProjectLogEntryEntity> {
+    const withdrawnAt = new Date().toISOString();
+    const updated = await this.entries
+      .createQueryBuilder()
+      .update(ProjectLogEntryEntity)
+      .set({
+        readAt: () => 'now()',
+        data: () => `data || jsonb_build_object('withdrawnAt', :withdrawnAt::text)`,
+      })
+      .setParameter('withdrawnAt', withdrawnAt)
+      .where('id = :entryId', { entryId })
+      .andWhere('"projectId" = :projectId', { projectId: project.id })
+      .andWhere(`author = 'OWNER'`)
+      .andWhere(`kind = 'MESSAGE'`)
+      .andWhere('"readAt" IS NULL')
+      .andWhere(
+        '("actorUserId" = :userId OR :userId::text = :ownerId::text OR "actorUserId" IS NULL)',
+        {
+          userId,
+          ownerId: project.userId,
+        },
+      )
+      .returning('id')
+      .execute();
+    if ((updated.raw as unknown[]).length === 0) {
+      const existing = await this.entries.findOne({
+        where: { id: entryId, projectId: project.id, author: 'OWNER', kind: 'MESSAGE' },
+      });
+      throw new LogWithdrawError(existing?.readAt ? 'ALREADY_READ' : 'NOT_FOUND');
+    }
+    if (this.attachments) {
+      await this.attachments.remove(await this.attachments.ofEntry(entryId));
+    }
+    const left = await this.redis.hincrby(HASH(project.id), 'unread', -1);
+    if (left < 0) await this.redis.del(HASH(project.id));
+    await this.publish(project.id, project.userId);
+    return this.entries.findOneOrFail({ where: { id: entryId } });
+  }
+
+  /** A sent owner message on this project (for its files' routes). */
+  async ownerEntry(projectId: string, entryId: string): Promise<ProjectLogEntryEntity | null> {
+    return this.entries.findOne({ where: { id: entryId, projectId, author: 'OWNER' } });
+  }
+
+  /** YA1.8: the owner's screens refresh the log (an attachment saved to the site, or removed). */
+  async changed(project: LogProject): Promise<void> {
+    await this.publish(project.id, project.userId);
   }
 
   /**
@@ -431,6 +566,8 @@ export class ProjectLogService {
     if (counts?.[0] == null || counts?.[1] == null || unread < 0) {
       ({ unread, chars } = await this.recount(projectId));
     }
+    // YA1.7: the project's count holds everyone's messages; only this reader's own ones count for its AI.
+    if (unread > 0) unread = await this.unreadFor(projectId, reader);
     const hint: OwnerHint = {};
     if (unread > 0) {
       hint.owner = {
@@ -470,8 +607,24 @@ export class ProjectLogService {
     return new Map(rows.map((row) => [row.projectId, row.n]));
   }
 
-  /** MF4 5.3: the owner's unread messages and answers, now marked read by this connection (oldest first). */
+  /** YA1.7: how many owner messages and answers this reader's AI has waiting. */
+  async unreadFor(projectId: string, reader: LogWriter): Promise<number> {
+    const scope = forReaderSql(reader, 'projectId');
+    return this.entries
+      .createQueryBuilder('e')
+      .where('e.projectId = :projectId', { projectId })
+      .andWhere(`e.author = 'OWNER'`)
+      .andWhere('e.readAt IS NULL')
+      .andWhere(scope.sql, scope.params)
+      .getCount();
+  }
+
+  /**
+   * MF4 5.3: the owner's unread messages and answers, now marked read by this connection (oldest first). YA1.7: a
+   * member's AI takes only that member's messages, the owner's AI the owner's. YA1.3: their files' 30 days start.
+   */
   async takeUnread(projectId: string, reader: LogWriter): Promise<ProjectLogEntryEntity[]> {
+    const scope = forReaderSql(reader, 'projectId');
     const updated = await this.entries
       .createQueryBuilder()
       .update(ProjectLogEntryEntity)
@@ -483,9 +636,14 @@ export class ProjectLogService {
       .where('"projectId" = :projectId', { projectId })
       .andWhere(`author = 'OWNER'`)
       .andWhere('"readAt" IS NULL')
+      .andWhere(
+        `id IN (SELECT e.id FROM project_log_entries e WHERE e."projectId" = :projectId AND ${scope.sql})`,
+        scope.params,
+      )
       .returning('id')
       .execute();
     const ids = (updated.raw as { id: string }[]).map((row) => row.id);
+    await this.attachments?.messagesRead(ids);
     const rows =
       ids.length > 0
         ? await this.entries.find({ where: { id: In(ids) }, order: { id: 'ASC' } })
@@ -655,7 +813,21 @@ export class ProjectLogService {
       undone: await this.undone(projectId, page),
       liveDeploymentId: await this.liveDeploymentId(projectId),
       team: members.length > 0,
+      attachments: await this.pageAttachments(page),
     };
+  }
+
+  /** YA1.2: the files of a page's owner messages. */
+  private async pageAttachments(
+    page: readonly ProjectLogEntryEntity[],
+  ): Promise<NonNullable<LogPageDto['attachments']>> {
+    if (!this.attachments) return [];
+    const ids = page.flatMap((entry) =>
+      entry.author === 'OWNER' && ((entry.data as OwnerMessageData).attachmentIds?.length ?? 0) > 0
+        ? [entry.id]
+        : [],
+    );
+    return this.attachments.forEntries(ids);
   }
 
   /** TEAMS-PLAN TM7: what's live now, for a member's publish card's Undo. */
@@ -756,11 +928,17 @@ export class ProjectLogService {
     }
     await manager.delete(McpGrantProjectEntity, { projectId });
     await manager.delete(McpBuilderSessionEntity, { projectId });
+    // YA1.8: messages went above (their files' rows with them); drafts waiting in a composer go too.
+    await manager.delete(ProjectLogAttachmentEntity, { projectId });
   }
 
-  /** Drops a project's counters (after a move); they're rebuilt from the table on the next read. */
+  /**
+   * Drops a project's counters (after a move); they're rebuilt from the table on the next read. YA1.8: and its message
+   * attachments' files (images saved to the site stay: they're the site's).
+   */
   async forget(projectId: string): Promise<void> {
     await this.redis.del(HASH(projectId), WORKING(projectId));
+    await this.attachments?.forgetProject(projectId);
   }
 
   /** MF11.7: the connection's newest activity entry: the end of its latest stretch of work. */
