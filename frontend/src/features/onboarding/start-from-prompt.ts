@@ -3,7 +3,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { LOG_MESSAGE_MAX } from '@repo/shared/mcp';
 import { uploadImage } from '@/features/assets/upload';
 import { useAuthStore } from '@/features/auth/auth-store';
-import { postLogMessage } from '@/features/project-log/api';
+import { addImageAttachment, addTextAttachment, postLogMessage } from '@/features/project-log/api';
 import { isApiError } from '@/lib/api/errors';
 import { toast } from '@/lib/toast';
 import { createNewProject } from './loaders';
@@ -33,6 +33,13 @@ export async function startFromPrompt(
   textFiles: TextFileUpload[] = [],
 ): Promise<string> {
   const project = await createNewProject(queryClient);
+  // MCP-FIRST-PLAN MF2.3: with the AI chat off, the description is the first message in the log, waiting for the
+  // owner's own AI, and the builder opens on the connect card. YOUR-AI-PLAN YA1.5: its images and text files go with
+  // it as the message's own files (the AI reads them, and saves the photos meant for the site).
+  if (useAuthStore.getState().user?.builderChat === false) {
+    await firstLogMessage(project.id, text, files, textFiles);
+    return `/projects/${project.id}`;
+  }
   const uploaded = await Promise.all(
     files.map(async (file): Promise<ChatAttachment | null> => {
       try {
@@ -49,16 +56,6 @@ export async function startFromPrompt(
   if (attachments.length < files.length) {
     toast.error("An image didn't upload, so your message was sent without it.");
   }
-  // MCP-FIRST-PLAN MF2.3: with the AI chat off, the description is the first message in the log, waiting for the
-  // owner's own AI, and the builder opens on the connect card.
-  if (useAuthStore.getState().user?.builderChat === false) {
-    try {
-      await postLogMessage(project.id, firstLogMessage(text, attachments, textFiles));
-    } catch {
-      toast.error("Your description didn't save. Write it to your AI in the builder.");
-    }
-    return `/projects/${project.id}`;
-  }
   try {
     sessionStorage.setItem(
       PENDING_KEY(project.id),
@@ -71,31 +68,38 @@ export async function startFromPrompt(
 }
 
 /**
- * MF2.3: the description with its images (as links the AI can use) and text files, as one owner message within the
- * log's limit. A long text file is cut, and says so.
+ * MF2.3, YA1.5: the description as the owner's first message to their AI, with the images and text files attached
+ * before the project existed. A file that doesn't upload is left out (the owner is told) rather than losing the
+ * message.
  */
-export function firstLogMessage(
+export async function firstLogMessage(
+  projectId: string,
   text: string,
-  attachments: readonly ChatAttachment[],
+  files: readonly File[],
   textFiles: readonly TextFileUpload[],
-): string {
-  const parts = [text.trim()];
-  if (attachments.length > 0) {
-    parts.push(
-      [
-        'Images I added (on the site already):',
-        ...attachments.map((a) => `- ${a.name ?? 'Image'}: ${a.url}`),
-      ].join('\n'),
-    );
+): Promise<void> {
+  const uploaded = await Promise.all([
+    ...files.map((file) => addImageAttachment(projectId, file).catch(() => null)),
+    ...textFiles.map((file) =>
+      addTextAttachment(projectId, {
+        name: file.name,
+        mediaType: file.mediaType,
+        text: file.text,
+      }).catch(() => null),
+    ),
+  ]);
+  const attachmentIds = uploaded.flatMap((attachment) => (attachment ? [attachment.id] : []));
+  if (attachmentIds.length < uploaded.length) {
+    toast.error("A file didn't upload, so your message was sent without it.");
   }
-  for (const file of textFiles) {
-    parts.push(`From ${file.name}:\n\n${file.text}`);
+  try {
+    await postLogMessage(projectId, {
+      text: text.trim().slice(0, LOG_MESSAGE_MAX),
+      attachmentIds,
+    });
+  } catch {
+    toast.error("Your description didn't save. Write it to your AI in the builder.");
   }
-  const message = parts.join('\n\n');
-  const cut = '\n\n(The rest of the file was cut to fit.)';
-  return message.length <= LOG_MESSAGE_MAX
-    ? message
-    : `${message.slice(0, LOG_MESSAGE_MAX - cut.length)}${cut}`;
 }
 
 /** CLONE-IMPORT-PLAN CN1.3: a first message made by another start page (the clone page), for the new project's chat

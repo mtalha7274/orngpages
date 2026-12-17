@@ -85,7 +85,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     expect(screen.queryByRole('list', { name: 'At work' })).not.toBeInTheDocument();
   });
 
-  it("shows the owner's message waiting, with how to start the AI now, then read", async () => {
+  it("shows the owner's message queued, with Send now for the line to paste, then read", async () => {
     serve({
       connections: claude,
       entries: [
@@ -100,14 +100,22 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
         }),
       ],
     });
-    renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
+    // The owner's own project: Send now is for the viewer's own words.
+    serveProject({});
+    const onSendNow = vi.fn<() => void>();
+    renderWithProviders(<ProjectLogPanel projectId="project-1" onSendNow={onSendNow} />, {
+      session: testSession,
+    });
     await screen.findByText('Add prices');
-    // Just who it waits for, what that means on hover, and the words to start it now to copy.
-    expect(screen.getByText('Waiting for Claude')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'About waiting' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Copy "check my OrngPages messages" to start it now' }),
-    ).toBeInTheDocument();
+    // Queued, and Send now (the popup with the line to paste).
+    expect(screen.getByText('Queued')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'About waiting' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    expect(onSendNow).toHaveBeenCalledTimes(1);
+    // Each of the owner's messages can be copied, from the end of its line.
+    expect(screen.getAllByRole('button', { name: 'Copy message' })).toHaveLength(2);
+    // Only on the queued one: the read message has none.
+    expect(screen.getAllByRole('button', { name: 'Send now' })).toHaveLength(1);
     expect(screen.queryByText(/next time it works/)).not.toBeInTheDocument();
     expect(screen.getByText(/Read by Claude/)).toBeInTheDocument();
     expect(screen.getByText(changesFrom('Claude'))).toBeInTheDocument();
@@ -160,8 +168,11 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       'Turned on Users. Changed the hero on the Pricing page and the colours and fonts.',
     );
     expect(within(card).getByRole('img')).toHaveAttribute('src', 'https://assets.example/v2.webp');
-    // The picture shows its page in the preview.
-    fireEvent.click(within(card).getByRole('button', { name: 'Show on page' }));
+    // The square picture opens big; "Show on page" there shows its page in the preview.
+    fireEvent.click(within(card).getByRole('button', { name: 'See the page bigger' }));
+    const big = await screen.findByRole('dialog', { name: "The page after Claude's changes" });
+    expect(within(big).getByRole('img')).toHaveAttribute('src', 'https://assets.example/v2.webp');
+    fireEvent.click(within(big).getByRole('button', { name: 'Show on page' }));
     expect(useLiveStore.getState().byProject['project-1']?.pendingHighlight).toMatchObject({
       path: '/pricing',
     });
@@ -177,10 +188,10 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       expect(sent).toContainEqual({ path: 'revert-many', body: { versionIds: ['v2', 'v1'] } }),
     );
     // One save, from the details.
-    fireEvent.click(within(card).getByRole('button', { name: 'Details' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'See more' }));
     // The step in words; its files are in the tooltip.
     expect(screen.getByTitle('Hero.tsx')).toHaveTextContent('Changed the hero on the Pricing page');
-    fireEvent.click(within(card).getAllByRole('button', { name: 'Undo' })[1]!);
+    fireEvent.click(within(card).getAllByRole('button', { name: 'Undo' })[0]!);
     fireEvent.click(
       within(await screen.findByRole('dialog', { name: 'Undo this change?' })).getByRole('button', {
         name: 'Undo',
@@ -188,7 +199,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     );
     await waitFor(() => expect(sent).toContainEqual({ path: 'revert:v1', body: null }));
     // Closing folds the details away first (you, 2026-12-07), then they go.
-    const details = within(card).getByRole('button', { name: 'Details' });
+    const details = within(card).getByRole('button', { name: 'See less' });
     fireEvent.click(details);
     expect(details).toHaveAttribute('aria-expanded', 'false');
     const folding = screen.getByTitle('Hero.tsx').closest('.grid')!;
@@ -264,8 +275,8 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     await waitFor(() =>
       expect(sent).toContainEqual({ path: 'redo-many', body: { versionIds: ['v1'] } }),
     );
-    fireEvent.click(within(card).getByRole('button', { name: 'Details' }));
-    fireEvent.click(within(card).getAllByRole('button', { name: 'Redo' })[1]!);
+    fireEvent.click(within(card).getByRole('button', { name: 'See more' }));
+    fireEvent.click(within(card).getAllByRole('button', { name: 'Redo' })[0]!);
     await waitFor(() => expect(sent).toContainEqual({ path: 'redo:v1', body: null }));
   });
 
@@ -301,7 +312,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
   });
 
   it('opens a long reply with More and closes it with Less, folding before the cut returns (you, 2026-12-07)', async () => {
-    const long = `Refreshed the homepage. ${'More words about the change. '.repeat(12)}`;
+    const long = `Refreshed the homepage. ${'More words about the change. '.repeat(25)}`;
     serve({
       connections: claude,
       entries: [
@@ -314,17 +325,17 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       ],
     });
     renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
-    const reply = (await screen.findByText(/Refreshed the homepage/)).closest('.border-l-2')!;
-    expect(reply).toHaveClass('line-clamp-3');
+    const reply = (await screen.findByText(/Refreshed the homepage/)).closest('[data-reply]')!;
+    expect(reply).toHaveClass('line-clamp-6');
     fireEvent.click(screen.getByRole('button', { name: 'More' }));
-    expect(reply).not.toHaveClass('line-clamp-3');
+    expect(reply).not.toHaveClass('line-clamp-6');
     const less = screen.getByRole('button', { name: 'Less' });
     expect(less).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(less);
     // Still open while it folds; the cut returns when the fold ends.
-    expect(reply).not.toHaveClass('line-clamp-3');
+    expect(reply).not.toHaveClass('line-clamp-6');
     fireEvent.transitionEnd(reply);
-    expect(reply).toHaveClass('line-clamp-3');
+    expect(reply).toHaveClass('line-clamp-6');
   });
 
   it("shows what the owner asked in their AI's own chat as their message, and its reply on the work's card", async () => {

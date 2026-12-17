@@ -79,7 +79,7 @@ describe('the builder with the AI chat off (MCP-FIRST-PLAN MF1)', () => {
     expect(screen.queryByRole('heading', { name: 'Connect your AI' })).not.toBeInTheDocument();
   });
 
-  it('shows connecting your own AI instead, with no composer and no Start fresh', async () => {
+  it('shows connecting your own AI instead, with its message field and no Start fresh', async () => {
     signIn(false, ['mcp']);
     seedProject();
     renderApp('/projects/project-1');
@@ -88,6 +88,10 @@ describe('the builder with the AI chat off (MCP-FIRST-PLAN MF1)', () => {
       expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
     }
     expect(screen.queryByPlaceholderText('Describe a change…')).not.toBeInTheDocument();
+    // YOUR-AI-PLAN YA3.3: the message field to the owner's own AI instead of the chat's.
+    expect(
+      await screen.findByRole('textbox', { name: 'Message to your AI' }, timeout),
+    ).toHaveAttribute('placeholder', 'Tell your AI what to build or change…');
     expect(screen.queryByRole('button', { name: 'Start a fresh chat' })).not.toBeInTheDocument();
     // A fresh chat that never had a message isn't worth showing.
     expect(screen.queryByRole('button', { name: 'Show earlier AI chats' })).not.toBeInTheDocument();
@@ -101,7 +105,7 @@ describe('the builder with the AI chat off (MCP-FIRST-PLAN MF1)', () => {
     expect(screen.queryByRole('heading', { name: 'Connect your AI' })).not.toBeInTheDocument();
   });
 
-  it('shows earlier AI chats to read, without a composer', async () => {
+  it("shows earlier AI chats to read, without the chat's composer", async () => {
     signIn(false, ['mcp']);
     seedProject();
     seedActiveChat('project-1');
@@ -109,7 +113,8 @@ describe('the builder with the AI chat off (MCP-FIRST-PLAN MF1)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Show earlier AI chats' }, timeout));
     expect(await screen.findByRole('heading', { name: 'Earlier AI chats' })).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Describe a change…')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Send' })).not.toBeInTheDocument();
+    // Only the message field to the owner's own AI sends.
+    expect(await screen.findAllByRole('button', { name: 'Send' }, timeout)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Hide' }));
     expect(screen.getByRole('button', { name: 'Show earlier AI chats' })).toBeInTheDocument();
   });

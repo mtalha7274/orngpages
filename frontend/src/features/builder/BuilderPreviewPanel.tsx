@@ -204,7 +204,7 @@ export function BuilderPreviewPanel({
                 select.clearSelection();
               } else if (message.type === 'preview:element-selected') {
                 const { rect, additive, ...element } = message.payload;
-                select.selectElement(element, rect, additive);
+                select.selectElement(element, rect, additive, page.data?.versionId ?? null);
               } else if (message.type === 'preview:selection-rect') {
                 select.setSelectionRect(message.payload.rect);
               } else if (message.type === 'preview:selection-cleared') {

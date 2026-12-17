@@ -27,7 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useCanAskAi } from '@/features/auth/hooks';
 import { cn } from '@/lib/utils';
 import { fileIconOf, folderIconOf, type IconSource } from './file-icons';
 import { lockCovering, type TreeNode } from './file-tree';
@@ -219,7 +219,8 @@ export function FileTree(props: FileTreeProps) {
     props;
   const [menuFor, setMenuFor] = useState<string | null>(null);
   // MCP-FIRST-PLAN MF1.5: "Ask the AI" only while the owner has the AI chat.
-  const builderChat = useBuilderChat();
+  // YOUR-AI-PLAN YA3.6: the AI chat, or the message field to the owner's own AI.
+  const builderChat = useCanAskAi();
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const treeRef = useRef<HTMLUListElement>(null);

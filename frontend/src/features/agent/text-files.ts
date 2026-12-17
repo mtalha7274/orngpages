@@ -30,7 +30,8 @@ export interface PendingTextFile {
   size: number;
   status: 'reading' | 'ready' | 'error';
   text: string;
-  error: TextFileError | null;
+  /** Why it can't be sent: the browser's own check, or the server's word (YOUR-AI-PLAN's message files). */
+  error: TextFileError | (string & {}) | null;
   /** FA8.2: the text looks like it holds a secret key. Sending still works; the chip says so. */
   secret: boolean;
 }

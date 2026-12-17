@@ -12,11 +12,19 @@ import {
   stepLineText,
   stepsOf,
 } from '@repo/shared/mcp';
-import { ChevronRight, Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { type TransitionEvent, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ShimmerText } from '@/components/common/ShimmerText';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { MarkdownText } from '@/features/agent/components/MarkdownText';
 import { useLiveStore } from '@/features/agent/live-store';
 import { AppLogo } from '@/features/mcp/AppLogo';
@@ -63,6 +71,10 @@ function timeText(iso: string, now = new Date()): string {
  * with "…" can't be animated, so the height is: from the cut's height to the whole text's, and back; the "…" returns
  * once it has closed. At once with reduced motion.
  */
+/** The card's links (See more, Show on page, Undo, Redo): bold, the text's colour, underlined (you, 2026-12-17). */
+const LINK =
+  'font-semibold whitespace-nowrap text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground motion-reduce:transition-none disabled:opacity-50';
+
 /** Two frames on: the browser has laid out the height it animates from. */
 function nextFrame(work: () => void): void {
   requestAnimationFrame(() => requestAnimationFrame(work));
@@ -149,6 +161,8 @@ export function ChangeCard({
   // You, 2026-12-06: Undo asks first (the whole card, or one save from the details).
   const [confirming, setConfirming] = useState<{ card: true } | { versionId: string } | null>(null);
   const { ref: replyRef, ...replyMore } = useReplyMore();
+  // You, 2026-12-17: the square picture opens big in a popup; "Show on page" is there.
+  const [zoomed, setZoomed] = useState(false);
   const app = entries[0]!.clientName ?? 'Your AI';
   // TEAMS-PLAN TM1.2: the AI of someone the project is shared with.
   const person = entries[0]!.actorName;
@@ -172,203 +186,250 @@ export function ChangeCard({
   };
   // 2026-12-08 (you: "more human readable"): sentences, not a list of parts; the time is in the header.
   const summary = cardSentence(entries);
+  // A short reply shows whole, like the chat's; a long one opens from six lines.
+  const longReply = Boolean(reply && reply.text.length > 600);
 
-  return (
-    <article
-      aria-label={`${app}'s changes`}
-      aria-busy={working || undefined}
-      className="rounded-xl border border-separator bg-card/40 p-3 text-sm"
+  const details = open && (
+    <div
+      inert={closing || undefined}
+      className={cn(
+        'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
+        'starting:grid-rows-[0fr] starting:opacity-0',
+        closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
+      )}
+      onTransitionEnd={(event) => {
+        if (closing && event.target === event.currentTarget) {
+          setOpen(false);
+          setClosing(false);
+        }
+      }}
     >
-      <header className="flex items-center gap-2">
-        <AppLogo host={hostForClient(app) ?? { id: 'generic', name: app }} className="size-4" />
-        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{app}</span>
-          {person && ` (${person})`} · {timeText(entries[0]!.createdAt)}
-          {span && ` · ${span}`}
-        </p>
-        {changed && toUndo.length === 0 && (
-          <span className="text-xs text-muted-foreground">Undone</span>
-        )}
-        {changed && toRedo.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            disabled={undoing || working}
-            onClick={() => void onRedoCard(toRedo)}
-          >
-            Redo
-          </Button>
-        )}
-        {changed && toUndo.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            disabled={undoing || working}
-            onClick={() => setConfirming({ card: true })}
-          >
-            Undo
-          </Button>
-        )}
-      </header>
+      <div className="min-h-0 overflow-hidden">
+        <div className="mt-2 ml-[7px] border-l border-separator pl-3 text-xs text-muted-foreground">
+          <ul className="flex flex-col gap-1.5">
+            {lines.map((line, index) => {
+              // You, 2026-12-08: the newest line shines too while the app works on it.
+              const current = working && index === lines.length - 1;
+              if (line.type === 'progress') {
+                const note = <MarkdownText text={line.entry.text} />;
+                return (
+                  <li key={line.key} className="[&_p]:my-0">
+                    {current ? (
+                      <ShimmerText slow block>
+                        {note}
+                      </ShimmerText>
+                    ) : (
+                      note
+                    )}
+                  </li>
+                );
+              }
+              const { step } = line;
+              return (
+                <li key={line.key} className="flex items-start justify-between gap-3">
+                  <span className="min-w-0" title={stepFiles(step) || undefined}>
+                    {current ? (
+                      <ShimmerText slow>{stepLineText(line)}</ShimmerText>
+                    ) : (
+                      stepLineText(line)
+                    )}
+                  </span>
+                  {step.versionId &&
+                    (undone.has(step.versionId) ? (
+                      <button
+                        type="button"
+                        className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                        disabled={undoing}
+                        onClick={() => void onRedoOne(step.versionId!)}
+                      >
+                        Redo
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                        disabled={undoing}
+                        onClick={() => setConfirming({ versionId: step.versionId! })}
+                      >
+                        Undo
+                      </button>
+                    ))}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+
+  // YOUR-AI-PLAN YA3.2: like the chat: the app's reply in full under its name, then what it changed as one compact
+  // row: a square picture (opens big), the words, and "See more" inline for the steps (you, 2026-12-17).
+  const seeMore = (
+    <button type="button" className={LINK} aria-expanded={expanded} onClick={toggleDetails}>
+      {expanded ? 'See less' : 'See more'}
+    </button>
+  );
+  const showOnPage = target && !picture && (
+    <button type="button" className={cn('inline-flex items-center gap-1', LINK)} onClick={show}>
+      <Eye aria-hidden className="size-3.5" />
+      Show on page
+    </button>
+  );
+  const row = (picture || summary || working || lastNote || target) && (
+    <div className="mt-2 flex animate-in gap-3 rounded-lg border border-separator bg-card/40 p-2 duration-300 fade-in motion-reduce:animate-none">
       {picture && (
         <button
           type="button"
-          aria-label="Show on page"
-          className="mt-2 block w-full overflow-hidden rounded-lg border border-separator"
-          onClick={show}
+          aria-label="See the page bigger"
+          className="block size-16 shrink-0 self-start overflow-hidden rounded-md border border-separator transition-opacity duration-200 hover:opacity-90 motion-reduce:transition-none"
+          onClick={() => setZoomed(true)}
         >
           <img
             src={picture.url}
             alt={`The page after ${app}'s changes`}
             loading="lazy"
             onError={() => setBrokenUrl(picture.url)}
-            className="aspect-[16/10] w-full object-cover object-top"
+            className="size-full object-cover object-top"
           />
         </button>
       )}
-      {summary ? (
-        <p className="mt-2 text-sm">
-          {working ? <ShimmerText slow>{summary}</ShimmerText> : summary}
-        </p>
-      ) : (
-        working && (
-          <p className="mt-2 text-sm">
-            <ShimmerText slow>Working</ShimmerText>
-          </p>
-        )
-      )}
-      {lastNote && !expanded && (
-        <div className="mt-1.5 text-sm text-muted-foreground [&_p]:my-0">
-          {working ? (
-            <ShimmerText slow block>
-              <MarkdownText text={lastNote.text} />
-            </ShimmerText>
+      <div className="min-w-0 flex-1 self-center">
+        <p className="text-sm">
+          {summary ? (
+            working ? (
+              <ShimmerText slow>{summary}</ShimmerText>
+            ) : (
+              summary
+            )
           ) : (
-            <MarkdownText text={lastNote.text} />
-          )}
-        </div>
-      )}
-      {reply && (
-        <div
-          ref={replyRef}
-          style={{ maxHeight: replyMore.maxHeight }}
-          onTransitionEnd={replyMore.onTransitionEnd}
-          className={cn(
-            'mt-2 overflow-hidden border-l-2 border-separator pl-2.5 text-sm transition-[max-height] duration-300 ease-out motion-reduce:transition-none [&_p]:my-1',
-            replyMore.clamped && 'line-clamp-3',
-          )}
-        >
-          <MarkdownText text={reply.text} />
-        </div>
-      )}
-      <div className="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
-        <button
-          type="button"
-          className="flex items-center gap-1 hover:text-foreground"
-          aria-expanded={expanded}
-          onClick={toggleDetails}
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn('size-3.5 transition-transform duration-200', expanded && 'rotate-90')}
-          />
-          Details
-        </button>
-        {target && !picture && (
-          <button
-            type="button"
-            className="flex items-center gap-1 hover:text-foreground"
-            onClick={show}
-          >
-            <Eye aria-hidden className="size-3.5" />
-            Show on page
-          </button>
-        )}
-        {reply && reply.text.length > 240 && (
-          <button
-            type="button"
-            className="hover:text-foreground"
-            aria-expanded={replyMore.more}
-            onClick={replyMore.toggle}
-          >
-            {replyMore.more ? 'Less' : 'More'}
-          </button>
+            working && <ShimmerText slow>Working</ShimmerText>
+          )}{' '}
+          {seeMore}
+          {showOnPage && <> · {showOnPage}</>}
+        </p>
+        {lastNote && !expanded && (
+          <div className="mt-1 text-sm [&_p]:my-0">
+            {working ? (
+              <ShimmerText slow block>
+                <MarkdownText text={lastNote.text} />
+              </ShimmerText>
+            ) : (
+              <MarkdownText text={lastNote.text} />
+            )}
+          </div>
         )}
       </div>
-      {open && (
-        <div
-          inert={closing || undefined}
-          className={cn(
-            'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
-            'starting:grid-rows-[0fr] starting:opacity-0',
-            closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
-          )}
-          onTransitionEnd={(event) => {
-            if (closing && event.target === event.currentTarget) {
-              setOpen(false);
-              setClosing(false);
-            }
-          }}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div className="mt-1.5 ml-[7px] border-l border-separator pl-3 text-xs text-muted-foreground">
-              <ul className="flex flex-col gap-1.5">
-                {lines.map((line, index) => {
-                  // You, 2026-12-08: the newest line shines too while the app works on it.
-                  const current = working && index === lines.length - 1;
-                  if (line.type === 'progress') {
-                    const note = <MarkdownText text={line.entry.text} />;
-                    return (
-                      <li key={line.key} className="[&_p]:my-0">
-                        {current ? (
-                          <ShimmerText slow block>
-                            {note}
-                          </ShimmerText>
-                        ) : (
-                          note
-                        )}
-                      </li>
-                    );
-                  }
-                  const { step } = line;
-                  return (
-                    <li key={line.key} className="flex items-start justify-between gap-3">
-                      <span className="min-w-0" title={stepFiles(step) || undefined}>
-                        {current ? (
-                          <ShimmerText slow>{stepLineText(line)}</ShimmerText>
-                        ) : (
-                          stepLineText(line)
-                        )}
-                      </span>
-                      {step.versionId &&
-                        (undone.has(step.versionId) ? (
-                          <button
-                            type="button"
-                            className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-                            disabled={undoing}
-                            onClick={() => void onRedoOne(step.versionId!)}
-                          >
-                            Redo
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-                            disabled={undoing}
-                            onClick={() => setConfirming({ versionId: step.versionId! })}
-                          >
-                            Undo
-                          </button>
-                        ))}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
+    </div>
+  );
+
+  return (
+    <article aria-label={`${app}'s changes`} aria-busy={working || undefined} className="text-sm">
+      {reply && (
+        <>
+          <div
+            ref={replyRef}
+            data-reply
+            style={{ maxHeight: replyMore.maxHeight }}
+            onTransitionEnd={replyMore.onTransitionEnd}
+            className={cn(
+              'overflow-hidden text-sm transition-[max-height] duration-300 ease-out motion-reduce:transition-none [&_p]:my-1',
+              longReply && replyMore.clamped && 'line-clamp-6',
+            )}
+          >
+            <MarkdownText text={reply.text} />
           </div>
-        </div>
+          {longReply && (
+            <button
+              type="button"
+              className="mt-0.5 text-xs text-muted-foreground hover:text-foreground"
+              aria-expanded={replyMore.more}
+              onClick={replyMore.toggle}
+            >
+              {replyMore.more ? 'Less' : 'More'}
+            </button>
+          )}
+        </>
+      )}
+      {row}
+      {details}
+      {/* Who and when, then Undo or Redo as links right after the time (you, 2026-12-17). */}
+      <footer className="mt-1.5 flex items-center gap-2">
+        <AppLogo host={hostForClient(app) ?? { id: 'generic', name: app }} className="size-4" />
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+          <span className="font-medium text-foreground">{app}</span>
+          {person && <span>({person})</span>}
+          <span aria-hidden>·</span>
+          <span>{timeText(entries[0]!.createdAt)}</span>
+          {span && (
+            <>
+              <span aria-hidden>·</span>
+              <span>{span}</span>
+            </>
+          )}
+          {changed && toUndo.length === 0 && (
+            <>
+              <span aria-hidden>·</span>
+              <span>Undone</span>
+            </>
+          )}
+          {changed && toRedo.length > 0 && (
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                className={LINK}
+                disabled={undoing || working}
+                onClick={() => void onRedoCard(toRedo)}
+              >
+                Redo
+              </button>
+            </>
+          )}
+          {changed && toUndo.length > 0 && (
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                className={LINK}
+                disabled={undoing || working}
+                onClick={() => setConfirming({ card: true })}
+              >
+                Undo
+              </button>
+            </>
+          )}
+        </p>
+      </footer>
+      {picture && (
+        <Dialog open={zoomed} onOpenChange={setZoomed}>
+          <DialogContent className="sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>The page after {app}&apos;s changes</DialogTitle>
+              <DialogDescription>{timeText(entries[0]!.createdAt)}</DialogDescription>
+            </DialogHeader>
+            <img
+              src={picture.url}
+              alt={`The page after ${app}'s changes`}
+              className="max-h-[70vh] w-full animate-in rounded-lg border border-separator object-contain object-top duration-200 fade-in motion-reduce:animate-none"
+            />
+            {target && (
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setZoomed(false);
+                    show();
+                  }}
+                >
+                  <Eye aria-hidden className="size-4" />
+                  Show on page
+                </Button>
+              </DialogFooter>
+            )}
+          </DialogContent>
+        </Dialog>
       )}
       <ConfirmDialog
         open={confirming !== null}

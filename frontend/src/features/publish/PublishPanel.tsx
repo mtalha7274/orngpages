@@ -12,7 +12,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useDraftPrefillStore } from '@/features/agent/draft-store';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useBuilderChat, useCanAskAi } from '@/features/auth/hooks';
 import { useEntitlement } from '@/edition/registry';
 import { siteStatus } from '@/features/projects/site-status';
 import { LiveAddress } from '@/features/share/LiveAddress';
@@ -84,6 +84,7 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
   const navigate = useNavigate();
   // MCP-FIRST-PLAN MF1.5: without the AI chat, the owner's own AI does the fixing and the setting up.
   const builderChat = useBuilderChat();
+  const canAskAi = useCanAskAi();
   const isFirstPublish = project.liveContentVersion === null;
   const entitled = useCanGoLive(project);
   const [step, setStep] = useState<Step>('sheet');
@@ -238,6 +239,14 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
       .getState()
       .prefill(
         'My project has a problem that stops it from loading. Please fix it so I can publish.',
+        project.id,
+        [
+          {
+            type: 'check',
+            label: 'The project doesn’t load',
+            detail: 'Publishing stopped: the site fails to build or render.',
+          },
+        ],
       );
   };
 
@@ -316,13 +325,13 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
     return (
       <Section title="Not ready yet">
         <p className="text-xs text-muted-foreground">
-          {builderChat
+          {canAskAi
             ? 'Your project has a problem that stops it from loading.'
             : 'Your project has a problem that stops it from loading. Ask your own AI to fix it, then publish again.'}
         </p>
-        {builderChat && (
+        {canAskAi && (
           <Button type="button" onClick={askAiToFix}>
-            Ask the AI to fix it
+            {builderChat ? 'Ask the AI to fix it' : 'Ask your AI to fix it'}
           </Button>
         )}
       </Section>

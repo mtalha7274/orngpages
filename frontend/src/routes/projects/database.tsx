@@ -20,7 +20,7 @@ import { TableToolbar, TablePagination } from '@/features/app/table-controls';
 import { downloadTableCsv } from '@/features/app/table-export';
 import { useDebouncedSearch, usePagedRecords } from '@/features/app/use-table-page';
 import { UsageMeter } from '@/features/app/UsageMeter';
-import { useBuilderChat } from '@/features/auth/hooks';
+import { useCanAskAi } from '@/features/auth/hooks';
 import { PanelEmpty } from '@/features/builder/PanelEmpty';
 import { useProject } from '@/features/projects/use-project';
 
@@ -159,8 +159,8 @@ function PageHeader({
 
 function EmptyDatabase({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
-  // MCP-FIRST-PLAN MF1: no "Ask the AI" with the AI chat off.
-  const builderChat = useBuilderChat();
+  // YOUR-AI-PLAN YA3.6: the AI chat, or the message field to the owner's own AI.
+  const builderChat = useCanAskAi();
   return (
     <PanelEmpty
       capability="database"

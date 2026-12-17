@@ -26,6 +26,16 @@ export function useBuilderChat(): boolean {
   return useCurrentUser()?.builderChat !== false;
 }
 
+/**
+ * YOUR-AI-PLAN YA3.4, YA3.6: whether "Ask AI" has somewhere to go: the builder's AI chat, or the message field to the
+ * owner's own connected AI.
+ */
+export function useCanAskAi(): boolean {
+  const builderChat = useBuilderChat();
+  const canConnect = useHasFeature('mcp');
+  return builderChat || canConnect;
+}
+
 /** OPEN-SOURCE-PLAN OS5: this install has the Terminal (self-hosted), so a project can start in it. */
 export function useHasTerminal(): boolean {
   return useCurrentUser()?.terminal === true;
