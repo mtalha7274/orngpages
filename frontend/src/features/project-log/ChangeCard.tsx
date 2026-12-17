@@ -71,6 +71,10 @@ function timeText(iso: string, now = new Date()): string {
  * with "…" can't be animated, so the height is: from the cut's height to the whole text's, and back; the "…" returns
  * once it has closed. At once with reduced motion.
  */
+/** The card's links (See more, Show on page, Undo, Redo): bold, the text's colour, underlined (you, 2026-12-17). */
+const LINK =
+  'font-semibold whitespace-nowrap text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground motion-reduce:transition-none disabled:opacity-50';
+
 /** Two frames on: the browser has laid out the height it animates from. */
 function nextFrame(work: () => void): void {
   requestAnimationFrame(() => requestAnimationFrame(work));
@@ -262,21 +266,12 @@ export function ChangeCard({
   // YOUR-AI-PLAN YA3.2: like the chat: the app's reply in full under its name, then what it changed as one compact
   // row: a square picture (opens big), the words, and "See more" inline for the steps (you, 2026-12-17).
   const seeMore = (
-    <button
-      type="button"
-      className="font-semibold whitespace-nowrap text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground motion-reduce:transition-none"
-      aria-expanded={expanded}
-      onClick={toggleDetails}
-    >
+    <button type="button" className={LINK} aria-expanded={expanded} onClick={toggleDetails}>
       {expanded ? 'See less' : 'See more'}
     </button>
   );
   const showOnPage = target && !picture && (
-    <button
-      type="button"
-      className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground motion-reduce:transition-none"
-      onClick={show}
-    >
+    <button type="button" className={cn('inline-flex items-center gap-1', LINK)} onClick={show}>
       <Eye aria-hidden className="size-3.5" />
       Show on page
     </button>
@@ -358,38 +353,53 @@ export function ChangeCard({
       )}
       {row}
       {details}
+      {/* Who and when, then Undo or Redo as links right after the time (you, 2026-12-17). */}
       <footer className="mt-1.5 flex items-center gap-2">
         <AppLogo host={hostForClient(app) ?? { id: 'generic', name: app }} className="size-4" />
-        <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+        <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{app}</span>
-          {person && ` (${person})`} · {timeText(entries[0]!.createdAt)}
-          {span && ` · ${span}`}
+          {person && <span>({person})</span>}
+          <span aria-hidden>·</span>
+          <span>{timeText(entries[0]!.createdAt)}</span>
+          {span && (
+            <>
+              <span aria-hidden>·</span>
+              <span>{span}</span>
+            </>
+          )}
+          {changed && toUndo.length === 0 && (
+            <>
+              <span aria-hidden>·</span>
+              <span>Undone</span>
+            </>
+          )}
+          {changed && toRedo.length > 0 && (
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                className={LINK}
+                disabled={undoing || working}
+                onClick={() => void onRedoCard(toRedo)}
+              >
+                Redo
+              </button>
+            </>
+          )}
+          {changed && toUndo.length > 0 && (
+            <>
+              <span aria-hidden>·</span>
+              <button
+                type="button"
+                className={LINK}
+                disabled={undoing || working}
+                onClick={() => setConfirming({ card: true })}
+              >
+                Undo
+              </button>
+            </>
+          )}
         </p>
-        {changed && toUndo.length === 0 && (
-          <span className="text-xs text-muted-foreground">Undone</span>
-        )}
-        {changed && toRedo.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            disabled={undoing || working}
-            onClick={() => void onRedoCard(toRedo)}
-          >
-            Redo
-          </Button>
-        )}
-        {changed && toUndo.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            disabled={undoing || working}
-            onClick={() => setConfirming({ card: true })}
-          >
-            Undo
-          </Button>
-        )}
       </footer>
       {picture && (
         <Dialog open={zoomed} onOpenChange={setZoomed}>
