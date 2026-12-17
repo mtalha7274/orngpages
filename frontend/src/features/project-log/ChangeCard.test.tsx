@@ -48,7 +48,7 @@ function renderCard(working: boolean, entries: LogEntryDto[] = [entry], details 
       undoing={false}
     />,
   );
-  if (details) fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+  if (details) fireEvent.click(screen.getByRole('button', { name: 'See more' }));
 }
 
 const shines = (text: string) => screen.getByText(text).closest('.bg-clip-text') !== null;
