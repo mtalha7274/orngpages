@@ -19,11 +19,10 @@ describe('the popup after sending (YOUR-AI-PLAN YA4)', () => {
     );
   });
 
-  it('is skipped with no AI connected, with one at work now, and once turned off', () => {
-    expect(skipSentPopup({ connected: true, working: false, off: false })).toBe(false);
-    expect(skipSentPopup({ connected: false, working: false, off: false })).toBe(true);
-    expect(skipSentPopup({ connected: true, working: true, off: false })).toBe(true);
-    expect(skipSentPopup({ connected: true, working: false, off: true })).toBe(true);
+  it('is skipped with no AI connected and once turned off; with the AI at work it still shows', () => {
+    expect(skipSentPopup({ connected: true, off: false })).toBe(false);
+    expect(skipSentPopup({ connected: false, off: false })).toBe(true);
+    expect(skipSentPopup({ connected: true, off: true })).toBe(true);
   });
 
   it('names the app, offers Copy, and remembers "Don\'t show this again" for this account', () => {
@@ -38,9 +37,12 @@ describe('the popup after sending (YOUR-AI-PLAN YA4)', () => {
       />,
       { session: testSession },
     );
+    expect(screen.getByRole('dialog', { name: 'Message sent' })).toBeInTheDocument();
+    expect(screen.getByText('Wait for it')).toBeInTheDocument();
     expect(
-      screen.getByRole('dialog', { name: 'Tell Claude to read your message' }),
+      screen.getByText('Claude reads it the next time it works on your site.'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Paste this into Claude:')).toBeInTheDocument();
     expect(screen.getByText(instructionText('Pool Pros'))).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy' })).toHaveFocus();
     fireEvent.click(screen.getByRole('checkbox', { name: "Don't show this again" }));
@@ -56,11 +58,26 @@ describe('the popup after sending (YOUR-AI-PLAN YA4)', () => {
       <SentPopup open onOpenChange={() => undefined} userId="u1" projectName="X" app={null} />,
       { session: testSession },
     );
-    expect(
-      screen.getByRole('dialog', { name: 'Tell your AI to read your message' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Message sent' })).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: "Don't show this again" })).toBeChecked();
     setSentPopupOff('u1', false);
     expect(sentPopupOff('u1')).toBe(false);
+  });
+
+  it('with the AI at work, says it picks the message up in its next step, and focuses Done', () => {
+    renderWithProviders(
+      <SentPopup
+        open
+        onOpenChange={() => undefined}
+        userId="u3"
+        projectName="X"
+        app="Codex"
+        working
+      />,
+      { session: testSession },
+    );
+    expect(screen.getByText('Codex is working on your site now.')).toBeInTheDocument();
+    expect(screen.getByText('Codex reads it in its next step.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done' })).toHaveFocus();
   });
 });
