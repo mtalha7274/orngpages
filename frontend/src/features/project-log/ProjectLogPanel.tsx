@@ -18,7 +18,7 @@ import {
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Download, FileText, Globe, Info, Plus, Undo2 } from 'lucide-react';
 import { can } from '@/features/projects/access';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
 import { ShimmerText } from '@/components/common/ShimmerText';
 import { InlineError } from '@/components/common/InlineError';
@@ -424,11 +424,21 @@ export function ProjectLogPanel({
   // Like a chat: opens at the newest entry, and follows new ones while the owner is at the bottom.
   const scroller = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
+  // You, 2026-12-17: what the owner opens (See more, More, a fold) pushes what's below it down, never the text above
+  // up: a click inside pauses the follow until something new arrives. A layout effect, so the pause is lifted before
+  // the observer sees the new entry.
+  const newest = query.data?.entries.at(-1)?.id ?? '';
+  const shown = useRef(newest);
+  const heldAt = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    shown.current = newest;
+  }, [newest]);
   useEffect(() => {
     const element = scroller.current;
     if (!element) return undefined;
     const follow = () => {
-      if (atBottom.current) element.scrollTop = element.scrollHeight;
+      const held = heldAt.current === shown.current;
+      if (atBottom.current && !held) element.scrollTop = element.scrollHeight;
     };
     follow();
     const observer = new MutationObserver(follow);
@@ -490,6 +500,9 @@ export function ProjectLogPanel({
         <div
           ref={scroller}
           className="min-h-0 flex-1 overflow-y-auto"
+          onClickCapture={() => {
+            heldAt.current = shown.current;
+          }}
           onScroll={(event) => {
             const element = event.currentTarget;
             atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
@@ -658,6 +671,9 @@ export function ProjectLogPanel({
       <div
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto"
+        onClickCapture={() => {
+          heldAt.current = shown.current;
+        }}
         onScroll={(event) => {
           const element = event.currentTarget;
           atBottom.current = element.scrollHeight - element.scrollTop - element.clientHeight < 80;

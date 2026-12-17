@@ -201,7 +201,7 @@ export function ChangeCard({
       }}
     >
       <div className="min-h-0 overflow-hidden">
-        <div className="mt-2 border-l border-separator pl-3 text-xs text-muted-foreground">
+        <div className="mt-2 ml-[7px] border-l border-separator pl-3 text-xs text-muted-foreground">
           <ul className="flex flex-col gap-1.5">
             {lines.map((line, index) => {
               // You, 2026-12-08: the newest line shines too while the app works on it.
@@ -324,7 +324,6 @@ export function ChangeCard({
             )}
           </div>
         )}
-        {details}
       </div>
     </div>
   );
@@ -391,6 +390,7 @@ export function ChangeCard({
         </>
       )}
       {row}
+      {details}
       {picture && (
         <Dialog open={zoomed} onOpenChange={setZoomed}>
           <DialogContent className="sm:max-w-3xl">
