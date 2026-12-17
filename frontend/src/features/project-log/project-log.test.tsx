@@ -112,6 +112,8 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     expect(screen.queryByRole('button', { name: 'About waiting' })).not.toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
     expect(onSendNow).toHaveBeenCalledTimes(1);
+    // Each of the owner's messages can be copied, from the end of its line.
+    expect(screen.getAllByRole('button', { name: 'Copy message' })).toHaveLength(2);
     // Only on the queued one: the read message has none.
     expect(screen.getAllByRole('button', { name: 'Send now' })).toHaveLength(1);
     expect(screen.queryByText(/next time it works/)).not.toBeInTheDocument();
