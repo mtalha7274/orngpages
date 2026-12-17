@@ -12,11 +12,19 @@ import {
   stepLineText,
   stepsOf,
 } from '@repo/shared/mcp';
-import { ChevronRight, Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { type TransitionEvent, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { ShimmerText } from '@/components/common/ShimmerText';
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { MarkdownText } from '@/features/agent/components/MarkdownText';
 import { useLiveStore } from '@/features/agent/live-store';
 import { AppLogo } from '@/features/mcp/AppLogo';
@@ -149,6 +157,8 @@ export function ChangeCard({
   // You, 2026-12-06: Undo asks first (the whole card, or one save from the details).
   const [confirming, setConfirming] = useState<{ card: true } | { versionId: string } | null>(null);
   const { ref: replyRef, ...replyMore } = useReplyMore();
+  // You, 2026-12-17: the square picture opens big in a popup; "Show on page" is there.
+  const [zoomed, setZoomed] = useState(false);
   const app = entries[0]!.clientName ?? 'Your AI';
   // TEAMS-PLAN TM1.2: the AI of someone the project is shared with.
   const person = entries[0]!.actorName;
@@ -175,38 +185,136 @@ export function ChangeCard({
   // A short reply shows whole, like the chat's; a long one opens from six lines.
   const longReply = Boolean(reply && reply.text.length > 600);
 
+  const details = open && (
+    <div
+      inert={closing || undefined}
+      className={cn(
+        'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
+        'starting:grid-rows-[0fr] starting:opacity-0',
+        closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
+      )}
+      onTransitionEnd={(event) => {
+        if (closing && event.target === event.currentTarget) {
+          setOpen(false);
+          setClosing(false);
+        }
+      }}
+    >
+      <div className="min-h-0 overflow-hidden">
+        <div className="mt-2 border-l border-separator pl-3 text-xs text-muted-foreground">
+          <ul className="flex flex-col gap-1.5">
+            {lines.map((line, index) => {
+              // You, 2026-12-08: the newest line shines too while the app works on it.
+              const current = working && index === lines.length - 1;
+              if (line.type === 'progress') {
+                const note = <MarkdownText text={line.entry.text} />;
+                return (
+                  <li key={line.key} className="[&_p]:my-0">
+                    {current ? (
+                      <ShimmerText slow block>
+                        {note}
+                      </ShimmerText>
+                    ) : (
+                      note
+                    )}
+                  </li>
+                );
+              }
+              const { step } = line;
+              return (
+                <li key={line.key} className="flex items-start justify-between gap-3">
+                  <span className="min-w-0" title={stepFiles(step) || undefined}>
+                    {current ? (
+                      <ShimmerText slow>{stepLineText(line)}</ShimmerText>
+                    ) : (
+                      stepLineText(line)
+                    )}
+                  </span>
+                  {step.versionId &&
+                    (undone.has(step.versionId) ? (
+                      <button
+                        type="button"
+                        className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                        disabled={undoing}
+                        onClick={() => void onRedoOne(step.versionId!)}
+                      >
+                        Redo
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
+                        disabled={undoing}
+                        onClick={() => setConfirming({ versionId: step.versionId! })}
+                      >
+                        Undo
+                      </button>
+                    ))}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+
   // YOUR-AI-PLAN YA3.2: like the chat: the app's reply in full under its name, then what it changed as one compact
-  // row (a small picture, the words, Undo), the details a click away.
+  // row: a square picture (opens big), the words, and "See more" inline for the steps (you, 2026-12-17).
+  const seeMore = (
+    <button
+      type="button"
+      className="font-semibold whitespace-nowrap text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground motion-reduce:transition-none"
+      aria-expanded={expanded}
+      onClick={toggleDetails}
+    >
+      {expanded ? 'See less' : 'See more'}
+    </button>
+  );
+  const showOnPage = target && !picture && (
+    <button
+      type="button"
+      className="inline-flex items-center gap-1 font-semibold whitespace-nowrap text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground motion-reduce:transition-none"
+      onClick={show}
+    >
+      <Eye aria-hidden className="size-3.5" />
+      Show on page
+    </button>
+  );
   const row = (picture || summary || working || lastNote || target) && (
-    <div className="mt-2 flex animate-in gap-2.5 rounded-lg border border-separator bg-card/40 p-2 duration-300 fade-in motion-reduce:animate-none">
+    <div className="mt-2 flex animate-in gap-3 rounded-lg border border-separator bg-card/40 p-2 duration-300 fade-in motion-reduce:animate-none">
       {picture && (
         <button
           type="button"
-          aria-label="Show on page"
-          className="block w-24 shrink-0 self-start overflow-hidden rounded-md border border-separator"
-          onClick={show}
+          aria-label="See the page bigger"
+          className="block size-16 shrink-0 self-start overflow-hidden rounded-md border border-separator transition-opacity duration-200 hover:opacity-90 motion-reduce:transition-none"
+          onClick={() => setZoomed(true)}
         >
           <img
             src={picture.url}
             alt={`The page after ${app}'s changes`}
             loading="lazy"
             onError={() => setBrokenUrl(picture.url)}
-            className="aspect-[16/10] w-full object-cover object-top"
+            className="size-full object-cover object-top"
           />
         </button>
       )}
-      <div className="min-w-0 flex-1">
-        {summary ? (
-          <p className="text-sm">{working ? <ShimmerText slow>{summary}</ShimmerText> : summary}</p>
-        ) : (
-          working && (
-            <p className="text-sm">
-              <ShimmerText slow>Working</ShimmerText>
-            </p>
-          )
-        )}
+      <div className="min-w-0 flex-1 self-center">
+        <p className="text-sm">
+          {summary ? (
+            working ? (
+              <ShimmerText slow>{summary}</ShimmerText>
+            ) : (
+              summary
+            )
+          ) : (
+            working && <ShimmerText slow>Working</ShimmerText>
+          )}{' '}
+          {seeMore}
+          {showOnPage && <> · {showOnPage}</>}
+        </p>
         {lastNote && !expanded && (
-          <div className="mt-1 text-sm text-muted-foreground [&_p]:my-0">
+          <div className="mt-1 text-sm [&_p]:my-0">
             {working ? (
               <ShimmerText slow block>
                 <MarkdownText text={lastNote.text} />
@@ -216,33 +324,7 @@ export function ChangeCard({
             )}
           </div>
         )}
-        <div className="mt-1.5 flex items-center gap-3 text-xs text-muted-foreground">
-          <button
-            type="button"
-            className="flex items-center gap-1 hover:text-foreground"
-            aria-expanded={expanded}
-            onClick={toggleDetails}
-          >
-            <ChevronRight
-              aria-hidden
-              className={cn(
-                'size-3.5 transition-transform duration-200 motion-reduce:transition-none',
-                expanded && 'rotate-90',
-              )}
-            />
-            Details
-          </button>
-          {target && !picture && (
-            <button
-              type="button"
-              className="flex items-center gap-1 hover:text-foreground"
-              onClick={show}
-            >
-              <Eye aria-hidden className="size-3.5" />
-              Show on page
-            </button>
-          )}
-        </div>
+        {details}
       </div>
     </div>
   );
@@ -309,78 +391,35 @@ export function ChangeCard({
         </>
       )}
       {row}
-      {open && (
-        <div
-          inert={closing || undefined}
-          className={cn(
-            'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
-            'starting:grid-rows-[0fr] starting:opacity-0',
-            closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
-          )}
-          onTransitionEnd={(event) => {
-            if (closing && event.target === event.currentTarget) {
-              setOpen(false);
-              setClosing(false);
-            }
-          }}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div className="mt-1.5 ml-[7px] border-l border-separator pl-3 text-xs text-muted-foreground">
-              <ul className="flex flex-col gap-1.5">
-                {lines.map((line, index) => {
-                  // You, 2026-12-08: the newest line shines too while the app works on it.
-                  const current = working && index === lines.length - 1;
-                  if (line.type === 'progress') {
-                    const note = <MarkdownText text={line.entry.text} />;
-                    return (
-                      <li key={line.key} className="[&_p]:my-0">
-                        {current ? (
-                          <ShimmerText slow block>
-                            {note}
-                          </ShimmerText>
-                        ) : (
-                          note
-                        )}
-                      </li>
-                    );
-                  }
-                  const { step } = line;
-                  return (
-                    <li key={line.key} className="flex items-start justify-between gap-3">
-                      <span className="min-w-0" title={stepFiles(step) || undefined}>
-                        {current ? (
-                          <ShimmerText slow>{stepLineText(line)}</ShimmerText>
-                        ) : (
-                          stepLineText(line)
-                        )}
-                      </span>
-                      {step.versionId &&
-                        (undone.has(step.versionId) ? (
-                          <button
-                            type="button"
-                            className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-                            disabled={undoing}
-                            onClick={() => void onRedoOne(step.versionId!)}
-                          >
-                            Redo
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="shrink-0 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-                            disabled={undoing}
-                            onClick={() => setConfirming({ versionId: step.versionId! })}
-                          >
-                            Undo
-                          </button>
-                        ))}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </div>
-        </div>
+      {picture && (
+        <Dialog open={zoomed} onOpenChange={setZoomed}>
+          <DialogContent className="sm:max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>The page after {app}&apos;s changes</DialogTitle>
+              <DialogDescription>{timeText(entries[0]!.createdAt)}</DialogDescription>
+            </DialogHeader>
+            <img
+              src={picture.url}
+              alt={`The page after ${app}'s changes`}
+              className="max-h-[70vh] w-full animate-in rounded-lg border border-separator object-contain object-top duration-200 fade-in motion-reduce:animate-none"
+            />
+            {target && (
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setZoomed(false);
+                    show();
+                  }}
+                >
+                  <Eye aria-hidden className="size-4" />
+                  Show on page
+                </Button>
+              </DialogFooter>
+            )}
+          </DialogContent>
+        </Dialog>
       )}
       <ConfirmDialog
         open={confirming !== null}

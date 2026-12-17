@@ -248,7 +248,7 @@ describe('a message to your AI in the log (YA3.5)', () => {
     });
     renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
     const words = await screen.findByText('Make the heading bigger');
-    const bubble = words.closest('div.items-end')! as HTMLElement;
+    const bubble = words.closest<HTMLElement>('div.items-end')!;
     expect(within(bubble).getByText('Heading: “Clean pools”')).toBeInTheDocument();
     expect(within(bubble).getByRole('button', { name: 'Open photo.png' })).toBeInTheDocument();
     fireEvent.click(within(bubble).getByRole('button', { name: 'Add to my images' }));

@@ -160,8 +160,11 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       'Turned on Users. Changed the hero on the Pricing page and the colours and fonts.',
     );
     expect(within(card).getByRole('img')).toHaveAttribute('src', 'https://assets.example/v2.webp');
-    // The picture shows its page in the preview.
-    fireEvent.click(within(card).getByRole('button', { name: 'Show on page' }));
+    // The square picture opens big; "Show on page" there shows its page in the preview.
+    fireEvent.click(within(card).getByRole('button', { name: 'See the page bigger' }));
+    const big = await screen.findByRole('dialog', { name: "The page after Claude's changes" });
+    expect(within(big).getByRole('img')).toHaveAttribute('src', 'https://assets.example/v2.webp');
+    fireEvent.click(within(big).getByRole('button', { name: 'Show on page' }));
     expect(useLiveStore.getState().byProject['project-1']?.pendingHighlight).toMatchObject({
       path: '/pricing',
     });
@@ -177,7 +180,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       expect(sent).toContainEqual({ path: 'revert-many', body: { versionIds: ['v2', 'v1'] } }),
     );
     // One save, from the details.
-    fireEvent.click(within(card).getByRole('button', { name: 'Details' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'See more' }));
     // The step in words; its files are in the tooltip.
     expect(screen.getByTitle('Hero.tsx')).toHaveTextContent('Changed the hero on the Pricing page');
     fireEvent.click(within(card).getAllByRole('button', { name: 'Undo' })[1]!);
@@ -188,7 +191,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     );
     await waitFor(() => expect(sent).toContainEqual({ path: 'revert:v1', body: null }));
     // Closing folds the details away first (you, 2026-12-07), then they go.
-    const details = within(card).getByRole('button', { name: 'Details' });
+    const details = within(card).getByRole('button', { name: 'See less' });
     fireEvent.click(details);
     expect(details).toHaveAttribute('aria-expanded', 'false');
     const folding = screen.getByTitle('Hero.tsx').closest('.grid')!;
@@ -264,7 +267,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     await waitFor(() =>
       expect(sent).toContainEqual({ path: 'redo-many', body: { versionIds: ['v1'] } }),
     );
-    fireEvent.click(within(card).getByRole('button', { name: 'Details' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'See more' }));
     fireEvent.click(within(card).getAllByRole('button', { name: 'Redo' })[1]!);
     await waitFor(() => expect(sent).toContainEqual({ path: 'redo:v1', body: null }));
   });
