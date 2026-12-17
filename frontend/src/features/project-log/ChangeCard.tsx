@@ -330,7 +330,35 @@ export function ChangeCard({
 
   return (
     <article aria-label={`${app}'s changes`} aria-busy={working || undefined} className="text-sm">
-      <header className="flex items-center gap-2">
+      {reply && (
+        <>
+          <div
+            ref={replyRef}
+            data-reply
+            style={{ maxHeight: replyMore.maxHeight }}
+            onTransitionEnd={replyMore.onTransitionEnd}
+            className={cn(
+              'overflow-hidden text-sm transition-[max-height] duration-300 ease-out motion-reduce:transition-none [&_p]:my-1',
+              longReply && replyMore.clamped && 'line-clamp-6',
+            )}
+          >
+            <MarkdownText text={reply.text} />
+          </div>
+          {longReply && (
+            <button
+              type="button"
+              className="mt-0.5 text-xs text-muted-foreground hover:text-foreground"
+              aria-expanded={replyMore.more}
+              onClick={replyMore.toggle}
+            >
+              {replyMore.more ? 'Less' : 'More'}
+            </button>
+          )}
+        </>
+      )}
+      {row}
+      {details}
+      <footer className="mt-1.5 flex items-center gap-2">
         <AppLogo host={hostForClient(app) ?? { id: 'generic', name: app }} className="size-4" />
         <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
           <span className="font-medium text-foreground">{app}</span>
@@ -362,35 +390,7 @@ export function ChangeCard({
             Undo
           </Button>
         )}
-      </header>
-      {reply && (
-        <>
-          <div
-            ref={replyRef}
-            data-reply
-            style={{ maxHeight: replyMore.maxHeight }}
-            onTransitionEnd={replyMore.onTransitionEnd}
-            className={cn(
-              'mt-1 overflow-hidden text-sm transition-[max-height] duration-300 ease-out motion-reduce:transition-none [&_p]:my-1',
-              longReply && replyMore.clamped && 'line-clamp-6',
-            )}
-          >
-            <MarkdownText text={reply.text} />
-          </div>
-          {longReply && (
-            <button
-              type="button"
-              className="mt-0.5 text-xs text-muted-foreground hover:text-foreground"
-              aria-expanded={replyMore.more}
-              onClick={replyMore.toggle}
-            >
-              {replyMore.more ? 'Less' : 'More'}
-            </button>
-          )}
-        </>
-      )}
-      {row}
-      {details}
+      </footer>
       {picture && (
         <Dialog open={zoomed} onOpenChange={setZoomed}>
           <DialogContent className="sm:max-w-3xl">
