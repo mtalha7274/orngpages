@@ -54,9 +54,9 @@ function policyWith(
 }
 
 describe('PlatformSettingsService (MCP-FIRST-PLAN MF1.1)', () => {
-  it('is on by default while no row exists', async () => {
+  it('is off by default while no row exists (YOUR-AI-PLAN YA6.2)', async () => {
     const { service } = setup();
-    expect(await service.get('builderChat.enabled')).toBe(true);
+    expect(await service.get('builderChat.enabled')).toBe(false);
   });
 
   it('reads the stored value and keeps it for a while', async () => {
@@ -67,7 +67,7 @@ describe('PlatformSettingsService (MCP-FIRST-PLAN MF1.1)', () => {
   });
 
   it('set returns the old value, saves, and tells the other processes', async () => {
-    const { service, redis, rows } = setup();
+    const { service, redis, rows } = setup(true);
     expect(await service.get('builderChat.enabled')).toBe(true);
     expect(await service.set('builderChat.enabled', false, 'admin-1')).toBe(true);
     expect(rows.get('builderChat.enabled')).toMatchObject({ value: false, updatedBy: 'admin-1' });
@@ -77,7 +77,7 @@ describe('PlatformSettingsService (MCP-FIRST-PLAN MF1.1)', () => {
   });
 
   it('a failed announcement still saves (the others catch up within 30 seconds)', async () => {
-    const { service, redis } = setup();
+    const { service, redis } = setup(true);
     redis.publish.mockRejectedValueOnce(new Error('down'));
     await expect(service.set('builderChat.enabled', false, null)).resolves.toBe(true);
     expect(await service.get('builderChat.enabled')).toBe(false);

@@ -1,8 +1,8 @@
 # Self-hosting
 
-Run the builder on your own server: you, the owner, build and publish as many sites as you like, with your own AI
-key and your own email account. It's a single-owner install: one account (yours), no plans, no credits and no
-billing. The files are in [`self-hosting/`](../self-hosting).
+Run the builder on your own server: you, the owner, build and publish as many sites as you like, with the AI you
+already use (Claude Code, Codex, Cursor, ChatGPT, Claude) and your own email account. It's a single-owner install: one
+account (yours), no plans, no credits and no billing. The files are in [`self-hosting/`](../self-hosting).
 
 ## What you need
 
@@ -57,8 +57,9 @@ billing. The files are in [`self-hosting/`](../self-hosting).
    first account is the owner and sign-up closes after it; the code keeps anyone who finds the address first from
    claiming it. Use email and a password for this one: Google sign-in works once your account exists.
 
-5. **Add keys** on the Keys page (your avatar menu > Keys). Without an AI key the chat is off; everything else
-   (editing code, publishing, domains, forms) works without one.
+5. **Connect your AI** (see [Your own AI tools](#your-own-ai-tools)), or open a project's terminal and run Claude Code
+   or Codex there. Add the other keys (email, photos) on the Keys page (your avatar menu > Keys). The builder's own
+   AI chat is off; [turn it on](#the-built-in-ai-chat) if you want it.
 
 The admin is at `https://admin.app.example.com`: sign in with your own email and password.
 
@@ -87,6 +88,19 @@ codex mcp login orngpages
 
 Use your own dashboard's address (`http://orngpages.localhost/mcp` when trying it on your computer). You can see and
 disconnect them in Account, Connected apps. `MCP_SERVER_ENABLED=false` in `.env` turns the server off.
+
+In the builder, **Your AI** shows what your AI did (each change with a picture and Undo) and takes your messages to
+it: pick something on the page with Select and press **Ask AI** to point at it, attach screenshots, photos or text
+files, and send. Your AI reads them the next time it works on your site; to start it now, paste the line the builder
+shows after you send ("Check my OrngPages messages…") into your AI. Attached files are private to the message and
+deleted 30 days after your AI read it (90 if it never did), unless you or your AI add a photo to the site's images.
+
+## The built-in AI chat
+
+The builder also has its own AI chat, which builds and changes sites on model calls billed to an AI key of yours.
+It's off by default. To use it, add an AI key on the Keys page, then turn on **Builder AI chat** in the admin's
+Features (`https://admin.app.example.com`). The admin refuses to turn it on without a key. Once on, the builder shows
+two tabs, Your AI and AI chat.
 
 ## The Chatbot
 
@@ -168,6 +182,10 @@ cd self-hosting && docker compose up -d --build
 ```
 
 Migrations run on start and only go forward, so take a backup first.
+
+**Updating past 2026-12-17:** the builder's own AI chat is now off by default, and the builder opens on Your AI. If
+you used the chat, turn it back on in the admin's Features ([The built-in AI chat](#the-built-in-ai-chat)); your
+earlier chats are kept and readable either way.
 
 Installed before 2026-12-10? The stack was called `orngpages-selfhosted` then; it's `orngpages` now. Keep your data
 by adding this line to `self-hosting/.env` before updating:

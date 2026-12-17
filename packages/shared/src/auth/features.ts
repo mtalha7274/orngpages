@@ -10,8 +10,10 @@ export const ACCOUNT_FEATURES = {
   /** MCP-FIRST-PLAN MF0.1: the builder's own AI chat (and, hosted, templates). Off: owners build with their own AI. */
   builderChat: {
     name: 'Builder AI chat',
-    description: "The builder's own AI chat. Off: owners build with their own AI.",
-    defaultForEveryone: true,
+    description:
+      "The builder's own AI chat (it needs an AI key). Off, the default: owners build with their own AI.",
+    // YOUR-AI-PLAN YA6.2 (YA0.8): off until turned on; the hosted product pins its own setting.
+    defaultForEveryone: false,
   },
   /** MCP-SERVER-PLAN MC2: connect the owner's own AI apps (ChatGPT, Claude, Gemini, Cursor...) over MCP. */
   mcp: {

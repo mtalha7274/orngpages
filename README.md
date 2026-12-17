@@ -15,7 +15,7 @@ Open source, self-hosted, made for small businesses.
 [Contributing](CONTRIBUTING.md)
 
 <img src=".github/assets/site-desktop.jpg" alt="The builder: what your AI changed on the left, the site on the right" />
-<p><sub><b>Build with your own AI.</b> Claude Code, Codex or the built-in chat; every change shows up with a picture and Undo.</sub></p>
+<p><sub><b>Build with your own AI.</b> Claude Code, Codex or ChatGPT; every change shows up with a picture and Undo.</sub></p>
 <br />
 
 <img src=".github/assets/code-desktop.jpg" alt="The code view: the project's files and code" />
@@ -33,10 +33,11 @@ Open source, self-hosted, made for small businesses.
 
 ## Features
 
-- **Build by chatting.** Describe the business; the AI builds it, then changes it when you ask.
+- **Build with your own AI.** Claude Code, Codex, Cursor or ChatGPT build and change the site over the built-in MCP
+  server or in the built-in terminal; tell it what to change from the builder, pointing at anything on the page.
+- **Or the built-in chat** (off by default; it needs an AI key): describe the business, and it builds it.
 - **Apps, not just pages.** Database, visitor accounts, file uploads and AI, with no servers to write.
 - **Edit on the page.** Click any text in the preview to change it.
-- **Your own AI tools.** Connect Claude Code, Cursor or ChatGPT through the built-in MCP server.
 - **Your code.** See it, download it, or sync it to GitHub.
 - **Leads, analytics and SEO** for every site.
 - **Custom domains**, with certificates handled for you.
@@ -116,8 +117,9 @@ The full guide, DNS included: [docs/self-hosting.md](docs/self-hosting.md).
 
 </details>
 
-Then open your dashboard and add your AI key on the Keys page. On your computer, two things need a real server:
-custom domains, and the AI's own screenshots of the page it built.
+Then open your dashboard and connect your AI (Claude Code, Codex, Cursor, ChatGPT) to its MCP server, or open a
+project's terminal. The built-in AI chat is off until you add an AI key and turn it on in the admin. On your computer,
+two things need a real server: custom domains, and the AI's own screenshots of the page it built.
 
 ## Contributing
 

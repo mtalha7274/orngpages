@@ -13,7 +13,9 @@ import { REDIS_CLIENT, REDIS_SUBSCRIBER } from '../redis/redis.module';
 
 /** MCP-FIRST-PLAN MF1.1: every site-wide setting, with its default (used while no row exists). */
 export const PLATFORM_SETTING_DEFAULTS = {
-  'builderChat.enabled': true,
+  // YOUR-AI-PLAN YA6.2 (YA0.8): the builder's AI chat is off until the admin turns it on (it needs an AI key); owners
+  // build through their own AI. The hosted product pins its row (a hosted migration), so this default doesn't move it.
+  'builderChat.enabled': false,
   // Admin features (2026-12-07): each feature's switch for everyone (`featureSettingKey`, `ACCOUNT_FEATURES`).
   'feature.mcp.everyone': true,
   'feature.clone.everyone': false,

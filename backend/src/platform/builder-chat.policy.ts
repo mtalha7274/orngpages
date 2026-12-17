@@ -13,8 +13,8 @@ export const BUILDER_CHAT_OFF = 'BUILDER_CHAT_OFF';
 export const AI_NOT_SET_UP = 'AI_NOT_SET_UP';
 
 /**
- * MCP-FIRST-PLAN MF1.1 (MF0.1): whether an account has the builder's AI chat. On for everyone until our team switches
- * it off in the admin; then only accounts with the `builderChat` feature ("Keep the AI chat") keep it. The one place
+ * MCP-FIRST-PLAN MF1.1 (MF0.1): whether an account has the builder's AI chat. Off until the admin switches it on for
+ * everyone (YOUR-AI-PLAN YA6.2); accounts with the `builderChat` feature ("Keep the AI chat") keep it either way. The one place
  * this is decided: the API's gates, `/me`, the MCP tool list and the admin all ask here.
  */
 @Injectable()
@@ -52,7 +52,8 @@ export class BuilderChatPolicy {
     return user ? this.enabledFor(user) : this.siteWide();
   }
 
-  private aiReady(): boolean {
+  /** An AI key is set (or the fake model runs): what the chat needs before it can be on. */
+  aiReady(): boolean {
     const { AI_API_KEY, AI_FAKE_MODEL } = this.config.get('ai');
     return Boolean(AI_API_KEY) || AI_FAKE_MODEL;
   }
