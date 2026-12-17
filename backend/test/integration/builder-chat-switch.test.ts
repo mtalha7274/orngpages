@@ -1,6 +1,7 @@
 import { DataSource } from 'typeorm';
 import { uuidv7 } from 'uuidv7';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import Redis from 'ioredis';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AdminFeaturesController } from '../../src/admin/admin-features.controller';
 import {
   AdminActionEntity,
@@ -11,6 +12,7 @@ import {
   type UserEntity,
 } from '../../src/database/entities';
 import { authedAgent, projectFactory, userFactory } from '../factories';
+import { BuilderChatPolicy } from '../../src/platform/builder-chat.policy';
 import { createTestApp, type TestApp } from '../test-app';
 import { closeResetStateConnection, resetState } from './reset';
 
@@ -34,7 +36,7 @@ const message = (text: string) => ({
 /**
  * MCP-FIRST-PLAN MF1: the builder's AI chat behind a site-wide switch, with accounts that keep it. Off: every way into a
  * run answers `BUILDER_CHAT_OFF`, the MCP builder tools go, waiting runs are cancelled, new projects open in the
- * builder. On (the default): nothing changes.
+ * builder. On (where the setting says so; off by default since YOUR-AI-PLAN YA6.2): nothing changes.
  */
 describe('the builder AI chat switch (MCP-FIRST-PLAN MF1)', () => {
   let testApp: TestApp;
@@ -122,12 +124,39 @@ describe('the builder AI chat switch (MCP-FIRST-PLAN MF1)', () => {
     );
   }
 
-  it('is on by default: the session says so and nothing is refused', async () => {
+  it('is off with no setting saved (YOUR-AI-PLAN YA6.2): the core opens on building with your own AI', async () => {
+    const { http } = await owner();
+    await dataSource.query(`DELETE FROM platform_settings WHERE key = 'builderChat.enabled'`);
+    // Every process forgets its copy, as after a change in the admin.
+    const redis = new Redis(process.env.REDIS_URL!);
+    await redis.publish('platform-settings:changed', 'builderChat.enabled');
+    await redis.quit();
+    await vi.waitFor(async () => {
+      const me = await http.get('/api/v1/me').expect(200);
+      expect(me.body).toMatchObject({ builderChat: false });
+    });
+    const setting = (await admin.list()).find((row) => row.id === 'builderChat');
+    expect(setting).toMatchObject({ everyone: false, updatedAt: null, on: [], off: [] });
+  });
+
+  it("can't be turned on for everyone without an AI key (YA6.2)", async () => {
+    const policy = testApp.app.get(BuilderChatPolicy);
+    const ready = vi.spyOn(policy, 'aiReady').mockReturnValue(false);
+    try {
+      await expect(
+        admin.setEveryone('builderChat', { enabled: true, reason: 'try' }, {} as never, null),
+      ).rejects.toMatchObject({ response: { code: 'AI_NOT_SET_UP' } });
+    } finally {
+      ready.mockRestore();
+    }
+  });
+
+  it('is on where its setting says so (the hosted product pins it): the session says so and nothing is refused', async () => {
     const { project, http } = await owner();
     const me = await http.get('/api/v1/me').expect(200);
     expect(me.body).toMatchObject({ builderChat: true });
     const setting = (await admin.list()).find((row) => row.id === 'builderChat');
-    expect(setting).toMatchObject({ everyone: true, updatedAt: null, on: [], off: [] });
+    expect(setting).toMatchObject({ everyone: true, on: [], off: [] });
     const chat = await newChat(http, project.id);
     const sent = await http
       .post(`/api/v1/projects/${project.id}/sessions/${chat}/messages`)

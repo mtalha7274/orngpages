@@ -13,6 +13,7 @@ import {
 } from '@repo/shared/admin';
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
@@ -28,6 +29,7 @@ import type { DataSource } from 'typeorm';
 import { RunService } from '../agent/runs/run.service';
 import { ProjectEntity, UserEntity } from '../database/entities';
 import { AccountFeaturesService, featureKey } from '../features/account-features.service';
+import { AI_NOT_SET_UP, BuilderChatPolicy } from '../platform/builder-chat.policy';
 import { PlatformSettingsService } from '../platform/platform-settings.service';
 import { AdminAuditService } from './admin-audit.service';
 import type { AdminRequest } from './admin.guard';
@@ -65,6 +67,7 @@ export class AdminFeaturesController {
     private readonly audit: AdminAuditService,
     @InjectDataSource() private readonly dataSource: DataSource,
     private readonly edition: EditionInfo,
+    private readonly chatPolicy: BuilderChatPolicy,
   ) {}
 
   @Get()
@@ -84,6 +87,13 @@ export class AdminFeaturesController {
     @ClientIp() ip: string | null,
   ): Promise<AdminSetFeatureEveryoneResponse> {
     const feature = parseFeature(id);
+    // YOUR-AI-PLAN YA6.2: the chat runs on our model calls, so it can't be on for everyone without an AI key.
+    if (feature === 'builderChat' && body.enabled && !this.chatPolicy.aiReady()) {
+      throw new ConflictException({
+        code: AI_NOT_SET_UP,
+        message: 'The AI chat needs an AI key. Add one on the Keys page (AI_API_KEY) first.',
+      });
+    }
     const before = await this.features.setEveryone(feature, body.enabled, req.admin?.email ?? null);
     const cancelledRuns =
       feature === 'builderChat' && before && !body.enabled ? await this.cancelWaitingRuns() : 0;
