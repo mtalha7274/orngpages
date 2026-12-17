@@ -1,7 +1,8 @@
 import type { EditableElement } from '@repo/shared';
 import { LogRefSchema, type LogRef } from '@repo/shared/mcp';
+import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { addLogRefs, logRefFor } from './use-section-select';
+import { addLogRefs, logRefFor, useSectionSelect } from './use-section-select';
 
 const VERSION = '0193f1c2-0000-7000-8000-000000000001';
 
@@ -61,5 +62,18 @@ describe("a pick in the preview as a message's reference (YOUR-AI-PLAN YA1.1, YA
       logRefFor({ ...heading, iteration: 21 }, '/', null),
     ]);
     expect(full).toHaveLength(10);
+  });
+
+  it('joins the message only on "Ask AI", not on the pick itself (2026-12-17)', () => {
+    const { result } = renderHook(() => useSectionSelect());
+    act(() => result.current.selectElement(heading, null, false, VERSION));
+    expect(result.current.logRefs).toEqual([]);
+    act(() => result.current.focusComposer());
+    expect(result.current.logRefs).toEqual([logRefFor(heading, '/', VERSION)]);
+    // A pick closed without asking leaves the message as it was.
+    act(() => result.current.selectElement({ ...heading, sectionId: 'faq' }, null, false, VERSION));
+    act(() => result.current.clearSelection());
+    act(() => result.current.focusComposer());
+    expect(result.current.logRefs).toHaveLength(1);
   });
 });

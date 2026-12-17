@@ -76,7 +76,9 @@ export function useSectionSelect() {
   /** Where the selected element is, in the preview panel's own coordinates (for the popover). */
   const [selectionRect, setSelectionRect] = useState<PreviewRect | null>(null);
   const [sectionRefs, setSectionRefs] = useState<SectionRef[]>([]);
-  // YA3.4: the same picks for a message to the owner's own AI.
+  // YA3.4: the same picks for a message to the owner's own AI. They join the message only on "Ask AI" (you,
+  // 2026-12-17): until then they wait here, with the selection.
+  const [pickedLogRefs, setPickedLogRefs] = useState<LogRef[]>([]);
   const [logRefs, setLogRefs] = useState<LogRef[]>([]);
   const [focusNonce, setFocusNonce] = useState(0);
   // A side channel into the preview: navigate, select the parent, re-select after a save. A short queue, so two
@@ -90,6 +92,7 @@ export function useSectionSelect() {
   const clearSelection = () => {
     setSelectedElement(null);
     setSelectionRect(null);
+    setPickedLogRefs([]);
   };
   const setTool = (next: PreviewTool) => {
     setToolState(next);
@@ -115,7 +118,7 @@ export function useSectionSelect() {
       setSelectedElement(element);
       setSelectionRect(rect);
       const logRef = logRefFor(element, pagePath, versionId);
-      setLogRefs((current) => (additive ? addLogRefs(current, [logRef]) : [logRef]));
+      setPickedLogRefs((current) => (additive ? addLogRefs(current, [logRef]) : [logRef]));
       const ref = refFor(element);
       setSectionRefs((current) =>
         additive
@@ -148,7 +151,10 @@ export function useSectionSelect() {
       setLogRefs((current) => current.filter((entry) => !sameLogRef(entry, ref))),
     clearLogRefs: () => setLogRefs([]),
     /** Moves to the composer with the selection attached ("Ask AI"); on phones that also switches to the chat. */
-    focusComposer: () => setFocusNonce((value) => value + 1),
+    focusComposer: () => {
+      setLogRefs((current) => addLogRefs(current, pickedLogRefs));
+      setFocusNonce((value) => value + 1);
+    },
     focusNonce,
   };
 }

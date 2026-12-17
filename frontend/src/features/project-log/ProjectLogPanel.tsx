@@ -1,6 +1,5 @@
 import type { DetailsFormData } from '@repo/shared/agent';
 import type { SecretRequestData } from '@repo/shared/app';
-import { PRODUCT_NAME } from '@repo/shared';
 import {
   groupEntries,
   hostForClient,
@@ -16,10 +15,9 @@ import {
   workingState,
 } from '@repo/shared/mcp';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Download, FileText, Globe, Info, Plus, Undo2 } from 'lucide-react';
+import { Check, Download, FileText, Globe, Plus, Undo2 } from 'lucide-react';
 import { can } from '@/features/projects/access';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CopyButton } from '@/components/common/CopyButton';
 import { ShimmerText } from '@/components/common/ShimmerText';
 import { InlineError } from '@/components/common/InlineError';
 import { Button } from '@/components/ui/button';
@@ -70,11 +68,6 @@ function ClientLogo({ name, className }: { name: string; className?: string }) {
   return <AppLogo host={hostForClient(name) ?? { id: 'generic', name }} className={className} />;
 }
 
-/** MF4 5.4: what to tell their AI to read the log now (no app lets us wake it). */
-export function nudgeText(): string {
-  return `check my ${PRODUCT_NAME} messages`;
-}
-
 /** Re-renders every `ms` while `on` (a clock for "working for 4m"). */
 function useTick(ms: number, on: boolean): number {
   const [now, setNow] = useState(() => Date.now());
@@ -121,40 +114,33 @@ function Waiting({
       </>
     );
   }
+  // You, 2026-12-17: queued, then two links: Send now (the popup with the line to paste, no app lets us start it) and
+  // Withdraw (YA1.6, while no AI has read it).
+  const link =
+    'font-semibold text-foreground underline decoration-foreground/40 underline-offset-2 transition-colors duration-200 hover:decoration-foreground disabled:opacity-50 motion-reduce:transition-none';
   return (
-    <p className="mt-0.5 flex items-center justify-end gap-0.5 text-xs text-muted-foreground">
-      <span className="mr-0.5">Waiting for {app ?? 'your AI'}</span>
-      <Tooltip>
-        <TooltipTrigger asChild>
+    <p className="mt-1 flex flex-wrap items-center justify-end gap-x-1.5 text-xs text-muted-foreground">
+      <span>Queued for {app ?? 'your AI'}</span>
+      {message?.onSendNow && (
+        <>
+          <span aria-hidden>·</span>
+          <button type="button" className={link} onClick={message.onSendNow}>
+            Send now
+          </button>
+        </>
+      )}
+      {message?.onWithdraw && (
+        <>
+          <span aria-hidden>·</span>
           <button
             type="button"
-            aria-label="About waiting"
-            className="inline-flex size-6 items-center justify-center rounded-full hover:text-foreground"
+            className={link}
+            disabled={message.withdrawing}
+            onClick={message.onWithdraw}
           >
-            <Info aria-hidden className="size-3.5" />
+            Withdraw
           </button>
-        </TooltipTrigger>
-        <TooltipContent side="top">
-          Your AI reads this the next time it works on your site.
-        </TooltipContent>
-      </Tooltip>
-      {/* What to tell the app to read it now. */}
-      <CopyButton
-        value={nudgeText()}
-        label={`Copy "${nudgeText()}" to start it now`}
-        iconOnly
-        variant="ghost"
-      />
-      {message?.onWithdraw && (
-        // YA1.6: taken back while no AI has read it.
-        <button
-          type="button"
-          className="ml-1 underline-offset-2 hover:text-foreground hover:underline disabled:opacity-50"
-          disabled={message.withdrawing}
-          onClick={message.onWithdraw}
-        >
-          Withdraw
-        </button>
+        </>
       )}
     </p>
   );
@@ -170,6 +156,8 @@ export interface OwnerMessageView {
   answeredElsewhere: boolean;
   onWithdraw?: () => void;
   withdrawing?: boolean;
+  /** Opens the popup with the line that has the AI read it now. */
+  onSendNow?: () => void;
 }
 
 /** The owner's words: written here, or asked in the app's own chat and posted by it (a request). */
@@ -392,6 +380,7 @@ export function ProjectLogPanel({
   anotherOpen = false,
   onToggleAnother,
   composer,
+  onSendNow,
 }: {
   projectId: string;
   /** Shown above the log and scrolled with it (the connect card), so who is at work always stays in view. */
@@ -404,6 +393,8 @@ export function ProjectLogPanel({
   onToggleAnother?: () => void;
   /** YA3.3: the message field at the bottom, under an open question. */
   composer?: ReactNode;
+  /** YA4: "Send now" on a queued message of the viewer's own opens the line to paste into their AI. */
+  onSendNow?: () => void;
 }) {
   const queryClient = useQueryClient();
   const query = useQuery(projectLogQuery(projectId));
@@ -557,6 +548,14 @@ export function ProjectLogPanel({
           ? () => void withdraw(entry.id)
           : undefined,
       withdrawing: withdrawing === entry.id,
+      // Their own words only: a member's message is for that member's AI (YA0.7).
+      onSendNow:
+        onSendNow &&
+        canWrite &&
+        !entry.readAt &&
+        (owner ? !entry.actorName : Boolean(entry.actorName))
+          ? onSendNow
+          : undefined,
     };
   };
   // With the connect card above and nothing in the log yet, the card says it all (connected or not).

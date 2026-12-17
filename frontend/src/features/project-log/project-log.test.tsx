@@ -85,7 +85,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     expect(screen.queryByRole('list', { name: 'At work' })).not.toBeInTheDocument();
   });
 
-  it("shows the owner's message waiting, with how to start the AI now, then read", async () => {
+  it("shows the owner's message queued, with Send now for the line to paste, then read", async () => {
     serve({
       connections: claude,
       entries: [
@@ -100,14 +100,20 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
         }),
       ],
     });
-    renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
+    // The owner's own project: Send now is for the viewer's own words.
+    serveProject({});
+    const onSendNow = vi.fn<() => void>();
+    renderWithProviders(<ProjectLogPanel projectId="project-1" onSendNow={onSendNow} />, {
+      session: testSession,
+    });
     await screen.findByText('Add prices');
-    // Just who it waits for, what that means on hover, and the words to start it now to copy.
-    expect(screen.getByText('Waiting for Claude')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'About waiting' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('button', { name: 'Copy "check my OrngPages messages" to start it now' }),
-    ).toBeInTheDocument();
+    // Who it's queued for, and Send now (the popup with the line to paste).
+    expect(screen.getByText('Queued for Claude')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'About waiting' })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    expect(onSendNow).toHaveBeenCalledTimes(1);
+    // Only on the queued one: the read message has none.
+    expect(screen.getAllByRole('button', { name: 'Send now' })).toHaveLength(1);
     expect(screen.queryByText(/next time it works/)).not.toBeInTheDocument();
     expect(screen.getByText(/Read by Claude/)).toBeInTheDocument();
     expect(screen.getByText(changesFrom('Claude'))).toBeInTheDocument();
@@ -183,7 +189,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'See more' }));
     // The step in words; its files are in the tooltip.
     expect(screen.getByTitle('Hero.tsx')).toHaveTextContent('Changed the hero on the Pricing page');
-    fireEvent.click(within(card).getAllByRole('button', { name: 'Undo' })[1]!);
+    fireEvent.click(within(card).getAllByRole('button', { name: 'Undo' })[0]!);
     fireEvent.click(
       within(await screen.findByRole('dialog', { name: 'Undo this change?' })).getByRole('button', {
         name: 'Undo',
@@ -268,7 +274,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
       expect(sent).toContainEqual({ path: 'redo-many', body: { versionIds: ['v1'] } }),
     );
     fireEvent.click(within(card).getByRole('button', { name: 'See more' }));
-    fireEvent.click(within(card).getAllByRole('button', { name: 'Redo' })[1]!);
+    fireEvent.click(within(card).getAllByRole('button', { name: 'Redo' })[0]!);
     await waitFor(() => expect(sent).toContainEqual({ path: 'redo:v1', body: null }));
   });
 
