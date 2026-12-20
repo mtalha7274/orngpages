@@ -184,7 +184,7 @@ export class AuthService implements OnApplicationShutdown {
       }
       throw error;
     }
-    await this.signupChecks.afterSignup(user.id, user.email, clearance);
+    await this.signupChecks.afterSignup(user.id, user.email, clearance, input.source);
     if (!user.emailVerifiedAt) {
       await this.sendVerificationEmail(user);
     }

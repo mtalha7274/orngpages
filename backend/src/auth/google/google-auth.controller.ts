@@ -1,6 +1,6 @@
 import { Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { type AccountProduct, AccountProductSchema } from '@repo/shared';
+import { type AccountProduct, AccountProductSchema, parseSignupSource } from '@repo/shared';
 import type { Request, Response } from 'express';
 import { AppConfigService } from '../../config/app-config.service';
 import { CurrentUser, type CurrentUserPayload } from '../current-user.decorator';
@@ -28,7 +28,9 @@ export class GoogleAuthController {
    * A plain link from the log-in and sign-up pages: off to Google with this attempt's state. The product comes from
    * the page the link was on (`Referer`, sent on a same-site link). `?app=bot|pages` is accepted when there's no
    * `Referer` (a browser or policy that strips it): it only picks which product's account the person signs in to,
-   * with their own Google account, so it grants nothing a click on the other app's button wouldn't.
+   * with their own Google account, so it grants nothing a click on the other app's button wouldn't. On a sign-up,
+   * `utm_source`, `utm_medium`, `utm_campaign` and `ref` (the referring site's domain) are where the visitor came from
+   * (`SignupSourceSchema`), kept with this attempt for the sign-up hook.
    */
   @Public()
   @Get('start')
@@ -36,16 +38,26 @@ export class GoogleAuthController {
     @Query('intent') intent: string | undefined,
     @Query('next') next: string | undefined,
     @Query('app') app: string | undefined,
+    @Query() query: Record<string, unknown>,
     @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
     const kind: GoogleIntent = intent === 'signup' ? 'signup' : 'login';
+    const source =
+      kind === 'signup'
+        ? parseSignupSource({
+            utm_source: query.utm_source,
+            utm_medium: query.utm_medium,
+            utm_campaign: query.utm_campaign,
+            referrer_domain: query.ref,
+          })
+        : undefined;
     const assistantAppUrl = this.config.get('assistant').ASSISTANT_APP_URL;
     const product: AccountProduct = req.headers.referer
       ? requestApp(req, assistantAppUrl)
       : (AccountProductSchema.safeParse(app).data ?? 'pages');
     try {
-      res.redirect(302, await this.google.start({ intent: kind, product, next }));
+      res.redirect(302, await this.google.start({ intent: kind, product, next, source }));
     } catch (error) {
       this.fail(res, error, kind, product);
     }

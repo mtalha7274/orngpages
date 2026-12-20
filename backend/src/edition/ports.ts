@@ -1,4 +1,4 @@
-import type { AccountProduct, ProjectRight, SiteManifest } from '@repo/shared';
+import type { AccountProduct, ProjectRight, SignupSource, SiteManifest } from '@repo/shared';
 import type { AppDefinition } from '@repo/shared/app';
 import type { CreditAction } from '@repo/shared/plans';
 import type { Request, Response } from 'express';
@@ -99,8 +99,13 @@ export abstract class SignupChecks {
     ip: string | null,
     options?: { provenInbox?: boolean; product?: AccountProduct },
   ): Promise<SignupClearance>;
-  /** After the account is made, with what `check` returned. */
-  abstract afterSignup(userId: string, email: string, clearance: SignupClearance): Promise<void>;
+  /** After the account is made, with what `check` returned and where the visitor came from, when the page sent it. */
+  abstract afterSignup(
+    userId: string,
+    email: string,
+    clearance: SignupClearance,
+    source?: SignupSource,
+  ): Promise<void>;
   /** The account's email is verified (by its link or by Google). */
   abstract onVerified(userId: string): Promise<void>;
 }

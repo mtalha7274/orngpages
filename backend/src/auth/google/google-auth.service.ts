@@ -6,6 +6,7 @@ import {
   isReturnPathFor,
   normalizeEmail,
   PRODUCT_NAME,
+  type SignupSource,
 } from '@repo/shared';
 import { HttpException, Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -46,6 +47,8 @@ interface Pending {
   next: string | null;
   /** Reauth only: the signed-in account that asked. */
   userId?: string;
+  /** Sign-up only: where the visitor came from (`SignupSourceSchema`), for the sign-up hook. */
+  source?: SignupSource;
 }
 
 const pendingKey = (state: string) => `google-oauth:${state}`;
@@ -147,6 +150,7 @@ export class GoogleAuthService {
     next?: string | null;
     userId?: string;
     loginHint?: string;
+    source?: SignupSource;
   }): Promise<string> {
     const product = input.product ?? 'pages';
     const client = this.client(product);
@@ -163,6 +167,7 @@ export class GoogleAuthService {
       product,
       next: safeNext(input.next, product),
       userId: input.userId,
+      source: input.intent === 'reauth' ? undefined : input.source,
     };
     await this.redis.set(pendingKey(state), JSON.stringify(pending), 'EX', PENDING_TTL_SECONDS);
     return authorizationUrl(client, {
@@ -228,7 +233,13 @@ export class GoogleAuthService {
     if (pending.intent === 'reauth') {
       return this.reauth(pending, identity);
     }
-    const { user, isNew } = await this.findOrCreate(identity, meta, pending.intent, product);
+    const { user, isNew } = await this.findOrCreate(
+      identity,
+      meta,
+      pending.intent,
+      product,
+      pending.source,
+    );
     if (user.suspendedAt) {
       throw fail('suspended');
     }
@@ -270,6 +281,7 @@ export class GoogleAuthService {
     meta: RequestMeta,
     intent: GoogleIntent,
     product: AccountProduct,
+    source?: SignupSource,
   ): Promise<{ user: UserEntity; isNew: boolean }> {
     const linked = await this.identities.findOne({
       where: { provider: 'google', subject: identity.subject, product },
@@ -317,7 +329,7 @@ export class GoogleAuthService {
       await this.signupChecks.onVerified(existing.id);
       return { user: await this.users.findOneOrFail({ where: { id: existing.id } }), isNew: true };
     }
-    return this.create(identity, emailNormalized, meta, intent, product);
+    return this.create(identity, emailNormalized, meta, intent, product, source);
   }
 
   private async create(
@@ -326,6 +338,7 @@ export class GoogleAuthService {
     meta: RequestMeta,
     intent: GoogleIntent,
     product: AccountProduct,
+    source?: SignupSource,
   ): Promise<{ user: UserEntity; isNew: boolean }> {
     let clearance;
     try {
@@ -395,7 +408,7 @@ export class GoogleAuthService {
       }
       throw error;
     }
-    await this.signupChecks.afterSignup(user.id, user.email, clearance);
+    await this.signupChecks.afterSignup(user.id, user.email, clearance, source);
     await this.signupChecks.onVerified(user.id);
     return { user, isNew: true };
   }

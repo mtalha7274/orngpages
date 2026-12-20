@@ -125,6 +125,39 @@ export const SignupReturnPathSchema = z
     'Invalid return path',
   );
 
+const sourceTag = z.string().trim().min(1).max(100);
+
+/**
+ * Where a new account's visitor came from: the address's UTM tags and the referring site's domain. The page holds it in
+ * memory and sends it with the sign-up (the form, or "Continue with Google"), so the browser stores nothing; the api
+ * hands it to the sign-up hook (`SignupChecks.afterSignup`), which a self-hosted install ignores. A malformed one is
+ * dropped, never a refused sign-up.
+ */
+export const SignupSourceSchema = z
+  .object({
+    utm_source: sourceTag,
+    utm_medium: sourceTag,
+    utm_campaign: sourceTag,
+    referrer_domain: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9.-]{1,253}$/),
+  })
+  .partial()
+  .strict();
+export type SignupSource = z.infer<typeof SignupSourceSchema>;
+
+/** A sign-up's source as the api reads it: empty or malformed is none. */
+export function parseSignupSource(value: unknown): SignupSource | undefined {
+  const parsed = SignupSourceSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  const source = Object.fromEntries(
+    Object.entries(parsed.data).filter(([, tag]) => tag !== undefined),
+  ) as SignupSource;
+  return Object.keys(source).length > 0 ? source : undefined;
+}
+
 export const SignupRequestSchema = z.object({
   email: EmailSchema,
   password: PasswordSchema,
@@ -140,6 +173,8 @@ export const SignupRequestSchema = z.object({
   turnstileToken: z.string().max(4096).optional(),
   /** OPEN-SOURCE-PLAN OS2.4: a fresh self-hosted install's setup code, when it has one. */
   setupCode: z.string().trim().max(64).optional(),
+  /** Where the visitor came from (`SignupSourceSchema`); a malformed one is dropped. */
+  source: z.unknown().optional().transform(parseSignupSource),
 });
 export type SignupRequest = z.infer<typeof SignupRequestSchema>;
 
