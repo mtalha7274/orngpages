@@ -3,6 +3,7 @@ import { DataSource } from 'typeorm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ENTITIES, UserEntity, UserIdentityEntity } from '../../src/database/entities';
 import { GOOGLE_TOKEN_URL } from '../../src/auth/google/google-oidc';
+import { SignupChecks } from '../../src/edition/ports';
 import { HOSTED_TESTS } from '../edition';
 import { createTestApp, type TestApp } from '../test-app';
 import { closeResetStateConnection, resetState } from './reset';
@@ -48,7 +49,7 @@ describe('Sign in with Google', () => {
   /** Starts at our API, "signs in" at Google, and follows the callback. Returns the callback's response. */
   async function signInWithGoogle(
     agent: ReturnType<typeof request.agent>,
-    start: { intent?: string; path?: string; token?: string } = {},
+    start: { intent?: string; path?: string; token?: string; query?: string } = {},
   ) {
     const started = start.token
       ? await agent
@@ -56,7 +57,9 @@ describe('Sign in with Google', () => {
           .set('Authorization', `Bearer ${start.token}`)
           .expect(200)
       : await agent
-          .get(`/api/v1/auth/google/start?intent=${start.intent ?? 'login'}&next=/projects`)
+          .get(
+            `/api/v1/auth/google/start?intent=${start.intent ?? 'login'}&next=/projects${start.query ?? ''}`,
+          )
           .expect(302);
     const location = new URL(
       start.token ? (started.body.url as string) : started.headers.location!,
@@ -90,6 +93,32 @@ describe('Sign in with Google', () => {
 
   const userByEmail = (email: string) =>
     dataSource.getRepository(UserEntity).findOneByOrFail({ emailNormalized: email });
+
+  it("hands a Google sign-up's source to the sign-up hook, and only a sign-up's", async () => {
+    const afterSignup = vi.spyOn(testApp.app.get(SignupChecks), 'afterSignup');
+    google = { sub: 'g-tagged', email: 'tagged@gmail.com' };
+    await signInWithGoogle(request.agent(testApp.app.getHttpServer()), {
+      intent: 'signup',
+      query: '&utm_source=newsletter&utm_campaign=launch&ref=news.example.com&email=x',
+    });
+    expect(afterSignup).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'tagged@gmail.com',
+      expect.anything(),
+      { utm_source: 'newsletter', utm_campaign: 'launch', referrer_domain: 'news.example.com' },
+    );
+    // A log-in that makes an account (no account yet) carries none.
+    google = { sub: 'g-login', email: 'login@gmail.com' };
+    await signInWithGoogle(request.agent(testApp.app.getHttpServer()), {
+      query: '&utm_source=newsletter',
+    });
+    expect(afterSignup).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'login@gmail.com',
+      expect.anything(),
+      undefined,
+    );
+  });
 
   it('creates a verified account with no password, signs in, and gives welcome credits once', async () => {
     google = { sub: 'g-new', email: 'ana@gmail.com' };

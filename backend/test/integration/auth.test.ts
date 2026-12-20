@@ -1,7 +1,8 @@
 import { DataSource } from 'typeorm';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { ENTITIES } from '../../src/database/entities';
+import { SignupChecks } from '../../src/edition/ports';
 import { signUpVerified, verificationToken } from './sign-up';
 import { createTestApp, type TestApp } from '../test-app';
 import { closeResetStateConnection, resetState } from './reset';
@@ -23,6 +24,7 @@ describe('auth', () => {
   });
 
   afterEach(async () => {
+    vi.restoreAllMocks();
     testApp.mail.clear();
     await resetState(dataSource);
   });
@@ -55,6 +57,39 @@ describe('auth', () => {
 
     await agent.post('/api/v1/auth/logout').expect(204);
     await agent.post('/api/v1/auth/refresh').expect(401);
+  });
+
+  it('hands the sign-up hook where the visitor came from, and drops a malformed source', async () => {
+    const afterSignup = vi.spyOn(testApp.app.get(SignupChecks), 'afterSignup');
+    const server = testApp.app.getHttpServer();
+    await request(server)
+      .post('/api/v1/auth/signup')
+      .send({
+        email: 'tagged@example.com',
+        password: 'correcthorsebattery',
+        source: { utm_source: 'newsletter', referrer_domain: 'news.example.com' },
+      })
+      .expect(201);
+    expect(afterSignup).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'tagged@example.com',
+      expect.anything(),
+      { utm_source: 'newsletter', referrer_domain: 'news.example.com' },
+    );
+    await request(server)
+      .post('/api/v1/auth/signup')
+      .send({
+        email: 'odd@example.com',
+        password: 'correcthorsebattery',
+        source: { utm_source: 'x'.repeat(500) },
+      })
+      .expect(201);
+    expect(afterSignup).toHaveBeenLastCalledWith(
+      expect.any(String),
+      'odd@example.com',
+      expect.anything(),
+      undefined,
+    );
   });
 
   it('keeps unverified accounts out and hands back the saved prompt on verification', async () => {
