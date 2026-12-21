@@ -564,6 +564,11 @@ export const envGroups = {
       (value) => (value === '' ? undefined : value),
       z.string().min(8).optional(),
     ),
+    /** EB6.3: where Supabase reaches this api for sign-in emails, when `API_URL` isn't a public https address. */
+    SUPABASE_EMAILS_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url({ protocol: /^https$/ }).optional(),
+    ),
   }),
   observability: z.object({
     SENTRY_DSN: z.url().optional(),
