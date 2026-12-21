@@ -298,6 +298,23 @@ export class SupabaseApi {
     );
   }
 
+  /**
+   * Our own statements that aren't the project's history: a key kept in the Vault, a timer. Values go beside the
+   * statement, so none ends up in a log of statements. Never SQL an AI wrote.
+   */
+  platformQuery(
+    ref: string,
+    query: string,
+    parameters: unknown[] = [],
+  ): Promise<Record<string, unknown>[]> {
+    const rows = z.array(z.record(z.string(), z.unknown()));
+    return this.call('POST', projectPath(ref, '/database/query'), rows, {
+      write: true,
+      long: true,
+      body: { query, parameters },
+    });
+  }
+
   async types(ref: string): Promise<string> {
     const answer = await this.call(
       'GET',

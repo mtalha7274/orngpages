@@ -130,9 +130,25 @@ export class SupabaseBackend1758000000100 implements MigrationInterface {
     await runner.query(
       `CREATE INDEX "IDX_backend_steps_project" ON "backend_steps" ("projectId", "id")`,
     );
+    // EB4.5: a key sent to the backend its functions run on is recorded like every other use.
+    await runner.query(
+      `ALTER TABLE "site_secret_events" DROP CONSTRAINT "site_secret_events_action"`,
+    );
+    await runner.query(
+      `ALTER TABLE "site_secret_events" ADD CONSTRAINT "site_secret_events_action"
+        CHECK ("action" IN ('ADD', 'REPLACE', 'DELETE', 'FAILED_USE', 'ROTATE', 'SEND'))`,
+    );
   }
 
   async down(runner: QueryRunner): Promise<void> {
+    await runner.query(`DELETE FROM "site_secret_events" WHERE "action" = 'SEND'`);
+    await runner.query(
+      `ALTER TABLE "site_secret_events" DROP CONSTRAINT "site_secret_events_action"`,
+    );
+    await runner.query(
+      `ALTER TABLE "site_secret_events" ADD CONSTRAINT "site_secret_events_action"
+        CHECK ("action" IN ('ADD', 'REPLACE', 'DELETE', 'FAILED_USE', 'ROTATE'))`,
+    );
     await runner.query(`DROP TABLE "backend_steps"`);
     await runner.query(`DROP TABLE "backend_changes"`);
     await runner.query(`DROP TABLE "project_backends"`);

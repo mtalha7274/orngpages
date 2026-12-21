@@ -9,11 +9,14 @@ import {
 } from '../../database/entities';
 import { CodeModule } from '../../code/code.module';
 import { RedisModule } from '../../redis/redis.module';
+import { SiteSecretsModule } from '../../secrets/site-secrets.module';
 import { SupabaseAppService } from './supabase-app.service';
 import { SupabaseBackendService } from './supabase-backend.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
 import { SupabaseChangesService } from './supabase-changes.service';
 import { SupabaseDatabaseService } from './supabase-database.service';
+import { SupabaseFunctionsService } from './supabase-functions.service';
+import { SupabaseSecretsService } from './supabase-secrets.service';
 import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
 /**
@@ -31,6 +34,7 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     AppDbModule,
     CodeModule,
     RedisModule,
+    SiteSecretsModule,
   ],
   providers: [
     SupabaseAppService,
@@ -39,6 +43,8 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseSiteFilesService,
     SupabaseChangesService,
     SupabaseDatabaseService,
+    SupabaseSecretsService,
+    SupabaseFunctionsService,
   ],
   exports: [
     SupabaseAppService,
@@ -47,6 +53,8 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseSiteFilesService,
     SupabaseChangesService,
     SupabaseDatabaseService,
+    SupabaseSecretsService,
+    SupabaseFunctionsService,
   ],
 })
 export class SupabaseModule {}

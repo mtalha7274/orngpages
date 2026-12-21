@@ -40,6 +40,8 @@ export const BackendChangeSchema = z.object({
   /** What a yes runs, to the letter. */
   sha256: z.string(),
   sql: z.string().nullable(),
+  /** A waiting function's code, for the owner who wants to look. */
+  code: z.array(z.object({ path: z.string(), content: z.string() })).nullable(),
   clientName: z.string().nullable(),
   createdAt: z.string(),
   expiresAt: z.string().nullable(),

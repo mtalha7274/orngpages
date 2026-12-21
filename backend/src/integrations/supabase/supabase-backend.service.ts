@@ -34,6 +34,7 @@ import {
 import { backendError, SupabaseAppService, toBackendError } from './supabase-app.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
 import { SupabaseChangesService } from './supabase-changes.service';
+import { SupabaseSecretsService } from './supabase-secrets.service';
 import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
 /** How often a page visit asks Supabase again. */
@@ -105,6 +106,7 @@ export class SupabaseBackendService {
     private readonly config: AppConfigService,
     private readonly siteFiles: SupabaseSiteFilesService,
     private readonly changes: SupabaseChangesService,
+    private readonly secrets: SupabaseSecretsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @InjectRepository(ProjectBackendEntity)
     private readonly backends: Repository<ProjectBackendEntity>,
@@ -479,6 +481,7 @@ export class SupabaseBackendService {
   /** Asks Supabase how the project is doing and stores the answer. Never throws. */
   async check(backend: ProjectBackendEntity): Promise<ProjectBackendEntity> {
     const patch: Partial<ProjectBackendEntity> = { lastCheckedAt: new Date() };
+    const before = backend.status;
     try {
       if (!backend.connectionId) throw new SupabaseApiError('revoked', 'No approval.');
       Object.assign(
@@ -501,8 +504,25 @@ export class SupabaseBackendService {
     // Only if it's still the same Supabase project: a disconnect meanwhile wins.
     const saved = await this.backends.update({ id: backend.id, ref: backend.ref }, patch);
     Object.assign(backend, patch);
-    if (saved.affected && backend.status === 'ready') await this.followOnSite(backend);
+    if (saved.affected && backend.status === 'ready') {
+      await this.followOnSite(backend);
+      if (before !== 'ready') await this.sendSecrets(backend);
+    }
     return backend;
+  }
+
+  /** EB4.5: the keys the owner saved before it was up. A deploy that needs one sends it too. */
+  private async sendSecrets({ projectId, connectionId, ref }: ProjectBackendEntity): Promise<void> {
+    if (!connectionId) return;
+    try {
+      await this.connections.use(connectionId, (api) =>
+        this.secrets.sendMissing(projectId, ref, api),
+      );
+    } catch (error) {
+      this.logger.warn(
+        `supabase.secrets_failed projectId=${projectId} ${describeSupabaseError(error)}`,
+      );
+    }
   }
 
   /** EB3: the site's files point at the backend it has. Whether they do now. */
