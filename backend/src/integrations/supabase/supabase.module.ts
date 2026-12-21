@@ -17,6 +17,7 @@ import { SupabaseConnectionsService } from './supabase-connections.service';
 import { SupabaseChangesService } from './supabase-changes.service';
 import { SupabaseDatabaseService } from './supabase-database.service';
 import { SupabaseFunctionsService } from './supabase-functions.service';
+import { SupabaseEmailsService } from './supabase-emails.service';
 import { SupabaseSecretsService } from './supabase-secrets.service';
 import { SupabaseOverviewService } from './supabase-overview.service';
 import { SupabasePublishCheckService } from './supabase-publish-check.service';
@@ -51,6 +52,7 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseChangesService,
     SupabaseDatabaseService,
     SupabaseSecretsService,
+    SupabaseEmailsService,
     SupabaseFunctionsService,
     SupabaseOverviewService,
     SupabasePublishCheckService,
@@ -66,6 +68,7 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseChangesService,
     SupabaseDatabaseService,
     SupabaseSecretsService,
+    SupabaseEmailsService,
     SupabaseFunctionsService,
     SupabaseOverviewService,
     SupabasePublishCheckService,

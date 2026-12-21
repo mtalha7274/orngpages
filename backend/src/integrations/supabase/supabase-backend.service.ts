@@ -34,6 +34,7 @@ import {
 import { backendError, SupabaseAppService, toBackendError } from './supabase-app.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
 import { SupabaseChangesService } from './supabase-changes.service';
+import { SupabaseEmailsService } from './supabase-emails.service';
 import { SupabaseSecretsService } from './supabase-secrets.service';
 import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
@@ -107,6 +108,7 @@ export class SupabaseBackendService {
     private readonly siteFiles: SupabaseSiteFilesService,
     private readonly changes: SupabaseChangesService,
     private readonly secrets: SupabaseSecretsService,
+    private readonly emails: SupabaseEmailsService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @InjectRepository(ProjectBackendEntity)
     private readonly backends: Repository<ProjectBackendEntity>,
@@ -621,6 +623,7 @@ export class SupabaseBackendService {
   async disconnect(project: ProjectEntity): Promise<void> {
     const backend = await this.find(project.id);
     if (!backend) return;
+    await this.emails.putBack(backend);
     await this.backends.delete({ id: backend.id });
     if (backend.connectionId) await this.connections.release(backend.connectionId);
     await this.siteFiles.forget(project);
@@ -638,12 +641,23 @@ export class SupabaseBackendService {
     await SupabaseChangesService.onTransferInTx(manager, projectId);
   }
 
+  /** Before a deleted project's rows go for good. */
+  async letGo(projectId: string): Promise<void> {
+    const backend = await this.find(projectId);
+    if (backend) await this.emails.putBack(backend);
+  }
+
   /** Before an account is deleted: its approvals are given back to Supabase; the rows go with the account. */
   async releaseAccount(userId: string): Promise<void> {
+    /* eslint-disable no-await-in-loop -- an account has a couple at most */
     for (const connection of await this.connections.list(userId)) {
-      // eslint-disable-next-line no-await-in-loop -- an account has a couple at most
+      for (const backend of await this.backends.find({ where: { connectionId: connection.id } })) {
+        await this.emails.putBack(backend);
+        await this.backends.update(backend.id, { connectionId: null });
+      }
       await this.connections.release(connection.id, { force: true });
     }
+    /* eslint-enable no-await-in-loop */
   }
 
   // ---------------------------------------------------------------------------------------------------------------

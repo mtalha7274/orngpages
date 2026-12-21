@@ -53,7 +53,13 @@ const overview: BackendOverviewDto = {
         deployedAt: AT,
       },
     ],
-    signIn: { email: true, google: false, newAccounts: 'open', methods: ['email-link'] },
+    signIn: {
+      email: true,
+      google: false,
+      newAccounts: 'open',
+      methods: ['email-link'],
+      emails: 'us',
+    },
     accounts: 3,
   },
   steps: [

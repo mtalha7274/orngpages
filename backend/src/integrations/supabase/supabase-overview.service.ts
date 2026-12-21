@@ -1,4 +1,9 @@
-import type { BackendOverviewDto, SignInMethod, TableAccess } from '@repo/shared/backend';
+import type {
+  BackendOverviewDto,
+  SignInEmails,
+  SignInMethod,
+  TableAccess,
+} from '@repo/shared/backend';
 import { Injectable, Logger } from '@nestjs/common';
 import { CodeStoreService } from '../../code/code-store.service';
 import type { BackendChangeEntity, BackendStepEntity } from '../../database/entities';
@@ -11,6 +16,7 @@ import {
   SupabaseChangesService,
 } from './supabase-changes.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
+import { SupabaseEmailsService } from './supabase-emails.service';
 import { SupabaseDatabaseService } from './supabase-database.service';
 import { type FunctionState, SupabaseFunctionsService } from './supabase-functions.service';
 import { GOOGLE_STEP } from './supabase-sign-in.service';
@@ -22,6 +28,7 @@ export interface SignInState {
   newAccounts: 'open' | 'closed';
   /** What the AI set up here; null when it never did. */
   methods: SignInMethod[] | null;
+  emails: SignInEmails;
 }
 
 export interface BackendOverview {
@@ -44,6 +51,7 @@ export class SupabaseOverviewService {
     private readonly connections: SupabaseConnectionsService,
     private readonly database: SupabaseDatabaseService,
     private readonly functions: SupabaseFunctionsService,
+    private readonly emails: SupabaseEmailsService,
     private readonly steps: SupabaseStepsService,
     private readonly secrets: SiteSecretsService,
     private readonly code: CodeStoreService,
@@ -83,6 +91,7 @@ export class SupabaseOverviewService {
       google,
       newAccounts: now.disable_signup === true ? 'closed' : 'open',
       methods: last ? (last.payload as { methods: SignInMethod[] }).methods : null,
+      emails: this.emails.senderOf(now),
     };
   }
 

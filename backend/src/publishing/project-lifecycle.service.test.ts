@@ -74,6 +74,7 @@ function setup(
     get: (group: string) =>
       group === 'core' ? { ROOT_DOMAIN: 'orngpages.site', MAX_PROJECTS_PER_USER: 3 } : {},
   };
+  const supabase = { letGo: vi.fn<(id: string) => Promise<void>>(() => Promise.resolve()) };
   const service = new ProjectLifecycleService(
     projects as never,
     domains as never,
@@ -86,8 +87,9 @@ function setup(
     {} as never,
     {} as never,
     config as never,
+    supabase as never,
   );
-  return { service, projects, domains, runs, redis, aborts, storage, queue };
+  return { service, supabase, projects, domains, runs, redis, aborts, storage, queue };
 }
 
 const OLD = '0199a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a50';

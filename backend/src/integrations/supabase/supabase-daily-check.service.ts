@@ -72,7 +72,8 @@ export class SupabaseDailyCheckService {
     const project = found && (await this.projects.findOne({ where: { id: found.projectId } }));
     if (!project || !(await this.service.availableFor(project))) return;
     const backend = await this.service.check(found);
-    if (backend.status === 'ready') await this.signIn.followAddressesSafely(project.id);
+    if (backend.status === 'ready')
+      await this.signIn.followAddressesSafely(project.id, { always: true });
     if (project.status !== 'PUBLISHED') return;
 
     const before = new Set(backend.reported);

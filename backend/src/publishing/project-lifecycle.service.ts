@@ -17,6 +17,7 @@ import sharp from 'sharp';
 import { In, IsNull, LessThan, Not, Repository } from 'typeorm';
 import { RunAbortService } from '../agent/runs/run-abort.service';
 import { SiteScreenshotService } from '../code/build/site-screenshots';
+import { SupabaseBackendService } from '../integrations/supabase/supabase-backend.service';
 import { CodeStoreService } from '../code/code-store.service';
 import { AppConfigService } from '../config/app-config.service';
 import {
@@ -74,6 +75,7 @@ export class ProjectLifecycleService {
     private readonly code: CodeStoreService,
     private readonly screenshots: SiteScreenshotService,
     private readonly config: AppConfigService,
+    private readonly supabase: SupabaseBackendService,
     // Only in the api (where accounts are deleted); absent in the worker.
     @Optional() private readonly accountHooks?: AccountDeletionHooks,
     // SHARED-DATA-PLAN SD1.3: where it's absent the links still end (below); only the log notes are skipped.
@@ -313,6 +315,8 @@ export class ProjectLifecycleService {
     await this.queueStoragePurge([projectId]);
     // OC2.10: read before the row goes (its OrngBot connection cascades), given back once it's gone.
     const orngbotKeys = await sealedOrngBotKeys(this.projects.manager, { projectId });
+    // EXTERNAL-BACKEND-PLAN EB6.3: its Supabase stops asking us to send emails.
+    await this.supabase.letGo(projectId);
     await this.projects.delete(projectId);
     await queueOrngBotKeyRevokes(this.integrationsQueue, orngbotKeys);
     this.logger.log(`project.purged projectId=${projectId}`);

@@ -3,15 +3,18 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
   Query,
+  type RawBodyRequest,
+  Req,
   UseGuards,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import {
   type AnswerBackendChange,
   AnswerBackendChangeSchema,
@@ -32,14 +35,17 @@ import {
   type StartBackendConnect,
   StartBackendConnectSchema,
 } from '@repo/shared/backend';
+import type { Request } from 'express';
 import { createZodDto, ZodSerializerDto, ZodValidationPipe } from 'nestjs-zod';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
 import { NoImpersonation } from '../../auth/no-impersonation.decorator';
+import { Public } from '../../auth/public.decorator';
 import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import { ProjectEntity } from '../../database/entities';
 import { SupabaseBackendService } from './supabase-backend.service';
 import { SupabaseChangesService, toBackendChange } from './supabase-changes.service';
+import { type EmailHookAnswer, SupabaseEmailHookService } from './supabase-email-hook.service';
 import { SupabaseOverviewService } from './supabase-overview.service';
 import { SupabaseStepsService } from './supabase-steps.service';
 
@@ -197,5 +203,25 @@ export class SupabaseCallbackController {
     @Body(new ZodValidationPipe(FinishBackendConnectSchema)) body: FinishBackendConnect,
   ): Promise<BackendConnectResult> {
     return this.backends.finishConnect(user.id, body);
+  }
+}
+
+/** EB6.3: Supabase calls this for every sign-in email of an app. Signed (Standard Webhooks); no session. */
+@Controller('integrations/supabase')
+export class SupabaseEmailHookController {
+  constructor(private readonly hook: SupabaseEmailHookService) {}
+
+  @Public()
+  @SkipThrottle()
+  @Post('emails/:backendId')
+  @HttpCode(200)
+  send(
+    @Param('backendId', ParseUUIDPipe) backendId: string,
+    @Req() req: RawBodyRequest<Request>,
+    @Headers('webhook-id') id = '',
+    @Headers('webhook-timestamp') timestamp = '',
+    @Headers('webhook-signature') signature = '',
+  ): Promise<EmailHookAnswer> {
+    return this.hook.accept(backendId, { id, timestamp, signature, rawBody: req.rawBody });
   }
 }

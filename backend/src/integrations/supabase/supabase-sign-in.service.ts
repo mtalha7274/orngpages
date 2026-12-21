@@ -19,9 +19,8 @@ import {
   SupabaseChangesService,
 } from './supabase-changes.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
+import { type AuthConfig, SupabaseEmailsService } from './supabase-emails.service';
 import { SupabaseStepsService } from './supabase-steps.service';
-
-type AuthConfig = Record<string, unknown>;
 
 export interface NewSignIn {
   methods: SignInMethod[];
@@ -59,6 +58,7 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
     private readonly changes: SupabaseChangesService,
     private readonly connections: SupabaseConnectionsService,
     private readonly steps: SupabaseStepsService,
+    private readonly emails: SupabaseEmailsService,
     private readonly config: AppConfigService,
     @InjectRepository(ProjectBackendEntity)
     private readonly backends: Repository<ProjectBackendEntity>,
@@ -125,7 +125,7 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
   async run(change: BackendChangeEntity, backend: ReadyBackend, api: SupabaseApi): Promise<void> {
     const project = await this.projects.findOneByOrFail({ id: change.projectId });
     const wanted = change.payload as unknown as NewSignIn;
-    await this.write(api, backend, project, (now) => signInPatch(now, wanted));
+    await this.write(api, backend, project, wanted);
   }
 
   async ran(
@@ -156,24 +156,25 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
 
   /**
    * EB6.4: the live address changed (published, a custom domain connected or let go): Supabase's list follows. Only for
-   * a project whose sign-in was set up from here. Throws what Supabase answers; the daily check tries again.
+   * a project whose sign-in was set up from here. `always` looks at Supabase even when nothing moved here (the daily
+   * check). Throws what Supabase answers; the daily check tries again.
    */
-  async followAddresses(projectId: string): Promise<void> {
+  async followAddresses(projectId: string, { always = false } = {}): Promise<void> {
     const backend = await this.backends.findOne({ where: { projectId, status: 'ready' } });
     if (!backend?.connectionId || backend.addresses.length === 0) return;
     const project = await this.projects.findOne({ where: { id: projectId } });
     if (!project) return;
     const addresses = this.addressesOf(project);
-    if (JSON.stringify(addresses) === JSON.stringify(backend.addresses)) return;
+    if (!always && JSON.stringify(addresses) === JSON.stringify(backend.addresses)) return;
     await this.connections.use(backend.connectionId, (api) =>
-      this.write(api, backend, project, () => ({})),
+      this.write(api, backend, project, null),
     );
   }
 
   /** The same where nobody waits for an answer: the daily check tries again within the hour. */
-  async followAddressesSafely(projectId: string): Promise<void> {
+  async followAddressesSafely(projectId: string, options?: { always?: boolean }): Promise<void> {
     try {
-      await this.followAddresses(projectId);
+      await this.followAddresses(projectId, options);
     } catch (error) {
       this.logger.warn(
         `supabase.addresses_failed projectId=${projectId} ${describeSupabaseError(error)}`,
@@ -182,24 +183,26 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
     }
   }
 
-  /** The addresses it has now, and what `more` asks for, in one request. */
+  /** How visitors sign in and the addresses it has now, in one request; then who sends the emails. */
   private async write(
     api: SupabaseApi,
     backend: ProjectBackendEntity,
     project: ProjectEntity,
-    more: (now: AuthConfig) => AuthConfig,
+    wanted: NewSignIn | null,
   ): Promise<void> {
     const now = await api.authConfig(backend.ref);
     const addresses = this.addressesOf(project);
     const before = backend.addresses;
+    const byEmail = wanted?.methods.some((method) => EMAIL_METHODS.has(method)) ?? false;
     const patch = {
-      ...more(now),
+      ...(wanted ? signInPatch(now, wanted) : {}),
       ...addressPatch(now, before, addresses, this.liveUrl(project), this.appUrl),
     };
     // Old and new are both kept until Supabase has the new ones: one we forgot could never be taken out again.
     await this.remember(backend, [...new Set([...before, ...addresses])]);
     if (Object.keys(patch).length > 0) await api.updateAuthConfig(backend.ref, patch);
     await this.remember(backend, addresses);
+    await this.emails.take(api, backend, now, byEmail);
   }
 
   /**
