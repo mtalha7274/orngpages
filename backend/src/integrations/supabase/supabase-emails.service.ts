@@ -40,7 +40,7 @@ export class SupabaseEmailsService {
 
   /** This server can send email, and Supabase can reach it. */
   get possible(): boolean {
-    const url = new URL(this.config.get('core').API_URL);
+    const url = new URL(this.publicUrl);
     return (
       url.protocol === 'https:' &&
       !/^(localhost|127\.|\[::1\])/.test(url.host) &&
@@ -49,8 +49,13 @@ export class SupabaseEmailsService {
     );
   }
 
+  /** Where Supabase reaches this api: its own address, unless that isn't on the internet. */
+  private get publicUrl(): string {
+    return this.config.get('supabase').SUPABASE_EMAILS_URL ?? this.config.get('core').API_URL;
+  }
+
   private get root(): string {
-    return `${this.config.get('core').API_URL.replace(/\/+$/, '')}/${API_PREFIX}/${EMAIL_HOOK_PATH}/`;
+    return `${this.publicUrl.replace(/\/+$/, '')}/${API_PREFIX}/${EMAIL_HOOK_PATH}/`;
   }
 
   /** The key version is in the address, so a new master key shows and the daily check sets the hook again. */
