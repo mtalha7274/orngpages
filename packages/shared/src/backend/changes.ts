@@ -146,3 +146,49 @@ export type BackendStep = z.infer<typeof BackendStepSchema>;
 export const SIGN_IN_METHODS = ['email-link', 'email-code', 'password', 'google'] as const;
 export const SignInMethodSchema = z.enum(SIGN_IN_METHODS);
 export type SignInMethod = z.infer<typeof SignInMethodSchema>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// What's in it
+// ---------------------------------------------------------------------------------------------------------------
+
+/** Who may call a function. `schedule`: our own timer, by a key only the timer and the function know. */
+export const FUNCTION_ACCESSES = ['signed-in', 'public', 'webhook', 'schedule'] as const;
+export const FunctionAccessSchema = z.enum(FUNCTION_ACCESSES);
+export type FunctionAccess = z.infer<typeof FunctionAccessSchema>;
+
+export const BackendFunctionSchema = z.object({
+  name: z.string(),
+  /** Null for one that wasn't deployed from here. */
+  access: FunctionAccessSchema.nullable(),
+  /** Five cron fields, UTC. */
+  schedule: z.string().nullable(),
+  /** `changed`: the files differ from what's live. `no-file`: live, without a file in the project. */
+  state: z.enum(['live', 'changed', 'not-deployed', 'no-file']),
+  deployedAt: z.string().nullable(),
+});
+export type BackendFunction = z.infer<typeof BackendFunctionSchema>;
+
+/** `GET /projects/:projectId/backend/overview`. */
+export const BackendOverviewDtoSchema = z.object({
+  /** Read from Supabase just now; null when it isn't up or didn't answer. */
+  now: z
+    .object({
+      access: z.array(TableAccessSchema),
+      problems: z.array(z.string()),
+      functions: z.array(BackendFunctionSchema),
+      signIn: z.object({
+        email: z.boolean(),
+        google: z.boolean(),
+        newAccounts: z.enum(['open', 'closed']),
+        methods: z.array(SignInMethodSchema).nullable(),
+      }),
+      accounts: z.number().nullable(),
+    })
+    .nullable(),
+  steps: z.array(BackendStepSchema),
+});
+export type BackendOverviewDto = z.infer<typeof BackendOverviewDtoSchema>;
+
+/** `POST /projects/:projectId/backend/steps/:stepId`: the owner ticks one off, or takes the tick back. */
+export const SetBackendStepSchema = z.object({ done: z.boolean() }).strict();
+export type SetBackendStep = z.infer<typeof SetBackendStepSchema>;

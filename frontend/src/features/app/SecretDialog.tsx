@@ -1,4 +1,4 @@
-import { type ProjectSecret, SECRET_NAME_RE } from '@repo/shared/app';
+import { type ProjectSecret, SECRET_NAME_RE, SECRET_SHARED_ERROR } from '@repo/shared/app';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
@@ -11,6 +11,7 @@ import { formatRelativeTime } from '@/features/agent/format-time';
 import { isApiError } from '@/lib/api/errors';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { queryKeys } from '@/lib/api/query-keys';
 import { saveSecret, secretsKey } from './api';
 
 interface SecretDialogProps {
@@ -19,12 +20,17 @@ interface SecretDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Editing this one (its value stays unless a new one is typed); null adds a new secret. */
   secret: ProjectSecret | null;
+  /** A new secret's name, when it's known (a step on the Backend page asks for it). */
+  name?: string;
   groups: string[];
   /** Prefilled group for a new secret (the group whose "Add" was pressed). */
   group?: string;
   /** Editing: offers Delete beside Save (the caller confirms it). */
   onDelete?: () => void;
 }
+
+const sharedWithAnother = (error: unknown) =>
+  isApiError(error) && error.code === SECRET_SHARED_ERROR;
 
 /** "just now", "5m ago" or "on Nov 3", to follow "Updated". */
 function updatedWhen(iso: string): string {
@@ -47,12 +53,13 @@ export function SecretDialog({
   open,
   onOpenChange,
   secret,
+  name: askedName,
   groups,
   group,
   onDelete,
 }: SecretDialogProps) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState(secret?.name ?? '');
+  const [name, setName] = useState(secret?.name ?? askedName ?? '');
   const [value, setValue] = useState('');
   const [shown, setShown] = useState(false);
   const [groupName, setGroupName] = useState(secret?.group ?? group ?? '');
@@ -73,20 +80,29 @@ export function SecretDialog({
   const nameOk = SECRET_NAME_RE.test(name);
 
   const save = useMutation({
-    mutationFn: () =>
+    mutationFn: (replaceShared: boolean) =>
       saveSecret(projectId, name, {
         ...(value ? { value } : {}),
         group: groupName.trim() || 'Other',
         description: description.trim() || null,
+        ...(replaceShared ? { replaceShared } : {}),
       }),
-    onSuccess: () => {
+    meta: { suppressErrorToast: true },
+    onSuccess: ({ backend }) => {
       void queryClient.invalidateQueries({ queryKey: secretsKey(projectId) });
-      toast(editing ? `${name} updated` : `${name} saved`);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.backend(projectId) });
+      toast(
+        `${name} ${editing ? 'updated' : 'saved'}${backend === 'sent' ? ' and sent to your Supabase' : ''}`,
+      );
       onOpenChange(false);
     },
     onError: (error) =>
+      // EB4.5: the same name on a Supabase project two of the owner's projects share: asked below.
+      !sharedWithAnother(error) &&
       toast.error(isApiError(error) ? error.message : "That secret didn't save. Please try again."),
   });
+
+  const shared = sharedWithAnother(save.error);
 
   return (
     <ResponsiveDialog
@@ -113,9 +129,9 @@ export function SecretDialog({
           <Button
             type="button"
             disabled={!nameOk || (!editing && !value) || save.isPending}
-            onClick={() => save.mutate()}
+            onClick={() => save.mutate(shared)}
           >
-            {save.isPending ? 'Saving…' : 'Save'}
+            {save.isPending ? 'Saving…' : shared ? 'Replace it' : 'Save'}
           </Button>
         </>
       }
@@ -176,6 +192,14 @@ export function SecretDialog({
             </button>
           </div>
         </div>
+        {shared && (
+          <p
+            role="alert"
+            className="animate-rise text-[13px] text-pretty motion-reduce:animate-none"
+          >
+            {save.error?.message}
+          </p>
+        )}
         {more ? (
           <div className="flex flex-col gap-4 motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in">
             <div className="flex flex-col gap-1.5">

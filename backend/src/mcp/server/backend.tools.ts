@@ -1,10 +1,14 @@
-import { AUDIENCE_WORDS, NewBackendStepSchema, SignInMethodSchema } from '@repo/shared/backend';
+import {
+  AUDIENCE_WORDS,
+  FUNCTION_ACCESSES,
+  NewBackendStepSchema,
+  SignInMethodSchema,
+} from '@repo/shared/backend';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppConfigService } from '../../config/app-config.service';
 import type { BackendChangeEntity, ProjectEntity } from '../../database/entities';
 import type { Catalog } from '../../integrations/supabase/gate/catalog';
-import { FUNCTION_ACCESSES } from '../../integrations/supabase/gate/check-function';
 import { SupabaseApiError } from '../../integrations/supabase/supabase-api';
 import { SupabaseBackendService } from '../../integrations/supabase/supabase-backend.service';
 import {

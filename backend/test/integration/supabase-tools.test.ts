@@ -137,6 +137,37 @@ describe('the Supabase tools (EB4)', () => {
     expect((await call('change_database', drop)).body).toMatchObject({ status: 'declined' });
   });
 
+  it('shows the owner the same on the Backend page, with a checklist only they tick off', async () => {
+    await addNotes();
+    await call('add_owner_steps', {
+      steps: [{ key: 'open-twilio', title: 'Open a Twilio account', steps: ['Go to Twilio'] }],
+    });
+    const page = async () => (await world.api().get(`${world.base()}/overview`).expect(200)).body;
+    const seen = await page();
+    expect(seen.now).toMatchObject({
+      access: [{ table: 'notes', read: 'own' }],
+      problems: [],
+      functions: [],
+      signIn: { newAccounts: 'open', methods: null },
+      accounts: 0,
+    });
+    const [step] = seen.steps;
+    expect(step).toMatchObject({ title: 'Open a Twilio account', doneAt: null });
+    await world.api().post(`${world.base()}/steps/${step.id}`).send({ done: true }).expect(204);
+    expect((await page()).steps[0].doneAt).not.toBeNull();
+    const other = await world.addProject('Other');
+    await world
+      .api()
+      .delete(`${world.base(other)}/steps/${step.id}`)
+      .expect(404);
+    await world.api().delete(`${world.base()}/steps/${step.id}`).expect(204);
+    expect((await page()).steps).toEqual([]);
+
+    // Supabase down: the page still shows the rest.
+    world.fake.down = true;
+    expect(await page()).toEqual({ now: null, steps: [] });
+  });
+
   it('reads rows only with the visitors’ data permission, never accounts, never too many', async () => {
     await addNotes();
     await world.database.client.query(

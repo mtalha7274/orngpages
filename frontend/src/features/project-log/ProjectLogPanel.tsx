@@ -16,6 +16,7 @@ import {
 } from '@repo/shared/mcp';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Download, FileText, Globe, Plus, Undo2 } from 'lucide-react';
+import { ApprovalAsk } from '@/features/backend/ApprovalAsk';
 import { can } from '@/features/projects/access';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CopyButton } from '@/components/common/CopyButton';
@@ -833,6 +834,8 @@ export function ProjectLogPanel({
             void answerLogSecret(projectId, asking.entry.id, { answer: 'skipped' }).then(refresh)
           }
         />
+      ) : asking?.card.card === 'approval' ? (
+        <ApprovalAsk key={asking.entry.id} projectId={projectId} title={asking.card.title} />
       ) : null}
       {composer}
     </div>

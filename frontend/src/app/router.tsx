@@ -245,6 +245,12 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                               ],
                             },
                             {
+                              // EXTERNAL-BACKEND-PLAN EB6.1: the owner's own Supabase.
+                              path: 'backend',
+                              handle: title('Backend'),
+                              lazy: () => import('@/routes/projects/backend'),
+                            },
+                            {
                               path: 'secrets',
                               handle: title('Secrets'),
                               lazy: () => import('@/routes/projects/secrets'),
@@ -317,6 +323,12 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
               lazy: () => import('@/routes/connect-orngbot-callback'),
             },
             {
+              // EXTERNAL-BACKEND-PLAN EB2.1: where Supabase sends the browser back after approving (signed in).
+              path: 'connect/supabase/callback',
+              handle: title('Connecting Supabase'),
+              lazy: () => import('@/routes/connect-supabase-callback'),
+            },
+            {
               // CODE-EXPORT-PLAN CE5.2: where GitHub sends the browser back after connecting (signed in).
               path: 'integrations/github/callback',
               handle: title('Connecting GitHub'),
@@ -337,6 +349,12 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                   path: 'keys',
                   handle: title('Keys'),
                   lazy: () => import('@/routes/keys'),
+                },
+                {
+                  // EXTERNAL-BACKEND-PLAN EB5.1: the owner's AI sends them here to connect Supabase.
+                  path: 'connect/supabase',
+                  handle: title('Connect Supabase'),
+                  lazy: () => import('@/routes/connect-supabase'),
                 },
                 {
                   // MCP-SERVER-PLAN 4.2: an AI tool's consent page (signed in; signed-out owners log in and come back).

@@ -1,6 +1,7 @@
+import type { FunctionAccess } from '@repo/shared/backend';
 import { describe, expect, it } from 'vitest';
 import { checkDatabaseChange } from './gate/check-change';
-import { checkFunction, type FunctionAccess } from './gate/check-function';
+import { checkFunction } from './gate/check-function';
 import {
   SAMPLE_FILES,
   SAMPLE_SCHEDULED,

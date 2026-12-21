@@ -1,14 +1,16 @@
-import type { AppOverview, ProjectSecret } from '@repo/shared/app';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { type AppOverview, type ProjectSecret, SECRET_SHARED_ERROR } from '@repo/shared/app';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { appKeys, secretsKey } from '@/features/app/api';
 import { queryKeys } from '@/lib/api/query-keys';
 import { buildProject } from '@/test/fixtures';
+import { server } from '@/test/msw/server';
 import { createTestQueryClient, renderWithProviders } from '@/test/render';
 import { Component } from './secrets';
 
-function setup() {
+function setup(query = '') {
   const project = buildProject({ capabilities: ['database', 'secrets'] });
   const queryClient = createTestQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
@@ -57,7 +59,7 @@ function setup() {
     <Routes>
       <Route path="/projects/:projectId/secrets" element={<Component />} />
     </Routes>,
-    { route: `/projects/${project.id}/secrets`, queryClient },
+    { route: `/projects/${project.id}/secrets${query}`, queryClient },
   );
   return { project, queryClient, secrets, overview };
 }
@@ -103,5 +105,35 @@ describe('secret view state', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Stripe/ }));
     expect(screen.getByText('Secret key')).toBeInTheDocument();
     expect(screen.queryByText(/Card payments go straight/)).not.toBeInTheDocument();
+  });
+
+  it('a step on the Backend page opens the key it asks for; one shared with another project asks first (EB4.5)', async () => {
+    const sent: unknown[] = [];
+    server.use(
+      http.put('*/api/v1/projects/:projectId/app/secrets/:name', async ({ request, params }) => {
+        const body = (await request.json()) as { replaceShared?: boolean };
+        sent.push({ name: params.name, ...body });
+        return body.replaceShared
+          ? HttpResponse.json({ hint: '••••oken', backend: 'sent' })
+          : HttpResponse.json(
+              {
+                error: { code: SECRET_SHARED_ERROR, message: 'Shop uses this key too.' },
+              },
+              { status: 409 },
+            );
+      }),
+    );
+    setup('?add=TWILIO_TOKEN');
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByDisplayValue('TWILIO_TOKEN')).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText('Value'), { target: { value: 'my-token' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByText('Shop uses this key too.')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Replace it' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent).toMatchObject([
+      { name: 'TWILIO_TOKEN', value: 'my-token' },
+      { name: 'TWILIO_TOKEN', value: 'my-token', replaceShared: true },
+    ]);
   });
 });

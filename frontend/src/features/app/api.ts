@@ -4,6 +4,7 @@ import type {
   CreateRecordsRequest,
   ProjectSecret,
   SaveSecretRequest,
+  SaveSecretResult,
   RecordsPage,
   UpdateRecordsRequest,
   WriteRecordsResponse,
@@ -49,10 +50,10 @@ export const secretsKey = (projectId: string) => [...appKeys.all(projectId), 'se
 
 /** APP-INTENT-PLAN AD16: add a secret, or change its value, group or note. The value is never sent back. */
 export function saveSecret(projectId: string, name: string, body: SaveSecretRequest) {
-  return apiRequest<{ hint: string | null }>(
-    `${base(projectId)}/secrets/${encodeURIComponent(name)}`,
-    { method: 'PUT', body },
-  );
+  return apiRequest<SaveSecretResult>(`${base(projectId)}/secrets/${encodeURIComponent(name)}`, {
+    method: 'PUT',
+    body,
+  });
 }
 
 export function deleteSecret(projectId: string, name: string) {

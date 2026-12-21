@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  NotFoundException,
   Param,
   ParseUUIDPipe,
   Post,
@@ -21,9 +22,13 @@ import {
   BackendOptionsSchema,
   type ChooseBackend,
   ChooseBackendSchema,
+  type BackendOverviewDto,
+  BackendOverviewDtoSchema,
   type FinishBackendConnect,
   FinishBackendConnectSchema,
   ProjectBackendStateSchema,
+  type SetBackendStep,
+  SetBackendStepSchema,
   type StartBackendConnect,
   StartBackendConnectSchema,
 } from '@repo/shared/backend';
@@ -35,8 +40,11 @@ import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard'
 import { ProjectEntity } from '../../database/entities';
 import { SupabaseBackendService } from './supabase-backend.service';
 import { SupabaseChangesService, toBackendChange } from './supabase-changes.service';
+import { SupabaseOverviewService } from './supabase-overview.service';
+import { SupabaseStepsService } from './supabase-steps.service';
 
 class ProjectBackendStateDto extends createZodDto(ProjectBackendStateSchema) {}
+class BackendOverviewResponse extends createZodDto(BackendOverviewDtoSchema) {}
 class BackendOptionsDto extends createZodDto(BackendOptionsSchema) {}
 
 /**
@@ -49,6 +57,8 @@ export class ProjectBackendController {
   constructor(
     private readonly backends: SupabaseBackendService,
     private readonly changes: SupabaseChangesService,
+    private readonly overviews: SupabaseOverviewService,
+    private readonly steps: SupabaseStepsService,
   ) {}
 
   @Get()
@@ -113,6 +123,34 @@ export class ProjectBackendController {
   async wake(@CurrentProject() project: ProjectEntity, @CurrentUser() user: CurrentUserPayload) {
     await this.backends.wake(project);
     return this.backends.state(project, { userId: user.id });
+  }
+
+  /** EB6.1: what's in it, read from Supabase now, and what only the owner can do. */
+  @Get('overview')
+  @NeedsRight('code')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @ZodSerializerDto(BackendOverviewResponse)
+  overview(@CurrentProject() project: ProjectEntity): Promise<BackendOverviewDto> {
+    return this.overviews.page(project.id);
+  }
+
+  @Post('steps/:stepId')
+  @HttpCode(204)
+  async setStep(
+    @CurrentProject() project: ProjectEntity,
+    @Param('stepId', ParseUUIDPipe) stepId: string,
+    @Body(new ZodValidationPipe(SetBackendStepSchema)) body: SetBackendStep,
+  ): Promise<void> {
+    if (!(await this.steps.setDone(project.id, stepId, body.done))) throw new NotFoundException();
+  }
+
+  @Delete('steps/:stepId')
+  @HttpCode(204)
+  async removeStep(
+    @CurrentProject() project: ProjectEntity,
+    @Param('stepId', ParseUUIDPipe) stepId: string,
+  ): Promise<void> {
+    if (!(await this.steps.remove(project.id, stepId))) throw new NotFoundException();
   }
 
   /** EB4.3: what the project's AI changed, or wants to. */

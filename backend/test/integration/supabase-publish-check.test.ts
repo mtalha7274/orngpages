@@ -125,6 +125,13 @@ describe('publishing on Supabase (EB4.7)', () => {
     expect(codes(later)).toContain('SUPABASE_NOT_CHECKED');
   });
 
+  it('says that nobody checks a Supabase project the owner disconnected', async () => {
+    await world.db.getRepository(ProjectBackendEntity).delete({ projectId: world.project.id });
+    const found = await readiness();
+    expect(found.blocking).toEqual([]);
+    expect(codes(found)).toContain('SUPABASE_NOT_CONNECTED');
+  });
+
   it('never asks Supabase for a project on the built-in backend', async () => {
     const other = await world.addProject('Plain');
     const before = world.fake.calls.length;

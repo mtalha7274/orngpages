@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  type FunctionAccess,
   functionOfPath,
   SHARED_FUNCTIONS_FOLDER,
   SUPABASE_CONFIG_PATH,
@@ -13,7 +14,6 @@ import { type BackendChangeEntity, ProjectEntity } from '../../database/entities
 import type { LogWriter } from '../../project-log/project-log.service';
 import {
   checkFunction,
-  type FunctionAccess,
   functionEntry,
   SCHEDULE_HEADER,
   SCHEDULE_KEY,
