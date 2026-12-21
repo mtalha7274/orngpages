@@ -193,6 +193,18 @@ describe('the Supabase tools (EB4)', () => {
     expect((await call('change_database', drop)).body).toMatchObject({ status: 'declined' });
   });
 
+  it('says in the account export where the app’s data is, and never a token (EB6.5)', async () => {
+    const { body } = await world.api().get('/me/export').expect(200);
+    expect(body.projects[0].supabase).toEqual({
+      project: 'Notes',
+      url: `https://supabase.com/dashboard/project/${world.remote.ref}`,
+    });
+    expect(body.supabaseAccounts).toEqual([
+      { organization: expect.any(String), connectedAt: expect.any(String) },
+    ]);
+    expect(JSON.stringify(body)).not.toMatch(/sbp_|refresh_\d/);
+  });
+
   it('shows the owner the same on the Backend page, with a checklist only they tick off', async () => {
     await addNotes();
     await call('add_owner_steps', {

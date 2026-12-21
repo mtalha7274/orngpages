@@ -1,3 +1,4 @@
+import { supabaseDashboardUrl } from '@repo/shared/backend';
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
@@ -5,7 +6,9 @@ import {
   AgentMessageEntity,
   NotificationEntity,
   PageSectionEntity,
+  ProjectBackendEntity,
   ProjectEntity,
+  SupabaseConnectionEntity,
   UserEntity,
   McpGrantEntity,
   McpGrantProjectEntity,
@@ -26,6 +29,8 @@ export interface AccountExport {
     status: string;
     customDomain: string | null;
     createdAt: string;
+    /** EXTERNAL-BACKEND-PLAN EB6.5: the app's own data is there, not in this file. */
+    supabase?: { project: string; url: string };
     sections: Array<{
       id: string;
       type: string;
@@ -52,6 +57,8 @@ export interface AccountExport {
       receivedAt: string;
     }>;
   }>;
+  /** Supabase organizations the owner approved (never tokens). Only present when there are any. */
+  supabaseAccounts?: Array<{ organization: string; connectedAt: string }>;
   /** MCP-SERVER-PLAN 7: the AI tools connected over MCP (never tokens). Only present when there are any. */
   connectedApps?: Array<{
     app: string;
@@ -87,6 +94,17 @@ export class AccountExportService {
       order: { createdAt: 'ASC' },
     });
 
+    const { manager } = this.projects;
+    const [backends, supabaseAccounts] = await Promise.all([
+      manager.find(ProjectBackendEntity, {
+        where: { projectId: In(projectRows.map((project) => project.id)) },
+      }),
+      manager.find(SupabaseConnectionEntity, {
+        where: { userId },
+        order: { createdAt: 'ASC' },
+      }),
+    ]);
+
     const projects = await Promise.all(
       projectRows.map(async (project) => {
         const [sectionRows, messageRows, formRows] = await Promise.all([
@@ -103,6 +121,7 @@ export class AccountExportService {
             order: { createdAt: 'ASC' },
           }),
         ]);
+        const backend = backends.find((row) => row.projectId === project.id);
         return {
           id: project.id,
           name: project.name,
@@ -110,6 +129,10 @@ export class AccountExportService {
           status: project.status,
           customDomain: project.customDomain,
           createdAt: project.createdAt.toISOString(),
+          supabase: backend && {
+            project: backend.name,
+            url: supabaseDashboardUrl(backend.ref),
+          },
           sections: sectionRows.map((section) => ({
             id: section.id,
             type: section.type,
@@ -166,6 +189,14 @@ export class AccountExportService {
         createdAt: user.createdAt.toISOString(),
       },
       projects,
+      ...(supabaseAccounts.length > 0
+        ? {
+            supabaseAccounts: supabaseAccounts.map((row) => ({
+              organization: row.organizationName,
+              connectedAt: row.createdAt.toISOString(),
+            })),
+          }
+        : {}),
       ...(connectedApps.length > 0 ? { connectedApps } : {}),
     };
   }

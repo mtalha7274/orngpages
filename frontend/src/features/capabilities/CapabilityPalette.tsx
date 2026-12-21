@@ -10,6 +10,8 @@ import { useProject } from '@/features/projects/use-project';
 import { isApiError } from '@/lib/api/errors';
 import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
+import { SUPABASE_CAPABILITIES } from '@repo/shared/backend';
+import { useSupabase } from '@/features/backend/OnSupabase';
 import { capabilitiesQuery, useEnableCapability } from './api';
 import { CAPABILITY_ICONS } from './capability-icons';
 import { CAPABILITY_UI } from './capability-ui';
@@ -46,6 +48,10 @@ export function CapabilityPalette({
     [status.data?.enabled, project.capabilities],
   );
   const available = status.data?.available;
+  const supabase = useSupabase(project.id);
+  // EXTERNAL-BACKEND-PLAN EB6.5: the owner's Supabase does these; their page says where.
+  const onSupabase = (id: CapabilityId) =>
+    supabase !== null && SUPABASE_CAPABILITIES.has(id) && !enabled.includes(id);
   // OFFER-PLAN OF1.12: retired capabilities (the store) only show for a project that already has them.
   const items = useMemo(
     () => offeredCapabilities(enabled).filter((id) => matches(id, search)),
@@ -60,7 +66,7 @@ export function CapabilityPalette({
   };
   const choose = (id: CapabilityId) => {
     const path = CAPABILITY_UI[id].path;
-    if (enabled.includes(id)) {
+    if (enabled.includes(id) || onSupabase(id)) {
       close();
       if (path) void navigate(`/projects/${project.id}/${path}`);
       return;
@@ -134,7 +140,9 @@ export function CapabilityPalette({
           {items.map((id, index) => {
             const info = CAPABILITIES[id];
             const on = enabled.includes(id);
-            const unavailable = Boolean(available && !available.includes(id) && !on);
+            const unavailable = Boolean(
+              available && !available.includes(id) && !on && !onSupabase(id),
+            );
             const busy = enable.isPending && enable.variables === id;
             const selected = current === id;
             return (
@@ -180,7 +188,9 @@ export function CapabilityPalette({
                           id === 'chatbot' || id === 'ai'
                           ? 'Not set up on this server yet.'
                           : 'Not available on this account yet.'
-                        : info.summary}
+                        : onSupabase(id)
+                          ? 'On your Supabase.'
+                          : info.summary}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -194,7 +204,7 @@ export function CapabilityPalette({
                       !unavailable &&
                       selected && (
                         <>
-                          {id === 'chatbot' ? 'Connect' : 'Turn on'}{' '}
+                          {onSupabase(id) ? 'Open' : id === 'chatbot' ? 'Connect' : 'Turn on'}{' '}
                           <CornerDownLeft aria-hidden className="size-3.5" />
                         </>
                       )
