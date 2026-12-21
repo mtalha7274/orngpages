@@ -96,14 +96,14 @@ const WORDS: Record<VisitorAuthEmailKind, Words> = {
     heading: 'Your password was changed',
     link: '',
     button: '',
-    code: 'If that wasn’t you, choose a new password in the app and write to them.',
+    code: 'If that wasn’t you, choose a new password in the app and answer this email.',
   },
   'email-changed': {
     subject: (app) => `Your email for ${app} was changed`,
     heading: 'Your email was changed',
     link: '',
     button: '',
-    code: 'This address no longer signs in to your account. If that wasn’t you, write to them.',
+    code: 'This address no longer signs in to your account. If that wasn’t you, answer this email.',
   },
 };
 
