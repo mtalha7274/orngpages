@@ -58,6 +58,8 @@ const LIMITS = [
   { per: 'address', most: 30, seconds: 24 * 60 * 60 },
   { per: 'project', most: 200, seconds: 60 * 60 },
 ] as const;
+/** Trying an app out takes a few. Nobody mails strangers from one that was never published. */
+const UNPUBLISHED_PER_HOUR = 20;
 
 const KINDS: Record<string, VisitorAuthEmailKind> = {
   magiclink: 'sign-in',
@@ -134,7 +136,7 @@ export class SupabaseEmailHookService {
     const found = await this.appOf(backend, hook.email_data.redirect_to);
     if (!found) return refuse(403, 'This app can’t send emails.');
     const { project, env, ownerEmail } = found;
-    if (!(await this.hasRoom(project.id, mails))) {
+    if (!(await this.hasRoom(project, mails))) {
       this.logger.warn(`supabase.email_limit projectId=${project.id}`);
       return refuse(429, 'Too many emails were asked for. Try again in a while.');
     }
@@ -213,18 +215,20 @@ export class SupabaseEmailHookService {
   }
 
   /** Counted before sending, so many at once can't slip through together. */
-  private async hasRoom(projectId: string, mails: Mail[]): Promise<boolean> {
+  private async hasRoom({ id, status }: ProjectEntity, mails: Mail[]): Promise<boolean> {
     const keys = mails.flatMap(({ to }) =>
       LIMITS.map((limit) => ({
         limit,
-        key: `supabase:emails:${limit.seconds}:${projectId}${limit.per === 'address' ? `:${to.toLowerCase()}` : ''}`,
+        key: `supabase:emails:${limit.seconds}:${id}${limit.per === 'address' ? `:${to.toLowerCase()}` : ''}`,
       })),
     );
     const counts = await Promise.all(
       keys.map(async ({ key, limit }) => {
         const count = await this.redis.incr(key);
         if (count === 1) await this.redis.expire(key, limit.seconds);
-        return count <= limit.most;
+        const most =
+          limit.per === 'project' && status !== 'PUBLISHED' ? UNPUBLISHED_PER_HOUR : limit.most;
+        return count <= most;
       }),
     );
     return counts.every(Boolean);

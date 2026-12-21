@@ -135,6 +135,22 @@ describe('sign-in emails of owners’ Supabase projects (EB6.3)', () => {
     expect((await ask({}, { email: 'someone@example.com' })).body).toEqual({});
   });
 
+  it('sends only a few an hour for an app that isn’t published', async () => {
+    await setUp();
+    const send = async (count: number) => {
+      const codes: (number | undefined)[] = [];
+      for (let at = 0; at < count; at += 1) {
+        // eslint-disable-next-line no-await-in-loop -- one after the other, to someone else each time
+        const { body } = await ask({}, { email: `${randomUUID()}@example.com` });
+        codes.push(body.error?.http_code);
+      }
+      return codes;
+    };
+    expect(await send(21)).toEqual([...Array.from({ length: 20 }, () => undefined), 429]);
+    await world.db.getRepository(ProjectEntity).update(world.project.id, { status: 'PUBLISHED' });
+    expect(await send(1)).toEqual([undefined]);
+  });
+
   it('sends as the app the visitor is on, and not at all for one that was taken down', async () => {
     await setUp();
     const other = await world.addProject('Bookings');
