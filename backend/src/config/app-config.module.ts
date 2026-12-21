@@ -76,7 +76,9 @@ function loadSiteSecrets(): void {
       // CODE-EXPORT-PLAN CE5.11: the GitHub App's private key can write to every installed repo, so it lives here too.
       (name.startsWith('SITE_SECRETS_') ||
         name.startsWith('STRIPE_APP_') ||
-        name.startsWith('GITHUB_APP_')) &&
+        name.startsWith('GITHUB_APP_') ||
+        // EXTERNAL-BACKEND-PLAN EB2.5: with it, a stolen refresh token would reach owners' databases.
+        name.startsWith('SUPABASE_OAUTH_')) &&
       !process.env[name]
     ) {
       process.env[name] = value;

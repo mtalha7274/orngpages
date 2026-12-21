@@ -21,6 +21,13 @@ export const ACCOUNT_FEATURES = {
     description: 'Owners connect their own AI apps to build, check and publish their projects.',
     defaultForEveryone: true,
   },
+  /** EXTERNAL-BACKEND-PLAN EB2.5: a project's data, sign-in and functions in the owner's own Supabase project. */
+  supabase: {
+    name: 'Supabase backend',
+    description:
+      'Owners connect their own Supabase project; their connected AI builds the database, sign-in and functions in it.',
+    defaultForEveryone: false,
+  },
   /** Hosted only (OPEN-SOURCE-PLAN OS0.5): not listed in a self-hosted admin. */
   clone: {
     name: 'Clone a website',

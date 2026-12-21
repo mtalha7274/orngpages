@@ -4,6 +4,7 @@ export * from './abuse-report.entity';
 export * from './safety-review.entity';
 export * from './project-integration.entity';
 export * from './github.entity';
+export * from './supabase.entity';
 export * from './mcp.entity';
 export * from './project-log-entry.entity';
 export * from './project-log-attachment.entity';
@@ -72,6 +73,12 @@ import { ContactActivityEntity } from './contact-activity.entity';
 import { ContactEntity } from './contact.entity';
 import { ProjectIntegrationEntity } from './project-integration.entity';
 import { DeploymentEntity } from './deployment.entity';
+import {
+  BackendChangeEntity,
+  BackendStepEntity,
+  ProjectBackendEntity,
+  SupabaseConnectionEntity,
+} from './supabase.entity';
 import { DomainConnectionEntity } from './domain-connection.entity';
 import { EmailTokenEntity } from './email-token.entity';
 import { NotificationEntity } from './notification.entity';
@@ -179,4 +186,8 @@ export const ENTITIES = [
   McpTokenEntity,
   McpToolCallEntity,
   McpBuilderSessionEntity,
+  SupabaseConnectionEntity,
+  ProjectBackendEntity,
+  BackendChangeEntity,
+  BackendStepEntity,
 ];

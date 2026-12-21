@@ -19,6 +19,7 @@ export const PLATFORM_SETTING_DEFAULTS = {
   // Admin features (2026-12-07): each feature's switch for everyone (`featureSettingKey`, `ACCOUNT_FEATURES`).
   'feature.mcp.everyone': true,
   'feature.clone.everyone': false,
+  'feature.supabase.everyone': false,
 } as const;
 export type PlatformSettingKey = keyof typeof PLATFORM_SETTING_DEFAULTS;
 

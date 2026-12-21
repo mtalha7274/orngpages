@@ -24,6 +24,7 @@ import type Redis from 'ioredis';
 import { AiKeysService } from '../app-ai/ai-keys.service';
 import { DataLinkService, type EndedLink } from '../apps/data-link/data-link.service';
 import { queueOrngBotKeyRevokes } from '../integrations/orngbot/key-revocation';
+import { SupabaseBackendService } from '../integrations/supabase/supabase-backend.service';
 import { OrngBotIntegrationService } from '../integrations/orngbot/orngbot-integration.service';
 import { QUEUE_NAMES } from '../queue/queue-names';
 import { AppConfigService } from '../config/app-config.service';
@@ -334,6 +335,8 @@ export class ProjectTransfersService {
       const orngbotKeys = await OrngBotIntegrationService.dropInTx(manager, project.id);
       // AI-KEYS-PLAN AK2.5: the old owner's secret AI keys stop; the new owner pays only for what they make.
       await AiKeysService.onTransferInTx(manager, project.id);
+      // EXTERNAL-BACKEND-PLAN EB2.6: the live site keeps its Supabase project; the new owner approves it themselves.
+      await SupabaseBackendService.onTransferInTx(manager, project.id);
       // MCP-FIRST-PLAN MF0.11: only the latest handoff note moves; the old owner's apps lose the project.
       await ProjectLogService.onTransferInTx(manager, project.id);
       // SHARED-DATA-PLAN SD0.3: data is shared within one account only, so a move ends the project's links.

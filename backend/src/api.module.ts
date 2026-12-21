@@ -3,6 +3,7 @@ import { AlertsModule } from './alerts/alerts.module';
 import { AiSettingsModule } from './ai-settings/ai-settings.module';
 import { InstallKeysApiModule } from './install-keys/install-keys.module';
 import { GitHubModule } from './integrations/github/github.module';
+import { SupabaseBackendApiModule } from './integrations/supabase/supabase-api.module';
 import { AppSeedModule } from './apps/seed/app-seed.module';
 import { DataExportModule } from './data-export/data-export.module';
 import { GeneralAppsModule } from './apps/runtime/general-apps.module';
@@ -125,6 +126,8 @@ export class ApiModule {
         OrngBotIntegrationApiModule,
         // CODE-EXPORT-PLAN CE5: GitHub sync (off until the GitHub App's env is set).
         GitHubModule,
+        // EXTERNAL-BACKEND-PLAN EB2: owners' own Supabase projects (off until the OAuth app's env is set).
+        SupabaseBackendApiModule,
         // BUILDER-ENHANCEMENTS J4: an app's sample data follows its saves into the preview.
         AppSeedModule,
         // CODE-EXPORT-PLAN CE6.1: Download your data (Project → Settings).
