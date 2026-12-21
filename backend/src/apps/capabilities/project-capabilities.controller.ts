@@ -31,7 +31,7 @@ export class ProjectCapabilitiesController {
   ): Promise<{ enabled: CapabilityId[]; available: CapabilityId[] }> {
     return {
       enabled: project.capabilities ?? [],
-      available: await this.capabilities.available(project.userId),
+      available: await this.capabilities.available(project.userId, project),
     };
   }
 

@@ -19,7 +19,7 @@ import { GetDomainStatusTool } from '../../chat/tools/get-domain-status.tool';
 import { DomainsService } from '../../domains/domains.service';
 import { domainStatus } from './domain-status';
 import { FREE_BROWSER_CHECKS_PER_HOUR, FREE_CALLS, SAVES_PER_HOUR } from './free-limits';
-import { kitReferenceTopic, KIT_TOPICS } from './instructions';
+import { type KitBackends, kitReferenceTopic, KIT_TOPICS, type KitTopic } from './instructions';
 import { McpToolError } from './mcp-error';
 import { secretsPageUrl } from '../mcp-urls';
 import { mcpPathRefusal } from './paths';
@@ -33,6 +33,15 @@ export function kitInput(supabase: boolean) {
   return z.object({
     topic: z.enum(topics).optional().describe('One part; all of them when left out.'),
   });
+}
+
+/** `get_kit_reference`'s answer, for what the account can build a backend with. */
+export function kitRun(backends?: KitBackends) {
+  return (_ctx: unknown, input: { topic?: KitTopic }) =>
+    Promise.resolve({
+      topic: input.topic ?? 'all',
+      text: kitReferenceTopic(input.topic, backends),
+    });
 }
 
 export const PathSchema = z
@@ -461,8 +470,8 @@ export class McpReadTools {
       annotations: READ_ONLY,
       input: kitInput(true),
       output: z.object({ topic: z.string(), text: z.string() }),
-      run: (_ctx, input) =>
-        Promise.resolve({ topic: input.topic ?? 'all', text: kitReferenceTopic(input.topic) }),
+      // The factory answers for the account's backends (`kitRun`).
+      run: kitRun(),
     });
   }
 }

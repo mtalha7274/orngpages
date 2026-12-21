@@ -408,4 +408,93 @@ describe('the Supabase tools (EB4)', () => {
     expect(JSON.stringify(users.body)).toContain('Supabase');
     expect((await call('enable_capability', { capabilities: ['database'] })).isError).toBe(false);
   });
+
+  describe('with our own database, sign-in and files switched off (EB8)', () => {
+    const switchOff = () =>
+      world.db
+        .getRepository(UserEntity)
+        .update({ id: world.project.userId }, { featuresOff: ['builtInBackend'] });
+    const SCHEMA = JSON.stringify({
+      version: 1,
+      collections: {
+        menu: {
+          kind: 'content',
+          label: 'Menu',
+          fields: { name: { type: 'text', required: true } },
+        },
+      },
+    });
+    const saveSchema = (projectId: string, client: Client) =>
+      call(
+        'write_file',
+        {
+          projectId,
+          path: 'app/schema.json',
+          content: SCHEMA,
+          expectedSha: null,
+          summary: 'A menu',
+        },
+        client,
+      );
+    const capabilitiesOf = async (id: string) =>
+      (await world.db.getRepository(ProjectEntity).findOneByOrFail({ id })).capabilities;
+
+    it('a new project can’t turn them on or save code that uses them, and is sent to Supabase', async () => {
+      const fresh = await world.addProject('Fresh');
+      await switchOff();
+      const client = await connectAi();
+      expect(client.getInstructions()).toContain('New projects have no other database');
+      for (const capability of ['database', 'users', 'files']) {
+        expect(
+          // oxlint-disable-next-line no-await-in-loop -- one at a time: each is its own refusal
+          await call(
+            'enable_capability',
+            { projectId: fresh.id, capabilities: [capability] },
+            client,
+          ),
+        ).toMatchObject({
+          isError: true,
+          body: {
+            error: {
+              code: 'NOT_AVAILABLE',
+              reason: 'BUILT_IN_BACKEND_OFF',
+              hint: expect.stringContaining('get_backend'),
+            },
+          },
+        });
+      }
+      expect(await saveSchema(fresh.id, client)).toMatchObject({
+        isError: true,
+        body: { error: { code: 'EDIT_FAILED', message: expect.stringContaining('Supabase') } },
+      });
+      expect(await capabilitiesOf(fresh.id)).toEqual([]);
+      // The rest is still there.
+      const leads = await call(
+        'enable_capability',
+        { projectId: fresh.id, capabilities: ['leads', 'secrets'] },
+        client,
+      );
+      expect(leads.isError).toBeFalsy();
+      expect(
+        (await call('get_backend', { projectId: fresh.id }, client)).body.message,
+      ).not.toContain('built-in');
+      await client.close();
+    });
+
+    it('a project that already uses them keeps all of them', async () => {
+      const older = await world.addProject('Older');
+      expect((await saveSchema(older.id, ai)).isError).toBeFalsy();
+      expect(await capabilitiesOf(older.id)).toEqual(['database']);
+      await switchOff();
+      const client = await connectAi();
+      const users = await call(
+        'enable_capability',
+        { projectId: older.id, capabilities: ['users'] },
+        client,
+      );
+      expect(users.isError).toBeFalsy();
+      expect(await capabilitiesOf(older.id)).toEqual(['database', 'users']);
+      await client.close();
+    });
+  });
 });

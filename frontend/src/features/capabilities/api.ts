@@ -1,6 +1,6 @@
 import { reloadPreview } from '@/features/preview/reload-preview';
 import type { CapabilityId } from '@repo/shared/app';
-import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { appKeys } from '@/features/app/api';
 import { apiRequest } from '@/lib/api/http';
 import { queryKeys } from '@/lib/api/query-keys';
@@ -19,6 +19,14 @@ export function capabilitiesQuery(projectId: string) {
       ),
     staleTime: 60_000,
   });
+}
+
+/**
+ * EXTERNAL-BACKEND-PLAN EB8: false when this project can't use our own database, sign-in and files (they're switched
+ * off and it never used them), so its data goes to the owner's Supabase. Undefined until we know.
+ */
+export function useBuiltInBackend(projectId: string): boolean | undefined {
+  return useQuery(capabilitiesQuery(projectId)).data?.available.includes('database');
 }
 
 /** Turns one on (with what it needs), then refreshes the project so the panel lists it. */

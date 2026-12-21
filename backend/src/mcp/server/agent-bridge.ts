@@ -46,6 +46,7 @@ const CODES: Record<string, McpErrorCode> = {
   NOT_CONNECTED: 'NOT_FOUND',
   LIMIT: 'PLAN_REQUIRED',
   CAPABILITY_UNAVAILABLE: 'PLAN_REQUIRED',
+  BUILT_IN_BACKEND_OFF: 'NOT_AVAILABLE',
   NO_CHANGE: 'NOTHING_CHANGED',
   NOT_AVAILABLE: 'NOT_AVAILABLE',
   // The code store's own refusals keep their names.

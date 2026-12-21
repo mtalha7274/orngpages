@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import type { ReactElement } from 'react';
@@ -102,5 +102,63 @@ describe('where the data is, on a Supabase project (EB6.5)', () => {
     const [users] = await screen.findAllByRole('button', { name: /On your Supabase/ });
     await userEvent.click(users!);
     expect(await screen.findByText('The Users page')).toBeVisible();
+  });
+});
+
+/** The account's answers with our own backend off. */
+const serve = (canConnect: boolean) =>
+  server.use(
+    http.get('*/api/v1/projects/:projectId/capabilities', () =>
+      HttpResponse.json({
+        enabled: ['leads'],
+        available: ['leads', 'analytics', 'seo', 'chatbot', 'secrets'],
+      }),
+    ),
+    http.get('*/api/v1/projects/:projectId/backend', () =>
+      HttpResponse.json({ ...NO_BACKEND, available: canConnect, canManage: canConnect }),
+    ),
+  );
+
+/** EB8: our own database, sign-in and files switched off, on a project that never used them. */
+describe('without our own backend (EB8)', () => {
+  const project = buildProject({ capabilities: ['leads'] });
+  const show = (element: ReactElement) => {
+    const queryClient = createTestQueryClient();
+    queryClient.setQueryData(queryKeys.project(project.id), project);
+    renderWithProviders(
+      <Routes>
+        <Route path="/projects/:projectId/here" element={element} />
+        <Route path="/projects/:projectId/backend" element={<p>The Backend page</p>} />
+      </Routes>,
+      { route: `/projects/${project.id}/here`, queryClient },
+    );
+  };
+  it('offers Supabase in the picker instead, found by the same words', async () => {
+    serve(true);
+    show(<CapabilityPalette open onOpenChange={() => {}} />);
+    const search = await screen.findByRole('textbox', { name: 'Search capabilities' });
+    expect(await screen.findByRole('button', { name: /^Supabase/ })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /^(Database|Users|File storage)/ })).toBeNull();
+    await userEvent.type(search, 'login');
+    await userEvent.click(await screen.findByRole('button', { name: /^Supabase/ }));
+    expect(await screen.findByText('The Backend page')).toBeVisible();
+  });
+
+  it('leaves them out where Supabase can’t be connected either', async () => {
+    serve(false);
+    show(<CapabilityPalette open onOpenChange={() => {}} />);
+    expect(await screen.findByRole('button', { name: /^Secrets/ })).toBeVisible();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /^(Database|Supabase)/ })).toBeNull(),
+    );
+  });
+
+  it('points an old link to the Backend page, with nothing to turn on', async () => {
+    serve(true);
+    show(<DatabasePage />);
+    expect(await screen.findByText('Database comes with Supabase')).toBeVisible();
+    expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: 'Connect Supabase' }));
+    expect(await screen.findByText('The Backend page')).toBeVisible();
   });
 });

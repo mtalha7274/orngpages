@@ -4,6 +4,7 @@ import type { McpAuditEntry, McpAuditService } from '../mcp-audit.service';
 import type { McpRateLimiter } from '../mcp-rate-limiter';
 import type { McpAuth } from '../oauth/oauth.service';
 import { kitReferenceTopic } from './instructions';
+import { backendInstructions } from './mcp-server.factory';
 import { McpScopeError, McpToolError } from './mcp-error';
 import { mcpPathRefusal } from './paths';
 import type { ServerEvent } from '@repo/shared';
@@ -335,6 +336,38 @@ describe("the owner's hint on results (MCP-FIRST-PLAN MF4 5.4)", () => {
     );
     expect(result.structuredContent).toEqual({ w: 1, ownerHint: hint });
     expect(result.content).toHaveLength(2);
+  });
+});
+
+describe('what an AI hears about backends (EXTERNAL-BACKEND-PLAN EB8)', () => {
+  const both = { supabase: true, builtIn: true };
+  const supabaseOnly = { supabase: true, builtIn: false };
+  const none = { supabase: false, builtIn: false };
+
+  it('says nothing new to an account on our own backend', () => {
+    expect(backendInstructions({ supabase: false, builtIn: true })).toBe('');
+    expect(kitReferenceTopic('apps', { supabase: false, builtIn: true })).toBe(
+      kitReferenceTopic('apps'),
+    );
+  });
+
+  it('says first which projects the built-in topics are for, once there is Supabase', () => {
+    for (const topic of ['guide', 'rules', 'apps'] as const) {
+      expect(kitReferenceTopic(topic, both)).toMatch(/^> For projects on the built-in backend\./);
+      expect(kitReferenceTopic(topic, supabaseOnly)).toMatch(
+        /^> New projects on this account keep/,
+      );
+    }
+    expect(kitReferenceTopic('supabase', both)).not.toMatch(/^>/);
+  });
+
+  it('never sends a new project to our own database while it is off', () => {
+    expect(backendInstructions(both)).toContain('fine without it');
+    expect(backendInstructions(supabaseOnly)).toContain('before you build that part');
+    expect(backendInstructions(supabaseOnly)).toContain('Only the owner connects it');
+    expect(backendInstructions(none)).not.toContain('Supabase');
+    expect(kitReferenceTopic('supabase', both)).toContain('app/schema.json');
+    expect(kitReferenceTopic('supabase', supabaseOnly)).not.toContain('app/schema.json');
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   APP_CAPABILITIES,
+  type CapabilityId,
   AppAuthSchema,
   AppSchemaSchema,
   AppActionsSchema,
@@ -15,6 +16,7 @@ import { Injectable } from '@nestjs/common';
 import { EntitlementService } from '../plans/entitlement.service';
 import { AppDbService } from './app-db.service';
 import { AppConfigService } from '../config/app-config.service';
+import { BuiltInBackendPolicy } from '../platform/built-in-backend.policy';
 import { verificationKey } from './runtime/runtime-state';
 
 /**
@@ -57,6 +59,15 @@ export const BUILDABLE_STORE_STATUSES: readonly FeatureStatus[] = [
   'order_form',
 ];
 
+/** EXTERNAL-BACKEND-PLAN EB8: what an app does on our own database, sign-in and storage, and can't while they're off. */
+const NEEDS_BUILT_IN: ReadonlySet<string> = new Set([
+  'accounts',
+  'data',
+  'actions',
+  'files',
+  'realtime',
+]);
+
 /**
  * APP-INTENT-PLAN AD1–AD3: an owner's idea, read by the model and the phrase scan, then decided in code against the
  * account's plan. The intake hand-off and every build-lane turn read it from here.
@@ -67,6 +78,7 @@ export class FeatureIntentService {
     private readonly db: AppDbService,
     private readonly entitlements: EntitlementService,
     private readonly config: AppConfigService,
+    private readonly builtIn: BuiltInBackendPolicy,
   ) {}
 
   async verification(
@@ -75,8 +87,9 @@ export class FeatureIntentService {
     requirements: ProjectRequirement[],
     userId: string,
     files: Map<string, string>,
+    project?: { capabilities?: readonly CapabilityId[] | null; dataHomeId?: string | null },
   ): Promise<RequirementResult[]> {
-    const supported = await this.availableCapabilities(userId);
+    const supported = await this.availableCapabilities(userId, project);
     const implemented = this.implementedCapabilities(files);
     return this.db.withDataScope(projectId, 'preview', async (s) => {
       const rows = codeVersionId
@@ -109,11 +122,20 @@ export class FeatureIntentService {
       return withUmbrellaCovered(requirements, results);
     });
   }
-  async availableCapabilities(userId: string): Promise<(typeof APP_CAPABILITIES)[number][]> {
+  /** `project`: asked about one, which keeps our own backend if it already uses it (EB8.1). */
+  async availableCapabilities(
+    userId: string,
+    project?: { capabilities?: readonly CapabilityId[] | null; dataHomeId?: string | null },
+  ): Promise<(typeof APP_CAPABILITIES)[number][]> {
     const expanded = this.config.get('core').INTERACTIVE_APPS_ENABLED;
+    const builtIn = await this.builtIn.allows({ ...project, userId });
     // AI-KEYS-PLAN AK6.4: AI inside the app only where the server has it on.
     const available = expanded
-      ? APP_CAPABILITIES.filter((c) => c !== 'ai' || this.config.get('ai').AI_APP_ENABLED)
+      ? APP_CAPABILITIES.filter(
+          (c) =>
+            (c !== 'ai' || this.config.get('ai').AI_APP_ENABLED) &&
+            (builtIn || !NEEDS_BUILT_IN.has(c)),
+        )
       : (['pages'] as (typeof APP_CAPABILITIES)[number][]);
     const [store] = await this.resolve(userId, [
       { feature: 'store', strength: 'explicit', evidence: 'Store capability resolution' },

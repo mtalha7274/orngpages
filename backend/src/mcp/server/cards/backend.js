@@ -127,7 +127,7 @@
           'soft',
           now.status === 'not-available'
             ? 'Supabase can’t be connected to this project.'
-            : 'This project uses the built-in database. Its owner can connect Supabase.',
+            : 'Supabase isn’t connected to this project. Its owner can connect it.',
         ),
       ];
     }

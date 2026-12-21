@@ -23,7 +23,9 @@ import {
   type AppDefinition,
   homeTextFromLinked,
   IMAGE_HOSTS,
+  BUILT_IN_BACKEND,
   impliedCapabilities,
+  usesBuiltInBackend,
   isProductFirst,
   pathRefusal,
 } from '@repo/shared/app';
@@ -51,6 +53,7 @@ import {
   ProjectFileEntity,
 } from '../database/entities';
 import { withTx } from '../database/with-tx';
+import { BUILT_IN_BACKEND_OFF, BuiltInBackendPolicy } from '../platform/built-in-backend.policy';
 import { AppConfigService } from '../config/app-config.service';
 import { EventBus } from '../events/event-bus.service';
 import { lockProject } from '../database/lock-project';
@@ -586,6 +589,7 @@ export class CodeStoreService {
     private readonly config: AppConfigService,
     private readonly redirects: SiteRedirectsService,
     private readonly savedHooks: CodeSavedHooks,
+    private readonly builtIn: BuiltInBackendPolicy,
   ) {}
 
   /** C4.3 (lazy half): a project without code is converted from its sections the first time it's needed. */
@@ -896,6 +900,20 @@ export class CodeStoreService {
         const changes = diff(current, next);
         if (changes.length === 0) {
           throw new EditError('NOTHING_CHANGED', 'That edit left the files exactly as they were.');
+        }
+        // EB8: saving code that uses our own database, sign-in or files turns them on (CB1), so a project that may not
+        // have them can't save it. A template or an undo (`MIGRATION`) may.
+        if (
+          guarded &&
+          !usesBuiltInBackend(project) &&
+          impliedCapabilities(next).some((id) => BUILT_IN_BACKEND.has(id)) &&
+          !(await this.builtIn.allows(project))
+        ) {
+          throw new EditError(
+            'EDIT_FAILED',
+            BUILT_IN_BACKEND_OFF.message,
+            'Leave out app/schema.json collections, app/auth.json, app/actions.json and useUpload. With Supabase connected, use tables, sign-in and storage there through src/lib/supabase.ts.',
+          );
         }
         // CE1.13.3: the final diff too, so a rename elsewhere can't rewrite a locked file's imports.
         const lockedChange = agentLockViolation(

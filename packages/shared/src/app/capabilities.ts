@@ -182,6 +182,22 @@ export const CAPABILITIES: Record<CapabilityId, CapabilityInfo> = {
  */
 export const RETIRED_CAPABILITIES: readonly CapabilityId[] = ['store'];
 
+/** EXTERNAL-BACKEND-PLAN EB8: the capabilities our own backend is, which the owner's Supabase does instead while the
+ * `builtInBackend` feature is off. */
+export const BUILT_IN_BACKEND: ReadonlySet<CapabilityId> = new Set(['database', 'users', 'files']);
+
+/** EB8.1: a project that already uses any of our own backend keeps all of it, whatever the switch says: its data and
+ * its visitors are here. */
+export function usesBuiltInBackend(project: {
+  capabilities?: readonly CapabilityId[] | null;
+  dataHomeId?: string | null;
+}): boolean {
+  return (
+    Boolean(project.dataHomeId) ||
+    (project.capabilities ?? []).some((id) => BUILT_IN_BACKEND.has(id))
+  );
+}
+
 /** What a project may see and turn on: everything but the retired. (`enabled` is kept for callers; it no longer
  * brings a retired one back.) */
 export function offeredCapabilities(_enabled: readonly CapabilityId[] = []): CapabilityId[] {
@@ -211,7 +227,11 @@ export function impliedCapabilities(files: ReadonlyMap<string, string>): Capabil
     .filter(([path]) => /\.[jt]sx?$/.test(path))
     .map(([, content]) => content)
     .join('\n');
-  if (/\buseUpload\b/.test(code)) found.push('files');
+  // The kit's hook, not one the site wrote under the same name (an app on the owner's Supabase).
+  if (
+    /\{[^{}]*\buseUpload\b[^{}]*\}\s*from\s*['"]@orngpages\/site-kit['"]|\.useUpload\b/.test(code)
+  )
+    found.push('files');
   if (/<LeadForm\b/.test(code)) found.push('leads');
   // AK3.7: tasks in app/ai.json, or a useAI call, mean the app uses AI.
   const ai = files.get('app/ai.json');

@@ -13,6 +13,11 @@ export function useSupabase(projectId: string): ConnectedBackend | null {
 }
 
 const HOMES = {
+  database: {
+    title: 'Your data is on your Supabase',
+    description: 'Your app’s tables are there, in the Table Editor.',
+    path: '/editor',
+  },
   users: {
     title: 'Accounts are on your Supabase',
     description: 'Everyone who signs in to your app is listed there, under Authentication.',

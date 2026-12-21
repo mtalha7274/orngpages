@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { CAPABILITIES, CapabilityIdSchema, type CapabilityId } from '@repo/shared/app';
 import { OWNER_ONLY_CAPABILITIES } from '@repo/shared';
+import { BUILT_IN_BACKEND_OFF } from '../../platform/built-in-backend.policy';
 import { notAllowed } from '../../chat/tools/tool-executor';
 import { AgentTool } from '../../chat/tools/agent-tool.decorator';
 import type {
@@ -10,6 +11,7 @@ import type {
   ToolResult,
 } from '../../chat/tools/agent-tool.interface';
 import {
+  BuiltInBackendOffError,
   CapabilityOnSupabaseError,
   CapabilityUnavailableError,
   ProjectCapabilitiesService,
@@ -76,6 +78,16 @@ export class EnableCapabilityTool implements IAgentTool<EnableCapabilityInput> {
             code: 'CAPABILITY_UNAVAILABLE',
             message: `${CAPABILITIES[error.capability].label} isn't available on this account.`,
             hint: "Tell the owner plainly that this part can't be built yet, build everything else, and don't fake it with static pages.",
+          },
+        };
+      }
+      if (error instanceof BuiltInBackendOffError) {
+        return {
+          ok: false,
+          error: {
+            code: BUILT_IN_BACKEND_OFF.code,
+            message: BUILT_IN_BACKEND_OFF.message,
+            hint: "Tell the owner plainly that this part is built on their own Supabase: they connect it on the project's Backend page and build it with their own connected AI. Build everything else, and don't fake it with static pages.",
           },
         };
       }

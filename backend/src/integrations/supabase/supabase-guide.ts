@@ -84,7 +84,8 @@ export default {
 
 const fence = (language: string, code: string) => ['```' + language, code, '```'];
 
-export function supabaseGuide(): string {
+/** `builtIn`: lists the owner edits may stay in our own database (EB8: off for new projects otherwise). */
+export function supabaseGuide(builtIn = true): string {
   return [
     "# Building on the owner's own Supabase",
     '',
@@ -97,7 +98,9 @@ export function supabaseGuide(): string {
     '',
     '## What goes where',
     '- Supabase: accounts, everything visitors save or see about themselves, files they upload, payments.',
-    "- Still here: contact forms (leads), analytics, SEO, and lists the owner edits themselves (a menu, services, posts) in `app/schema.json`, which stay in the page's HTML for Google.",
+    builtIn
+      ? "- Still here: contact forms (leads), analytics, SEO, and lists the owner edits themselves (a menu, services, posts) in `app/schema.json`, which stay in the page's HTML for Google."
+      : "- Still here: contact forms (leads), analytics and SEO. A list that rarely changes (a menu, services) goes in the page's own code, so it stays in its HTML for Google; one the owner edits often goes in a table, with a page for staff.",
     '- Never build the same thing in both.',
     '',
     '## Tables and access rules (change_database)',

@@ -4,6 +4,7 @@ import { PlatformSettingEntity, UserEntity } from '../database/entities';
 import { SignupGate } from '../auth/signup-gate';
 import { RedisModule } from '../redis/redis.module';
 import { BuilderChatPolicy } from './builder-chat.policy';
+import { BuiltInBackendPolicy } from './built-in-backend.policy';
 import { PlatformController } from './platform.controller';
 import { PlatformSettingsService } from './platform-settings.service';
 
@@ -16,7 +17,7 @@ import { PlatformSettingsService } from './platform-settings.service';
   imports: [TypeOrmModule.forFeature([PlatformSettingEntity, UserEntity]), RedisModule],
   controllers: [PlatformController],
   // OPEN-SOURCE-PLAN OS1.1: `SignupGate` for auth (sign-up, Google) and the status below.
-  providers: [PlatformSettingsService, BuilderChatPolicy, SignupGate],
-  exports: [PlatformSettingsService, BuilderChatPolicy, SignupGate],
+  providers: [PlatformSettingsService, BuilderChatPolicy, BuiltInBackendPolicy, SignupGate],
+  exports: [PlatformSettingsService, BuilderChatPolicy, BuiltInBackendPolicy, SignupGate],
 })
 export class PlatformModule {}
