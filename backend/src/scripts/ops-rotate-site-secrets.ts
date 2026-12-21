@@ -1,6 +1,10 @@
 import { AppConfigService } from '../config/app-config.service';
 import { createDataSource } from '../database/data-source';
-import { SiteSecretEntity, SiteSecretEventEntity } from '../database/entities';
+import {
+  SiteSecretEntity,
+  SiteSecretEventEntity,
+  SupabaseConnectionEntity,
+} from '../database/entities';
 import { open, parseMasterKeys, seal } from '../secrets/site-secrets.crypto';
 
 /**
@@ -56,8 +60,25 @@ async function main(): Promise<void> {
         );
       }
     }
+    // EXTERNAL-BACKEND-PLAN EB2.1: owners' approvals on Supabase (a quiet one isn't re-sealed by a refresh).
+    const connections = dataSource.getRepository(SupabaseConnectionEntity);
+    const approvals = await connections.find();
+    for (const row of approvals.filter((candidate) => candidate.keyVersion !== master.current)) {
+      try {
+        const sealed = seal(master, 'supabase', row.id, open(master, 'supabase', row.id, row));
+        // Only if it wasn't refreshed meanwhile: a refresh seals with the current key itself.
+        // eslint-disable-next-line no-await-in-loop -- one row at a time, each committed on its own
+        await connections.update({ id: row.id, keyVersion: row.keyVersion }, sealed);
+        moved += 1;
+      } catch {
+        failed += 1;
+        console.error(
+          `Couldn't re-encrypt Supabase approval ${row.id} (${row.keyVersion}): is its key still listed?`,
+        );
+      }
+    }
     console.log(
-      `Re-encrypted ${moved} secret(s) to ${master.current}; ${failed} failed; ${rows.length} in total.`,
+      `Re-encrypted ${moved} secret(s) to ${master.current}; ${failed} failed; ${rows.length + approvals.length} in total.`,
     );
     if (failed > 0) {
       process.exitCode = 1;
