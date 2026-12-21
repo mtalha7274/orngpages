@@ -187,7 +187,11 @@ export class ProjectCapabilitiesService {
     if (
       missing &&
       BUILT_IN_BACKEND.has(missing) &&
-      !(await this.builtIn.allows({ ...project, userId }))
+      !(await this.builtIn.allows({
+        userId,
+        capabilities: before,
+        dataHomeId: project?.dataHomeId,
+      }))
     )
       throw new BuiltInBackendOffError();
     if (missing) throw new CapabilityUnavailableError(missing);
