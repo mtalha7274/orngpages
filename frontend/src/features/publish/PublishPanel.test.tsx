@@ -117,3 +117,57 @@ describe('PublishPanel, address and domain', () => {
     );
   });
 });
+
+/** EXTERNAL-BACKEND-PLAN EB4.7: a project on the owner's own Supabase. */
+describe('PublishPanel, on Supabase', () => {
+  const live = buildProject({
+    status: 'PUBLISHED',
+    contentVersion: 4,
+    liveContentVersion: 3,
+    liveUrl: 'https://notes.orng.site',
+    publishedAt: '2026-10-01T10:00:00.000Z',
+  });
+
+  it('says what to know and who can see what, before it goes live', async () => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId/publish-readiness', () =>
+        HttpResponse.json({
+          blocking: [],
+          warnings: [
+            { code: 'NO_CONTACT_INFO', message: 'Add a phone number.' },
+            { code: 'SUPABASE_FREE_PLAN', message: 'Supabase’s free plan pauses a project.' },
+          ],
+          whoCanSeeWhat: [
+            { table: 'team_notes', read: 'own', add: 'signed-in', change: 'own', remove: 'nobody' },
+          ],
+        }),
+      ),
+    );
+    const user = userEvent.setup();
+    renderWithProviders(<PublishPanel project={live} onClose={() => {}} />, {
+      session: testSession,
+    });
+    expect(await screen.findByText(/free plan pauses/)).toBeInTheDocument();
+    expect(screen.queryByText('Add a phone number.')).not.toBeInTheDocument();
+    const fold = screen.getByRole('button', { name: /Who can see your visitors/ });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    await user.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('team notes')).toBeInTheDocument();
+    expect(screen.getByText('Every signed-in visitor')).toBeInTheDocument();
+  });
+
+  it('gives the real reason when an open table stops it', async () => {
+    const message = 'The table notes has no access rules, so anyone could read it.';
+    server.use(
+      http.post('*/api/v1/projects/:projectId/deployments', () =>
+        HttpResponse.json({ error: { code: 'NOT_READY', message } }, { status: 422 }),
+      ),
+    );
+    renderWithProviders(<PublishPanel project={live} onClose={() => {}} autoStart />, {
+      session: testSession,
+    });
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/stops it from loading/)).not.toBeInTheDocument();
+  });
+});

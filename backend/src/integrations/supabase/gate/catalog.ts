@@ -146,7 +146,11 @@ export function fingerprint(catalog: Catalog, tables: string[]): string {
 
 // --- Who can see what -------------------------------------------------------------------------------------------------
 
-async function audienceOf(policy: CatalogPolicy, command: Right): Promise<Audience> {
+async function audienceOf(
+  policy: CatalogPolicy,
+  command: Right,
+  own: ReadonlySet<string>,
+): Promise<Audience> {
   const strangers = policy.roles.includes('public') || policy.roles.includes('anon');
   if (!strangers && !policy.roles.includes('authenticated')) return 'nobody';
   const source = command === 'insert' ? (policy.check ?? policy.using) : policy.using;
@@ -160,7 +164,7 @@ async function audienceOf(policy: CatalogPolicy, command: Right): Promise<Audien
   if (openness === 'everyone') return strangers ? 'anyone' : 'signed-in';
   if (openness === 'signed-in') return 'signed-in';
   if (isOwnRow(expression)) return 'own';
-  return strangers && !asksWho(expression) ? 'some-anyone' : 'some';
+  return strangers && !asksWho(expression, own) ? 'some-anyone' : 'some';
 }
 
 /** Only rows holding the visitor's own id: `(select auth.uid()) = user_id`, and nothing that adds to it. */
@@ -179,6 +183,7 @@ function isOwnRow(expression: unknown): boolean {
 
 async function accessFor(
   policies: CatalogPolicy[],
+  own: ReadonlySet<string>,
   rights: { anon: Right[]; authenticated: Right[] },
   rls: boolean,
   command: Right,
@@ -190,7 +195,7 @@ async function accessFor(
   const found = await Promise.all(
     policies
       .filter((row) => row.permissive && (row.command === 'all' || row.command === command))
-      .map((row) => audienceOf(row, command)),
+      .map((row) => audienceOf(row, command, own)),
   );
   const widest =
     found.toSorted((a, b) => AUDIENCES.indexOf(a) - AUDIENCES.indexOf(b))[0] ?? 'nobody';
@@ -202,6 +207,9 @@ async function accessFor(
 
 /** Who can read, add, change and remove, for each of the app's tables. */
 export function tableAccess(catalog: Catalog): Promise<TableAccess[]> {
+  const own = new Set(
+    catalog.functions.filter((row) => row.schema === 'public').map((row) => row.name),
+  );
   return Promise.all(
     catalog.tables
       .filter((table) => table.schema === 'public' && !table.extension)
@@ -218,7 +226,7 @@ export function tableAccess(catalog: Catalog): Promise<TableAccess[]> {
                   ? 'some'
                   : 'nobody',
               )
-            : accessFor(policies, table, table.kind === 'table' && table.rls, command);
+            : accessFor(policies, own, table, table.kind === 'table' && table.rls, command);
         const [read, add, change, remove] = await Promise.all([
           access('select'),
           access('insert'),

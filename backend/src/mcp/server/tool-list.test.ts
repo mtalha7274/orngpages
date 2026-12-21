@@ -25,7 +25,7 @@ function allTools(): McpToolDef[] {
     new McpReadTools(none, none, none, none, none, none, none, none, none),
     new McpWriteTools(none, none, none, none, none, none, none, none, none, none),
     new McpProjectTools(none, none, none, none),
-    new McpSiteTools(none, none, none, none, none, none, none, none, none, none, none, none),
+    new McpSiteTools(none, none, none, none, none, none, none, none, none, none, none, none, none),
     new McpDataTools(none, none, none, none, none),
     new McpBusinessTools(none, none, none, none, none, none),
     new McpFindTools(none, none, none, none),

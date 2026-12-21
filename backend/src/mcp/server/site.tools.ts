@@ -14,6 +14,7 @@ import { AppRecordsService } from '../../apps/app-records.service';
 import { CheckAppTool } from '../../apps/tools/app.tools';
 import { SeoReviewService } from '../../seo/seo-review.service';
 import { SeoReviewTool } from '../../seo/seo-review.tool';
+import { SupabasePublishCheckService } from '../../integrations/supabase/supabase-publish-check.service';
 import { VerifyProjectInputSchema } from '../../apps/tools/verify-project.tool';
 import type { ToolResult } from '../../chat/tools/agent-tool.interface';
 import { agentToolContext, fromAgentResult } from './agent-bridge';
@@ -21,6 +22,7 @@ import { assertBrowserCheckAllowed } from './free-limits';
 import { McpRateLimiter } from '../mcp-rate-limiter';
 import { AppConfigService } from '../../config/app-config.service';
 import { DeploymentsService } from '../../publishing/deployments.service';
+import { accessInWords } from './backend.tools';
 import { McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
 import { ProjectIdSchema } from './read.tools';
@@ -49,6 +51,7 @@ export class McpSiteTools {
     @Inject(MCP_WAITS) private readonly waits: McpWaits,
     records: AppRecordsService,
     seo: SeoReviewService,
+    private readonly backend: SupabasePublishCheckService,
     private readonly limiter: McpRateLimiter,
   ) {
     this.appTool = new CheckAppTool(code, records);
@@ -94,11 +97,13 @@ export class McpSiteTools {
         app: z.unknown(),
         /** MF6.7: search titles and descriptions, headings, alt text, business facts, broken links. */
         seo: z.unknown(),
+        /** EB4.7: the owner's Supabase: what stops publishing, what to know, who can see what. */
+        backend: z.unknown().optional(),
       }),
       run: async (ctx, input) => {
         const project = await this.access.resolve(ctx, input.projectId);
         const agent = agentToolContext(ctx, project);
-        const [checked, build, app, seo] = await Promise.all([
+        const [checked, build, app, seo, backend] = await Promise.all([
           checkSite(
             { store: this.code, intent: this.intent, storeContract: this.storeContract },
             project,
@@ -106,6 +111,7 @@ export class McpSiteTools {
           this.code.buildCurrent(project.id),
           this.appTool.execute(agent).then((result) => fromAgentResult(result)),
           this.seoTool.execute(agent).then((result) => fromAgentResult(result)),
+          this.backend.check(project),
         ]);
         return {
           builds: checked.builds,
@@ -127,6 +133,15 @@ export class McpSiteTools {
             howToFix:
               "Search titles and descriptions are each page's title and description in site.json. Business facts are update_business_details. Alt text and headings are in the page files.",
           },
+          ...(backend
+            ? {
+                backend: {
+                  problems: backend.blocking,
+                  warnings: backend.warnings.map((row) => row.message),
+                  whoCanSeeWhat: backend.access?.map(accessInWords) ?? null,
+                },
+              }
+            : {}),
         };
       },
     });

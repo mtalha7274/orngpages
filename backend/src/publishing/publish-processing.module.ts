@@ -1,3 +1,4 @@
+import { SupabaseModule } from '../integrations/supabase/supabase.module';
 import { OrngBotIntegrationModule } from '../integrations/orngbot/orngbot-integration.module';
 import { SeoRedirectsModule } from '../seo/seo-redirects.module';
 import { AppRecordsModule } from '../apps/app-records.module';
@@ -32,6 +33,7 @@ import { StoreOwnerModule } from '../apps/store/store-owner.module';
 @Module({
   imports: [
     OrngBotIntegrationModule,
+    SupabaseModule,
     // SECURITY-FIXES-PLAN SF1.1: the scam check `DeploymentsService.create` calls.
     StoreOwnerModule,
     TypeOrmModule.forFeature([

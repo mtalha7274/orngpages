@@ -19,6 +19,7 @@ import { SupabaseDatabaseService } from './supabase-database.service';
 import { SupabaseFunctionsService } from './supabase-functions.service';
 import { SupabaseSecretsService } from './supabase-secrets.service';
 import { SupabaseOverviewService } from './supabase-overview.service';
+import { SupabasePublishCheckService } from './supabase-publish-check.service';
 import { SupabaseReaderService } from './supabase-reader.service';
 import { SupabaseSignInService } from './supabase-sign-in.service';
 import { SupabaseStepsService } from './supabase-steps.service';
@@ -52,6 +53,7 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseSecretsService,
     SupabaseFunctionsService,
     SupabaseOverviewService,
+    SupabasePublishCheckService,
     SupabaseReaderService,
     SupabaseSignInService,
     SupabaseStepsService,
@@ -66,6 +68,7 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseSecretsService,
     SupabaseFunctionsService,
     SupabaseOverviewService,
+    SupabasePublishCheckService,
     SupabaseReaderService,
     SupabaseSignInService,
     SupabaseStepsService,
