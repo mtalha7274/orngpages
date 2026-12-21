@@ -1,5 +1,6 @@
 import { CAPABILITIES, type CapabilityId } from '@repo/shared/app';
 import { Button } from '@/components/ui/button';
+import { OnSupabase, useSupabase } from '@/features/backend/OnSupabase';
 import { PanelEmpty } from '@/features/builder/PanelEmpty';
 import { useProject } from '@/features/projects/use-project';
 import { isApiError } from '@/lib/api/errors';
@@ -10,7 +11,11 @@ import { useEnableCapability } from './api';
 export function CapabilityOff({ capability }: { capability: CapabilityId }) {
   const project = useProject();
   const enable = useEnableCapability(project.id);
+  const supabase = useSupabase(project.id);
   const info = CAPABILITIES[capability];
+  if (supabase && (capability === 'users' || capability === 'files')) {
+    return <OnSupabase projectId={project.id} backend={supabase} what={capability} />;
+  }
   return (
     <PanelEmpty
       capability={capability}

@@ -22,6 +22,9 @@ export function supabaseDashboardUrl(ref: string, path = ''): string {
   return `https://supabase.com/dashboard/project/${ref}${path}`;
 }
 
+/** EB0.8: what an owner's own Supabase does in place of ours. Lists the owner edits stay with us. */
+export const SUPABASE_CAPABILITIES: ReadonlySet<string> = new Set(['users', 'files']);
+
 /** What Supabase calls "no charge until you go live": said before connecting and before publishing. */
 export const SUPABASE_PRICING_URL = 'https://supabase.com/pricing';
 
