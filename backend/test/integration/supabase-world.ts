@@ -47,9 +47,13 @@ export class SupabaseWorld {
     readonly db: DataSource,
   ) {}
 
-  static async start(env: Record<string, string> = {}): Promise<SupabaseWorld> {
+  static async start(
+    env: Record<string, string> = {},
+    imports: unknown[] = [],
+  ): Promise<SupabaseWorld> {
     const app = new FakeSupabase();
     const testApp = await createTestApp({
+      imports,
       env: {
         SUPABASE_BACKEND_ENABLED: 'true',
         SUPABASE_OAUTH_CLIENT_ID: app.clientId,
