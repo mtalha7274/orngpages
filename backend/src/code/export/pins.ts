@@ -13,6 +13,9 @@ export const EXPORT_DEPENDENCIES = {
   '@radix-ui/react-slot': '1.3.3',
 } as const;
 
+/** EXTERNAL-BACKEND-PLAN EB3.6: only a project on its owner's Supabase installs it. */
+export const SUPABASE_JS_VERSION = '2.120.1';
+
 export const EXPORT_DEV_DEPENDENCIES = {
   vite: '8.3.5',
   '@vitejs/plugin-react': '6.1.1',

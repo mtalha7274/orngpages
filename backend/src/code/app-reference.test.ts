@@ -69,8 +69,8 @@ describe('app reference (DY1.8)', () => {
       );
     }
     expect(
-      ['src/pages/Shop.tsx', 'src/data/menu.json', 'notes/api.md', 'app/schema.json'].map(
-        pathRefusal,
+      ['src/pages/Shop.tsx', 'src/data/menu.json', 'notes/api.md', 'app/schema.json'].map((path) =>
+        pathRefusal(path),
       ),
     ).toEqual([null, null, null, null]);
     expect(() => checkEditAllowed({ kind: 'delete', path: 'src/api/old.ts' })).not.toThrow();

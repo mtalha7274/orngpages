@@ -33,6 +33,7 @@ import {
 } from './supabase-api';
 import { backendError, SupabaseAppService, toBackendError } from './supabase-app.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
+import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
 /** How often a page visit asks Supabase again. */
 const CHECK_EVERY_MS = 60_000;
@@ -101,6 +102,7 @@ export class SupabaseBackendService {
     private readonly features: AccountFeaturesService,
     private readonly appDb: AppDbService,
     private readonly config: AppConfigService,
+    private readonly siteFiles: SupabaseSiteFilesService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @InjectRepository(ProjectBackendEntity)
     private readonly backends: Repository<ProjectBackendEntity>,
@@ -492,8 +494,25 @@ export class SupabaseBackendService {
       }
     }
     // Only if it's still the same Supabase project: a disconnect meanwhile wins.
-    await this.backends.update({ id: backend.id, ref: backend.ref }, patch);
-    return Object.assign(backend, patch);
+    const saved = await this.backends.update({ id: backend.id, ref: backend.ref }, patch);
+    Object.assign(backend, patch);
+    if (saved.affected && backend.status === 'ready') await this.followOnSite(backend);
+    return backend;
+  }
+
+  /** EB3: the site's files point at the backend it has. Whether they do now. */
+  async followOnSite(backend: ProjectBackendEntity): Promise<boolean> {
+    const { projectId: id, connectionId } = backend;
+    try {
+      const project = await this.projects.findOne({ where: { id }, select: { userId: true } });
+      if (!project || !connectionId) return false;
+      return await this.connections.use(connectionId, (api) =>
+        this.siteFiles.follow({ id, userId: project.userId }, backend, api),
+      );
+    } catch (error) {
+      this.logger.warn(`supabase.follow_failed projectId=${id} ${describeSupabaseError(error)}`);
+      return false;
+    }
   }
 
   private async look(
@@ -565,6 +584,7 @@ export class SupabaseBackendService {
     if (!backend) return;
     await this.backends.delete({ id: backend.id });
     if (backend.connectionId) await this.connections.release(backend.connectionId);
+    await this.siteFiles.forget(project);
     this.logger.log(`supabase.disconnected projectId=${project.id}`);
   }
 

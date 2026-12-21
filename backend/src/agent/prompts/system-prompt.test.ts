@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
+import { BACKEND_CONFIG_PATH, backendConfigFile } from '@repo/shared/backend';
 import { describe, expect, it } from 'vitest';
 import { LANES } from '../runner/lanes';
 import { appReferenceSampleText, appReferenceText } from '../../code/app-reference';
+import { SUPABASE_PROJECT_NOTE, usesAppData } from './fragments';
 import {
   installFactsText,
   loadFirstBuildPrompt,
@@ -136,5 +139,41 @@ describe('lane prompts', () => {
     expect(sample).toContain('formatMoney(n)');
     expect(sample).toContain('never a typed symbol');
     expect(sample).toContain('a balance under 1 is settled');
+  });
+});
+
+const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+
+describe('a project on its owner’s Supabase (EXTERNAL-BACKEND-PLAN EB3.1, EB0.10)', () => {
+  const marker = [
+    BACKEND_CONFIG_PATH,
+    backendConfigFile('abcdefghijklmnopqrst', `sb_publishable_${'0a'.repeat(8)}`),
+  ] as const;
+  const app = { intakeAnswers: { intent: { kind: 'app' } }, capabilities: [] } as never;
+
+  it('gets the note instead of the built-in backend reference', () => {
+    expect(usesAppData(app, new Map())).toBe(true);
+    expect(usesAppData(app, new Map([marker]))).toBe(false);
+    expect(usesAppData(app, new Map([marker, ['app/schema.json', '{}']]))).toBe(true);
+    expect(SUPABASE_PROJECT_NOTE).toContain('connected AI app');
+  });
+
+  it('changes nothing in what built-in projects are told', () => {
+    // A change here means every built-in project's prompt changed. Meant to? Update it.
+    expect({
+      build: digest(loadSystemPrompt('build')),
+      quick: digest(loadSystemPrompt('quick')),
+      reference: digest(appReferenceText()),
+      sample: digest(appReferenceSampleText()),
+    }).toMatchInlineSnapshot(`
+      {
+        "build": "59ab0323d887c524",
+        "quick": "1a05b164655ea350",
+        "reference": "447d9c016e9f4502",
+        "sample": "fa5a9c1b253f1c3d",
+      }
+    `);
+    for (const text of [loadSystemPrompt('build'), appReferenceText()])
+      expect(text).not.toContain('supabase-js');
   });
 });

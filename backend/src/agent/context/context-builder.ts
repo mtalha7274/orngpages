@@ -45,7 +45,13 @@ import {
 } from '../../code/app-reference';
 import { RANKED_FILES_SHOWN, rankedFiles, rankPaths } from '../../code/ranked-files';
 import { buildUsageIndex } from '../../code/usage-index';
-import { AI_REQUEST_RE, projectKind, usesAppData } from '../prompts/fragments';
+import { backendModeOf } from '@repo/shared/backend';
+import {
+  AI_REQUEST_RE,
+  projectKind,
+  SUPABASE_PROJECT_NOTE,
+  usesAppData,
+} from '../prompts/fragments';
 import { installFactsText, loadFirstBuildPrompt, loadSystemPrompt } from '../prompts/system-prompt';
 import { usesTailwind } from '../../code/build/tailwind';
 import { UI_COMPONENT_FILES, uiComponentsNote } from '../../code/ui-components';
@@ -545,6 +551,9 @@ export class AgentContextBuilder {
     } else if (usesAppData(project, files, textOf(trigger))) {
       // EN15: only a project with data (or asking for it) gets the reference, the same rule as its app tools.
       instructions.push({ role: 'system', content: appReferenceText() });
+    }
+    if (backendModeOf(files) === 'supabase') {
+      instructions.push({ role: 'system', content: SUPABASE_PROJECT_NOTE });
     }
     // AI-KEYS-PLAN AK8.2: how the app's AI works, only where it's on or asked for.
     if ((project.capabilities ?? []).includes('ai') || AI_REQUEST_RE.test(textOf(trigger))) {

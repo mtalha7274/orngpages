@@ -113,6 +113,8 @@ function appScript(from: Document, kind: 'runtime' | 'code'): HTMLScriptElement 
   );
 }
 
+const supabaseScript = (from: Document) => from.querySelector('script[data-orngpages-supabase]');
+
 /** Marks the agent's own `<style>`, which the server's copy of the page never has. */
 const AGENT_STYLE = 'data-orngpages-agent';
 
@@ -984,6 +986,8 @@ export function startPreviewAgent(doc: Document = document, options: PreviewAgen
       !nextCode ||
       appScript(doc, 'runtime')?.getAttribute('src') !==
         appScript(next, 'runtime')?.getAttribute('src') ||
+      // EXTERNAL-BACKEND-PLAN EB3: the page's security policy names its Supabase, and only a load brings a new one.
+      supabaseScript(doc)?.outerHTML !== supabaseScript(next)?.outerHTML ||
       !syncHeadStyles(next)
     ) {
       return false;

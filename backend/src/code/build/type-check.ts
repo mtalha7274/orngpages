@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { type CodeDiagnostic, SERVICE_ICONS, SOCIAL_NETWORKS } from '@repo/shared';
+import { SUPABASE_MODULE } from '@repo/shared/backend';
 import { iconDeclarations } from './icons';
 import { type AppSchema, appTypesDeclaration } from '@repo/shared/app';
 import { siteComponentsDir } from './vendor';
@@ -152,7 +153,10 @@ function typesRoot(): Promise<string> {
       ['class-variance-authority', cva],
       ['clsx', packageDir('clsx', cva)],
       ['@radix-ui/react-slot', packageDir('@radix-ui/react-slot', kitDir)],
+      // EXTERNAL-BACKEND-PLAN EB3.2: the client, typed with the project's own tables (`src/lib/database.types.ts`).
+      [SUPABASE_MODULE, packageDir(SUPABASE_MODULE, kitDir)],
     ];
+    await mkdir(join(modules, '@supabase'), { recursive: true });
     await mkdir(join(modules, '@radix-ui'), { recursive: true });
     await Promise.all(links.map(([name, dir]) => symlink(dir, join(modules, name), 'dir')));
     // BQ3.4: every lucide icon, so a misspelt one is "has no exported member".
@@ -250,16 +254,28 @@ export interface TypeCheck {
   warnings: CodeDiagnostic[];
 }
 
+/** "No overload matches this call." alone says nothing: with the first reason under it (a table that isn't there). */
+function overloadDetail(message: string, lines: readonly string[], index: number): string {
+  if (message !== 'No overload matches this call.') return '';
+  for (let next = index + 1; /^\s/.test(lines[next] ?? ''); next += 1) {
+    const text = lines[next]!.trim();
+    if (text !== '' && !/^(?:Overload |The last overload)/.test(text))
+      return ` ${text}`.slice(0, 300);
+  }
+  return '';
+}
+
 function parseOutput(output: string, files: ReadonlyMap<string, string>): TypeCheck {
   const result: TypeCheck = { errors: [], warnings: [] };
-  for (const line of output.split('\n')) {
+  const lines = output.split('\n');
+  for (const [index, line] of lines.entries()) {
     const match = LINE_RE.exec(line.trim());
     if (match && files.has(match[1]!)) {
       const diagnostic = {
         file: match[1]!,
         line: Number(match[2]),
         column: Number(match[3]),
-        message: match[5]!,
+        message: match[5]! + overloadDetail(match[5]!, lines, index),
       };
       const fatal = isFatalTypeError(
         Number(match[4]),

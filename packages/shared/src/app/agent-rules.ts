@@ -11,6 +11,14 @@
  * RLS. Their job is to stop the model early with a message that points at the platform's way.
  */
 
+import {
+  type BackendMode,
+  isBackendPlatformPath,
+  isBackendFilePath,
+  SUPABASE_MODULE,
+  SUPABASE_CLIENT_PATH,
+} from '../backend';
+
 /** Modules site code may import; each maps to a global the vendor bundle provides. */
 export const ALLOWED_MODULES = [
   'react',
@@ -103,6 +111,41 @@ export const BANNED_CODE: readonly CodeRule[] = [
   },
 ];
 
+/**
+ * EXTERNAL-BACKEND-PLAN EB3.1: the same rules for a project whose backend is the owner's Supabase. What a site may do
+ * in the browser stays as it is; only the way to data, sign-in and server work changes, so the messages do too.
+ */
+const SUPABASE_INSTEAD =
+  "Data, sign-in and files live in this project's own Supabase: read and write them with the client in src/lib/supabase.ts (import { supabase } from '@/lib/supabase')";
+const FUNCTION_INSTEAD =
+  "Work that needs a secret or a server goes in a Supabase function (supabase/functions/<name>/index.ts, put live with deploy_function) and is called with supabase.functions.invoke('<name>')";
+
+const SUPABASE_CODE_MESSAGES: readonly [part: string, message: string][] = [
+  ['fetch', `fetch() is not allowed in the browser. ${SUPABASE_INSTEAD}. ${FUNCTION_INSTEAD}`],
+  [
+    'localStorage',
+    'Cookies and browser storage are not allowed. The Supabase client keeps the visitor signed in; everything else goes in a table',
+  ],
+  [
+    'process',
+    `The site runs in the browser: it has no environment variables. ${FUNCTION_INSTEAD}, which reads secrets with Deno.env.get`,
+  ],
+  [
+    'SELECT',
+    `SQL doesn't go in site code. ${SUPABASE_INSTEAD}; change tables and access rules with change_database`,
+  ],
+];
+
+const SUPABASE_BANNED_CODE: readonly CodeRule[] = BANNED_CODE.map((rule) => {
+  const swap = SUPABASE_CODE_MESSAGES.find(([part]) => rule.pattern.source.includes(part));
+  return swap ? { pattern: rule.pattern, message: swap[1] } : rule;
+});
+
+/** What a project's own site code must never do, for its backend. */
+export function bannedCode(backend: BackendMode = 'built-in'): readonly CodeRule[] {
+  return backend === 'supabase' ? SUPABASE_BANNED_CODE : BANNED_CODE;
+}
+
 /** Package names models reach for, and the platform's way instead. Anything else outside `ALLOWED_MODULES` gets the
  * generic message. */
 const IMPORT_INSTEAD: readonly { pattern: RegExp; instead: string }[] = [
@@ -152,9 +195,26 @@ const IMPORT_INSTEAD: readonly { pattern: RegExp; instead: string }[] = [
   },
 ];
 
+const SUPABASE_IMPORT_INSTEAD: readonly { pattern: RegExp; instead: string }[] = [
+  {
+    pattern: /^(?:@supabase\/.*|supabase|npm:.*|jsr:.*|https?:.*)$/,
+    instead: `Site code uses ${SUPABASE_MODULE} through ${SUPABASE_CLIENT_PATH}. ${FUNCTION_INSTEAD}; other packages are fine there`,
+  },
+  {
+    pattern: /^(?:stripe|@stripe\/.*|@paypal\/.*|openai|@anthropic-ai\/.*|@ai-sdk\/.*|ai|resend)$/,
+    instead: `${FUNCTION_INSTEAD}. It's never called from the page, where its key would be public`,
+  },
+  {
+    pattern:
+      /^(?:firebase|firebase-admin|@firebase\/.*|appwrite|pocketbase|@prisma\/.*|prisma|drizzle-orm.*|mongoose|mongodb|pg|mysql2?|sqlite3?|better-sqlite3|redis|ioredis|axios|ky|got|node-fetch|swr|@tanstack\/.*|graphql.*|@apollo\/.*|socket\.io.*|express|fastify|koa|hono|@hapi\/.*|next(?:\/.*)?|@nestjs\/.*|node:.*)$/,
+    instead: `${SUPABASE_INSTEAD}. ${FUNCTION_INSTEAD}`,
+  },
+];
+
 /** Why an import isn't allowed, with the platform's way instead; null when it is. Relative imports are always fine. */
-export function importRefusal(specifier: string): string | null {
+export function importRefusal(specifier: string, backend: BackendMode = 'built-in'): string | null {
   if (
+    (backend === 'supabase' && specifier === SUPABASE_MODULE) ||
     (ALLOWED_MODULES as readonly string[]).includes(specifier) ||
     specifier === ICON_MODULE ||
     // BQ3.3: `@/components/ui/button` is the site's own `src/components/ui/button`.
@@ -163,6 +223,10 @@ export function importRefusal(specifier: string): string | null {
     specifier.startsWith('/')
   ) {
     return null;
+  }
+  if (backend === 'supabase') {
+    const supabase = SUPABASE_IMPORT_INSTEAD.find((entry) => entry.pattern.test(specifier));
+    if (supabase) return `"${specifier}" can't be imported. ${supabase.instead}.`;
   }
   const hint = IMPORT_INSTEAD.find((entry) => entry.pattern.test(specifier));
   return hint
@@ -207,8 +271,42 @@ export const GENERATED_FILES: readonly { path: string; message: string }[] = [
   { path: 'app.d.ts', message: 'app.d.ts is generated from app/schema.json; edit that instead' },
 ];
 
+const SUPABASE_PATHS_NOTE = `Under supabase/ only functions are yours to write: supabase/functions/<name>/index.ts (lowercase names) and code they share in supabase/functions/_shared/. ${FUNCTION_INSTEAD}. Tables and access rules change with change_database`;
+
+const SUPABASE_BANNED_PATHS: readonly CodeRule[] = [
+  { pattern: /^supabase\//, message: SUPABASE_PATHS_NOTE },
+  {
+    pattern: /\.(?:sql|prisma)$/,
+    message:
+      'SQL files are written by the platform after a change ran. Change tables and access rules with change_database',
+  },
+  {
+    pattern: /(?:^|\/)\.env(?:\..*)?$/,
+    message:
+      'Projects have no environment files. The owner saves keys on the Secrets page, and functions read them with Deno.env.get',
+  },
+  ...BANNED_PATHS.map((rule) =>
+    rule.message.includes(DATA_INSTEAD)
+      ? { pattern: rule.pattern, message: `${SUPABASE_INSTEAD}. ${FUNCTION_INSTEAD}` }
+      : rule,
+  ),
+];
+
+/** Paths a project's own files can't have, for its backend. */
+export function bannedPaths(backend: BackendMode = 'built-in'): readonly CodeRule[] {
+  return backend === 'supabase' ? SUPABASE_BANNED_PATHS : BANNED_PATHS;
+}
+
 /** Why a file can't be written at `path`, or null. Notes (`.md`) can go anywhere except over generated files. */
-export function pathRefusal(path: string): string | null {
+export function pathRefusal(path: string, backend: BackendMode = 'built-in'): string | null {
+  if (backend === 'supabase') {
+    if (isBackendPlatformPath(path)) {
+      return path.startsWith('supabase/migrations/')
+        ? 'A database change that ran is history and stays as it is. Change tables and access rules with change_database'
+        : `${path} is written by the platform for this project's Supabase`;
+    }
+    if (isBackendFilePath(path)) return null;
+  }
   const generated = GENERATED_FILES.find((entry) => entry.path === path);
   if (generated) {
     return generated.message;
@@ -216,7 +314,7 @@ export function pathRefusal(path: string): string | null {
   if (path.endsWith('.md')) {
     return null;
   }
-  return BANNED_PATHS.find((rule) => rule.pattern.test(path))?.message ?? null;
+  return bannedPaths(backend).find((rule) => rule.pattern.test(path))?.message ?? null;
 }
 
 /**
