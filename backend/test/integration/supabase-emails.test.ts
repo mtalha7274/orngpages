@@ -161,6 +161,11 @@ describe('sign-in emails of owners’ Supabase projects (EB6.3)', () => {
     await ask({ redirect_to: 'https://bookings.example.com/account' }).expect(200);
     await ask({ redirect_to: 'https://elsewhere.example.com/' }).expect(200);
     expect(world.testApp.mail.sent.map((mail) => mail.fromName)).toEqual(['Bookings', 'Notes']);
+    // EB6.6: the link opens the visitor's own site; one we don't serve gets Supabase's.
+    const [ours, elsewhere] = world.testApp.mail.sent.map((mail) => mail.text);
+    expect(ours).toContain('https://bookings.example.com/_auth/open?token=');
+    expect(ours).not.toContain('supabase.co');
+    expect(elsewhere).toContain(`https://${world.remote.ref}.supabase.co/auth/v1/verify?token=`);
 
     await world.db
       .getRepository(ProjectEntity)

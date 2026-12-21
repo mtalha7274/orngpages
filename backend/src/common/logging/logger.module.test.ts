@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { redactRequest, redactUrlSecrets } from './logger.module';
+import { redactRequest, redactResponse, redactUrlSecrets } from './logger.module';
 
 describe('redactUrlSecrets', () => {
   it.each([
@@ -36,5 +36,20 @@ describe('redactRequest', () => {
   it('leaves an ordinary request as it is', () => {
     const request = { url: '/api/v1/projects?page=2', headers: { referer: 'https://a.example/' } };
     expect(redactRequest(request)).toEqual(request);
+  });
+});
+
+describe('redactResponse', () => {
+  it('hides a token in the address a redirect goes to, and leaves other answers alone', () => {
+    const location = 'https://ref.supabase.co/auth/v1/verify?token=abc123&type=signup';
+    expect(redactResponse({ statusCode: 303, headers: { location, vary: 'Accept' } })).toEqual({
+      statusCode: 303,
+      headers: {
+        location: 'https://ref.supabase.co/auth/v1/verify?token=[redacted]&type=signup',
+        vary: 'Accept',
+      },
+    });
+    const plain = { statusCode: 301, headers: { location: '/services' } };
+    expect(redactResponse(plain)).toEqual(plain);
   });
 });

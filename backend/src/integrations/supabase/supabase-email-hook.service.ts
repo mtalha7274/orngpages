@@ -1,4 +1,4 @@
-import { type SignInMethod, supabaseOrigin } from '@repo/shared/backend';
+import type { SignInMethod } from '@repo/shared/backend';
 import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
@@ -18,6 +18,7 @@ import { captureException } from '../../observability/sentry';
 import { previewHostSuffix, previewIdLabel } from '../../preview/preview-token';
 import { computeLiveUrl } from '../../projects/live-url';
 import { REDIS_CLIENT } from '../../redis/redis.module';
+import { emailLink, verifyUrl } from './email-link';
 import { SupabaseChangesService } from './supabase-changes.service';
 import { SupabaseEmailsService } from './supabase-emails.service';
 
@@ -135,7 +136,7 @@ export class SupabaseEmailHookService {
   private async send(backend: HookRow, hook: EmailHook, mails: Mail[]): Promise<EmailHookAnswer> {
     const found = await this.appOf(backend, hook.email_data.redirect_to);
     if (!found) return refuse(403, 'This app can’t send emails.');
-    const { project, env, ownerEmail } = found;
+    const { project, env, ownerEmail, site } = found;
     if (!(await this.hasRoom(project, mails))) {
       this.logger.warn(`supabase.email_limit projectId=${project.id}`);
       return refuse(429, 'Too many emails were asked for. Try again in a while.');
@@ -156,7 +157,7 @@ export class SupabaseEmailHookService {
               ...visitorAuthEmail({
                 kind: mail.kind,
                 appName: project.name,
-                ...ways(mail, methods, backend.ref, hook),
+                ...ways(mail, methods, backend.ref, hook, site),
               }),
             }),
           ),
@@ -207,10 +208,13 @@ export class SupabaseEmailHookService {
       usable.find((row) => isPreviewOf(row) || isLiveOf(row)) ??
       usable.find((row) => row.id === backend.projectId);
     if (!project) return null;
+    const preview = isPreviewOf(project);
     return {
       project,
-      env: isPreviewOf(project) ? ('preview' as const) : ('live' as const),
+      env: preview ? ('preview' as const) : ('live' as const),
       ownerEmail: project.user.email,
+      /** The visitor's site, when we serve it: the links open it first. */
+      site: preview || isLiveOf(project) ? new URL(redirectTo).origin : null,
     };
   }
 
@@ -274,6 +278,7 @@ export function ways(
   methods: SignInMethod[] | null,
   ref: string,
   { email_data: data }: EmailHook,
+  site: string | null = null,
 ): { url: string | null; code: string | null } {
   if (kind === 'code') return { url: null, code };
   const signingIn = kind === 'sign-in' || kind === 'confirm';
@@ -283,10 +288,10 @@ export function ways(
     !byCode ||
     methods === null ||
     methods.some((method) => method === 'email-link' || method === 'password');
-  const url = new URL(`${supabaseOrigin(ref)}/auth/v1/verify`);
-  url.searchParams.set('token', hash);
-  url.searchParams.set('type', data.email_action_type);
-  if (/^https?:\/\//.test(data.redirect_to)) url.searchParams.set('redirect_to', data.redirect_to);
-  const link = hash && byLink ? url.toString() : null;
+  const token = { token: hash, type: data.email_action_type };
+  const url = site
+    ? emailLink(site, token, data.redirect_to)
+    : verifyUrl(ref, token, data.redirect_to);
+  const link = hash && byLink ? url : null;
   return { url: link, code: code && (byCode || !link) ? code : null };
 }
