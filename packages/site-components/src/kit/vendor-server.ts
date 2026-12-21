@@ -7,6 +7,7 @@ import * as JsxRuntime from 'react/jsx-runtime';
 import * as Kit from './index';
 import * as JsxDevRuntime from './jsx-dev-runtime';
 import { renderSitePage, renderSiteShell } from './render';
+import { supabaseStandIn } from './supabase-stand-in';
 
 // oxlint-disable-next-line no-underscore-dangle -- the global name site bundles are compiled against
 (globalThis as Record<string, unknown>).__ORNGPAGES_VENDOR__ = {
@@ -15,6 +16,8 @@ import { renderSitePage, renderSiteShell } from './render';
     'react/jsx-runtime': JsxRuntime,
     'react/jsx-dev-runtime': JsxDevRuntime,
     '@orngpages/site-kit': Kit,
+    // EXTERNAL-BACKEND-PLAN EB3.2: pages render without a network, so the client answers nothing here.
+    '@supabase/supabase-js': supabaseStandIn,
   },
   renderSitePage,
   renderSiteShell,

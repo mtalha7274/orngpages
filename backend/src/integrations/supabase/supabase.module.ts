@@ -6,10 +6,12 @@ import {
   ProjectEntity,
   SupabaseConnectionEntity,
 } from '../../database/entities';
+import { CodeModule } from '../../code/code.module';
 import { RedisModule } from '../../redis/redis.module';
 import { SupabaseAppService } from './supabase-app.service';
 import { SupabaseBackendService } from './supabase-backend.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
+import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
 /**
  * EXTERNAL-BACKEND-PLAN EB2: owners' own Supabase projects, for the api and the worker (never the internet-facing
@@ -19,9 +21,20 @@ import { SupabaseConnectionsService } from './supabase-connections.service';
   imports: [
     TypeOrmModule.forFeature([SupabaseConnectionEntity, ProjectBackendEntity, ProjectEntity]),
     AppDbModule,
+    CodeModule,
     RedisModule,
   ],
-  providers: [SupabaseAppService, SupabaseConnectionsService, SupabaseBackendService],
-  exports: [SupabaseAppService, SupabaseConnectionsService, SupabaseBackendService],
+  providers: [
+    SupabaseAppService,
+    SupabaseConnectionsService,
+    SupabaseBackendService,
+    SupabaseSiteFilesService,
+  ],
+  exports: [
+    SupabaseAppService,
+    SupabaseConnectionsService,
+    SupabaseBackendService,
+    SupabaseSiteFilesService,
+  ],
 })
 export class SupabaseModule {}

@@ -17,6 +17,7 @@ import {
   SaveCodeFilesRequestSchema,
   SetCodeLocksRequestSchema,
 } from '@repo/shared';
+import { backendModeOf, isBackendPlatformPath, SUPABASE_CLIENT_PATH } from '@repo/shared/backend';
 import {
   Body,
   ConflictException,
@@ -529,10 +530,17 @@ export class CodeController {
     }
     const target = await this.store.filesAt(project.id, versionId);
     const current = await this.store.readFiles(project.id);
+    // EXTERNAL-BACKEND-PLAN EB3.5: the database stays as it is, so the files that follow it do too, whichever backend
+    // the older version had.
+    const stays = (path: string) =>
+      isBackendPlatformPath(path) &&
+      (backendModeOf(current) === 'supabase' || path !== SUPABASE_CLIENT_PATH);
     const edits = [
-      ...[...target].map(([path, content]) => ({ kind: 'write' as const, path, content })),
+      ...[...target]
+        .filter(([path]) => !stays(path))
+        .map(([path, content]) => ({ kind: 'write' as const, path, content })),
       ...[...current.keys()]
-        .filter((path) => !target.has(path))
+        .filter((path) => !target.has(path) && !stays(path))
         .map((path) => ({ kind: 'delete' as const, path })),
     ];
     const result = await this.store.applyEdits(project.id, project.userId, edits, {

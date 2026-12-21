@@ -11,9 +11,22 @@ import {
   THEME_PATH,
   ThemeSchema,
 } from '@repo/shared';
+import {
+  backendOf,
+  isServerSidePath,
+  SUPABASE_CLIENT_PATH,
+  SUPABASE_MODULE,
+  SUPABASE_TYPES_PATH,
+  supabaseOrigin,
+} from '@repo/shared/backend';
 import { googleFontsUrl } from '@repo/site-components';
 import { usesTailwind } from './build/tailwind';
-import { EXPORT_DEPENDENCIES, EXPORT_DEV_DEPENDENCIES, EXPORT_NODE_VERSION } from './export/pins';
+import {
+  EXPORT_DEPENDENCIES,
+  EXPORT_DEV_DEPENDENCIES,
+  EXPORT_NODE_VERSION,
+  SUPABASE_JS_VERSION,
+} from './export/pins';
 
 /**
  * docs/archive/CODE-VIEW-PLAN.md D1.2, CODE-EXPORT-PLAN CE2.3: the standard Vite + React project around a site's own
@@ -163,7 +176,7 @@ function indexHtml(manifest: SiteManifest | null, theme: Theme | null): string {
 `;
 }
 
-function packageJson(manifest: SiteManifest | null, tailwind: boolean): string {
+function packageJson(manifest: SiteManifest | null, tailwind: boolean, supabase: boolean): string {
   const dev: Record<string, string> = { ...EXPORT_DEV_DEPENDENCIES };
   if (!tailwind) {
     delete dev['@tailwindcss/vite'];
@@ -184,7 +197,11 @@ function packageJson(manifest: SiteManifest | null, tailwind: boolean): string {
         preview: 'vite preview',
         typecheck: 'tsc --noEmit',
       },
-      dependencies: { '@orngpages/site-kit': 'file:./orngpages/site-kit', ...EXPORT_DEPENDENCIES },
+      dependencies: {
+        '@orngpages/site-kit': 'file:./orngpages/site-kit',
+        ...(supabase ? { [SUPABASE_MODULE]: SUPABASE_JS_VERSION } : {}),
+        ...EXPORT_DEPENDENCIES,
+      },
       devDependencies: dev,
     },
     null,
@@ -239,12 +256,46 @@ const TSCONFIG = `${JSON.stringify(
   2,
 )}\n`;
 
+/**
+ * EXTERNAL-BACKEND-PLAN EB3.2: the client a Supabase project's code uses. Its key is the publishable one, made to be
+ * public: the tables' access rules decide what each visitor can read and write. The client keeps the visitor signed in
+ * and answers sign-in links on its own.
+ */
+function supabaseClientSource(ref: string, publishableKey: string): string {
+  return `${HEADER}
+// The project's own Supabase. This key is public by design: the access rules on each table protect the data.
+import { createClient } from '${SUPABASE_MODULE}';
+import type { Database } from './database.types';
+
+export const supabase = createClient<Database>(
+  '${supabaseOrigin(ref)}',
+  '${publishableKey}',
+);
+`;
+}
+
+/** The types of a database without tables yet, in the shape Supabase generates them. */
+export const EMPTY_DATABASE_TYPES = `${HEADER}
+// It's rebuilt from the database after every change to it.
+type Empty = { [name in never]: never };
+
+export type Database = {
+  public: {
+    Tables: Empty;
+    Views: Empty;
+    Functions: Empty;
+    Enums: Empty;
+    CompositeTypes: Empty;
+  };
+};
+`;
+
 /** The managed files for a file tree, generated from its `site.json` (and `theme.json` for the fonts). */
 export function scaffoldFiles(files: ReadonlyMap<string, string>): Record<string, string> {
   const manifest = readManifest(files);
   const tailwind = usesTailwind(files);
   const generated: Record<(typeof MANAGED_FILES)[number], string> = {
-    'package.json': packageJson(manifest, tailwind),
+    'package.json': packageJson(manifest, tailwind, backendOf(files) !== null),
     'index.html': indexHtml(manifest, readTheme(files)),
     'vite.config.ts': viteConfig(tailwind),
     'tsconfig.json': TSCONFIG,
@@ -296,6 +347,11 @@ export function syncScaffold(files: Map<string, string>): void {
   for (const [path, content] of Object.entries(scaffoldFiles(files))) {
     files.set(path, content);
   }
+  const backend = backendOf(files);
+  if (backend) {
+    files.set(SUPABASE_CLIENT_PATH, supabaseClientSource(backend.ref, backend.publishableKey));
+    if (!files.has(SUPABASE_TYPES_PATH)) files.set(SUPABASE_TYPES_PATH, EMPTY_DATABASE_TYPES);
+  }
   for (const path of files.keys()) {
     if (!path.endsWith(`/${FOLDER_KEEP_FILE}`)) {
       continue;
@@ -307,12 +363,16 @@ export function syncScaffold(files: Map<string, string>): void {
   }
 }
 
-/** What the build compiles: the site's own code, without notes, folder markers or the managed scaffold. */
+/** What the build compiles: the site's own code, without notes, folder markers, the managed scaffold
+ * or the server side of a Supabase project. */
 export function buildInputs(files: ReadonlyMap<string, string>): Map<string, string> {
   return new Map(
     [...files].filter(
       ([path]) =>
-        !isManagedPath(path) && !path.endsWith('.md') && !path.endsWith(`/${FOLDER_KEEP_FILE}`),
+        !isManagedPath(path) &&
+        !isServerSidePath(path) &&
+        !path.endsWith('.md') &&
+        !path.endsWith(`/${FOLDER_KEEP_FILE}`),
     ),
   );
 }

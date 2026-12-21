@@ -19,6 +19,7 @@ import {
 import { CodeSavedHooks } from './code-saved-hooks';
 import {
   APP_DATA_PATH,
+  APP_SCHEMA_PATH,
   type AppDefinition,
   homeTextFromLinked,
   IMAGE_HOSTS,
@@ -26,6 +27,13 @@ import {
   isProductFirst,
   pathRefusal,
 } from '@repo/shared/app';
+import {
+  BACKEND_CONFIG_PATH,
+  BACKEND_UNDO_NOTE,
+  type BackendMode,
+  backendModeOf,
+  isBackendPlatformPath,
+} from '@repo/shared/backend';
 import { storeGuardRefusal } from '../apps/store/store-contract';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
@@ -253,7 +261,11 @@ function editTouches(edit: FileEdit, path: string): boolean {
   return edit.kind === 'rename' ? edit.from === path || edit.to === path : edit.path === path;
 }
 
-export function checkEditAllowed(edit: FileEdit, byOwner = false): void {
+export function checkEditAllowed(
+  edit: FileEdit,
+  byOwner = false,
+  backend: BackendMode = 'built-in',
+): void {
   const touched = edit.kind === 'rename' ? [edit.from, edit.to] : [edit.path];
   const managed = touched.find(isManagedPath);
   if (managed) {
@@ -268,7 +280,7 @@ export function checkEditAllowed(edit: FileEdit, byOwner = false): void {
   // DYNAMIC-SITES-PLAN DY1.8: no backend of its own (API routes, server code, env files, SQL); the message says what to
   // use instead. Deleting such a file is always fine.
   const written = edit.kind === 'rename' ? edit.to : edit.kind === 'delete' ? null : edit.path;
-  const refusal = written ? pathRefusal(written) : null;
+  const refusal = written ? pathRefusal(written, backend) : null;
   if (refusal) {
     // CE1.17: owners see only the message, so it carries the reason.
     throw new EditError(
@@ -280,12 +292,53 @@ export function checkEditAllowed(edit: FileEdit, byOwner = false): void {
     );
   }
   const removed = edit.kind === 'rename' ? edit.from : edit.kind === 'delete' ? edit.path : null;
+  // EXTERNAL-BACKEND-PLAN EB3.1: the marker, the client and the changes that ran are the platform's to take away too.
+  if (removed && backend === 'supabase' && isBackendPlatformPath(removed)) {
+    throw new EditError(
+      'EDIT_FAILED',
+      `${removed} belongs to this project's Supabase and can't be ${edit.kind === 'rename' ? 'renamed or moved' : 'deleted'}.`,
+      'It is written by the platform and follows the database.',
+    );
+  }
   if (removed && UNREMOVABLE.has(removed)) {
     throw new EditError(
       'EDIT_FAILED',
       `${removed} can't be ${edit.kind === 'rename' ? 'renamed or moved' : 'deleted'}: the site needs it.`,
     );
   }
+}
+
+const userData = (files: ReadonlyMap<string, string>): string[] => {
+  try {
+    const schema = JSON.parse(files.get(APP_SCHEMA_PATH) ?? '{}') as {
+      collections?: Record<string, { kind?: string }>;
+    };
+    return Object.entries(schema.collections ?? {})
+      .filter(([, collection]) => collection?.kind === 'user-data')
+      .map(([name]) => name);
+  } catch {
+    return []; // The build reports malformed JSON.
+  }
+};
+
+/** EB3.1: built-in sign-in, actions or visitor data added to a project whose backend is the owner's Supabase. */
+export function builtInAppRefusal(
+  current: ReadonlyMap<string, string>,
+  next: ReadonlyMap<string, string>,
+): { message: string; hint: string } | null {
+  const hint =
+    "Sign-in, visitors' data and server work are in this project's own Supabase: use the client in src/lib/supabase.ts. app/schema.json stays for lists only the owner edits and for leads.";
+  const added = ['app/auth.json', 'app/actions.json'].find(
+    (path) => next.has(path) && !current.has(path),
+  );
+  if (added) {
+    return { message: `${added} is for projects on the built-in backend.`, hint };
+  }
+  const before = new Set(userData(current));
+  const collection = userData(next).find((name) => !before.has(name));
+  return collection
+    ? { message: `"${collection}" can't keep visitors' data in app/schema.json here.`, hint }
+    : null;
 }
 
 /** A new project's files: the site plus the managed scaffold and a starting README. */
@@ -739,11 +792,29 @@ export class CodeStoreService {
         if (touchesDataMode(meta, edits)) {
           throw new EditError('EDIT_FAILED', SAMPLE_MODE_REFUSAL.message, SAMPLE_MODE_REFUSAL.hint);
         }
+        const backend = backendModeOf(current);
+        // EB3.1: which Supabase a project uses is set only by connecting it, never by a template, an import or a model.
+        if (
+          meta.source !== 'MIGRATION' &&
+          edits.some((edit) => editTouches(edit, BACKEND_CONFIG_PATH))
+        ) {
+          throw new EditError(
+            'EDIT_FAILED',
+            `${BACKEND_CONFIG_PATH} is set by the platform.`,
+            'The owner connects or changes the Supabase project on the Backend page.',
+          );
+        }
         for (const edit of edits) {
           if (guarded) {
-            checkEditAllowed(edit, meta.source === 'OWNER' || meta.source === 'EXTERNAL');
+            checkEditAllowed(edit, meta.source === 'OWNER' || meta.source === 'EXTERNAL', backend);
           }
           applyEdit(next, edit);
+        }
+        // EB3.1: such a project has one place for accounts and visitors' data. Files from before the owner connected keep
+        // building until they're replaced.
+        if (guarded && backend === 'supabase') {
+          const refusal = builtInAppRefusal(current, next);
+          if (refusal) throw new EditError('EDIT_FAILED', refusal.message, refusal.hint);
         }
         if (!this.config.get('core').INTERACTIVE_APPS_ENABLED) {
           const appFiles = ['app/auth.json', 'app/actions.json', 'app/ai.json'];
@@ -1458,7 +1529,20 @@ export class CodeStoreService {
     const current = await this.readFiles(projectId);
     const other = side === 'before' ? 'after' : 'before';
     // The managed scaffold is regenerated from site.json on every change, so it's never restored by hand.
-    const changes = target.files.filter((change) => !isManagedPath(change.path));
+    // EB3.5: nor is the Supabase side: undoing code never changes the owner's database, so what follows it stays too.
+    const supabase = backendModeOf(current) === 'supabase';
+    const changes = target.files.filter(
+      (change) => !isManagedPath(change.path) && !(supabase && isBackendPlatformPath(change.path)),
+    );
+    if (changes.length === 0 && supabase) {
+      return {
+        ok: false,
+        code: 'NOTHING_CHANGED',
+        message: BACKEND_UNDO_NOTE,
+        hint: 'Make another change to the database to put it back.',
+        diagnostics: [],
+      };
+    }
     const conflict = changes.find((change) => (current.get(change.path) ?? null) !== change[other]);
     if (conflict) {
       return {

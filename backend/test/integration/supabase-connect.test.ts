@@ -8,6 +8,8 @@ import {
   SupabaseConnectionEntity,
   UserEntity,
 } from '../../src/database/entities';
+import { backendOf } from '@repo/shared/backend';
+import { CodeStoreService, type FileEdit } from '../../src/code/code-store.service';
 import { AppDbService } from '../../src/apps/app-db.service';
 import { SUPABASE_API } from '../../src/integrations/supabase/supabase-api';
 import { SupabaseBackendService } from '../../src/integrations/supabase/supabase-backend.service';
@@ -16,6 +18,8 @@ import { SupabaseConnectionsService } from '../../src/integrations/supabase/supa
 import { createTestApp, type TestApp } from '../test-app';
 import { closeResetStateConnection, resetState } from './reset';
 import { signUpVerified } from './sign-up';
+
+const write = (path: string, content: string): FileEdit => ({ kind: 'write', path, content });
 
 /**
  * EXTERNAL-BACKEND-PLAN EB2: an owner connects their Supabase, against the real api, Postgres and Redis; Supabase is
@@ -327,6 +331,126 @@ describe('Supabase: connecting (EB2)', () => {
     const user = await db.getRepository(UserEntity).findOneByOrFail({ email: 'owner@example.com' });
     await testApp.app.get(SupabaseBackendService, { strict: false }).releaseAccount(user.id);
     expect(fake.liveGrants).toBe(0);
+  });
+
+  // --- The site's files (EB3) ----------------------------------------------------------------------------------------
+
+  const store = () => testApp.app.get(CodeStoreService, { strict: false });
+  const edit = (edits: FileEdit[], source: 'OWNER' | 'EXTERNAL' | 'AI' | 'TEMPLATE' = 'EXTERNAL') =>
+    store().applyEdits(project.id, project.userId, edits, { source, summary: 'Edited' });
+  const TABLES = `export type Database = { public: { Tables: { bookings: { Row: { id: string; name: string }; Insert: { name: string }; Update: { name?: string }; Relationships: [] } }; Views: {}; Functions: {}; Enums: {}; CompositeTypes: {} } };\n`;
+  const PAGE = `import { supabase } from '@/lib/supabase';
+
+export default function Bookings() {
+  return <button onClick={() => supabase.from('bookings').insert({ name: 'Amal' })}>Book</button>;
+}
+`;
+
+  /** Connected to a Supabase project that has a table, with an app page that uses it. */
+  async function connected() {
+    fake.extra.push((call) =>
+      call.path.endsWith('/types/typescript') ? Response.json({ types: TABLES }) : null,
+    );
+    const supabase = fake.addProject({ name: 'Bookings' });
+    const connectionId = await approve();
+    await api()
+      .post(base())
+      .send({ mode: 'existing', connectionId, ref: supabase.ref })
+      .expect(200);
+    await due();
+    expect((await api().get(base())).body.backend.status).toBe('ready');
+    return supabase;
+  }
+
+  /** The page the site's own code reaches Supabase from. */
+  async function addPage() {
+    const files = await store().readFiles(project.id);
+    const site = JSON.parse(files.get('site.json')!) as { pages: object[] };
+    site.pages.push({
+      path: '/bookings',
+      file: 'src/pages/Bookings.tsx',
+      title: 'Bookings',
+      render: 'app',
+    });
+    const added = await edit([
+      write('src/pages/Bookings.tsx', PAGE),
+      write('site.json', JSON.stringify(site, null, 2)),
+    ]);
+    expect(added).toMatchObject({ ok: true });
+    return added as Extract<typeof added, { ok: true }>;
+  }
+
+  it('turns the site’s rules to Supabase once it is ready, with its tables’ types', async () => {
+    expect(
+      await edit([
+        write(
+          'src/Layout.tsx',
+          "import '@supabase/supabase-js';\nexport default ({ children }) => <div>{children}</div>;\n",
+        ),
+      ]),
+    ).toMatchObject({
+      ok: false,
+    });
+    const supabase = await connected();
+    const files = await store().readFiles(project.id);
+    expect(backendOf(files)).toMatchObject({ ref: supabase.ref });
+    expect(files.get('src/lib/supabase.ts')).toContain(`https://${supabase.ref}.supabase.co`);
+    expect(files.get('src/lib/database.types.ts')).toContain('bookings');
+    const { contentVersion } = await store().head(project.id);
+    await due();
+    await api().get(base()).expect(200);
+    expect((await store().head(project.id)).contentVersion).toBe(contentVersion);
+    await addPage();
+    // Functions are files of the project; what the platform writes isn't anyone else's to change.
+    expect(
+      await edit([write('supabase/functions/hello/index.ts', "console.log('hi');\n")]),
+    ).toMatchObject({ ok: true });
+    for (const edits of [
+      [write('src/lib/supabase.ts', 'export {};\n')],
+      [write('app/backend.json', '{}')],
+      [write('supabase/migrations/20261221120000_x.sql', 'select 1;\n')],
+      [write('app/auth.json', '{"version":1}')],
+      [{ kind: 'delete' as const, path: 'src/lib/database.types.ts' }],
+      [{ kind: 'rename' as const, from: 'app/backend.json', to: 'src/data/backend.json' }],
+    ])
+      // oxlint-disable-next-line no-await-in-loop -- one save at a time
+      expect([edits, await edit(edits)]).toMatchObject([edits, { ok: false, code: 'EDIT_FAILED' }]);
+    expect(await edit([write('app/backend.json', '{}')], 'TEMPLATE')).toMatchObject({ ok: false });
+  });
+
+  it('undo and going back leave the Supabase side as it is (EB3.5)', async () => {
+    await store().ensureCode(project.id);
+    const before = (await store().head(project.id)).versionId!;
+    const supabase = await connected();
+    const connect = (await store().head(project.id)).versionId!;
+    expect(await store().revert(project.id, project.userId, connect)).toMatchObject({
+      ok: false,
+      message: expect.stringContaining('Database changes stay'),
+    });
+    const page = await addPage();
+    expect(await store().revert(project.id, project.userId, page.versionId)).toMatchObject({
+      ok: true,
+    });
+    expect(await store().redo(project.id, project.userId, page.versionId)).toMatchObject({
+      ok: true,
+    });
+    await api().post(`/projects/${project.id}/code/versions/${before}/restore`).expect(201);
+    const files = await store().readFiles(project.id);
+    expect(files.has('src/pages/Bookings.tsx')).toBe(false);
+    expect(backendOf(files)).toMatchObject({ ref: supabase.ref });
+    expect(files.get('src/lib/database.types.ts')).toContain('bookings');
+  });
+
+  it('takes its files out on disconnect only when no page uses them', async () => {
+    await connected();
+    await addPage();
+    await api().delete(base()).expect(204);
+    expect(backendOf(await store().readFiles(project.id))).not.toBeNull();
+    await connected();
+    await edit([write('src/pages/Bookings.tsx', 'export default () => <p>Soon</p>;\n')]);
+    await api().delete(base()).expect(204);
+    const files = await store().readFiles(project.id);
+    expect([...files.keys()].filter((path) => /supabase|backend|database/.test(path))).toEqual([]);
   });
 
   it("doesn't switch a project whose visitors already saved data with us (EB0.9)", async () => {

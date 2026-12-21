@@ -36,7 +36,8 @@ import { type PrerenderApp, SHELL_KEY } from '../build/prerender';
 import type { SiteBuildService } from '../build/site-build.service';
 import { usesOriginalCss } from '../build/original-css';
 import { type CloneOrigins, cloneOrigins } from '../../site-host/clone-origins';
-import { islandsAssetPath } from '../build/vendor';
+import { backendOf, SUPABASE_MODULE } from '@repo/shared/backend';
+import { islandsAssetPath, loadSupabaseBundle } from '../build/vendor';
 
 const HTML = 'text/html; charset=utf-8';
 const SLOT = '<orngpages-slot></orngpages-slot>';
@@ -93,6 +94,8 @@ export interface CodeSiteRenderResult {
     frames?: string[];
     /** CLONE-ORIGINAL-PLAN CO6.1: a cloned site's original addresses, for its CSP. */
     origins?: CloneOrigins;
+    /** EXTERNAL-BACKEND-PLAN EB3.4: the site's own Supabase project (its ref), when app pages use it. */
+    supabase?: string;
   };
   forms: PublishedForm[];
 }
@@ -453,8 +456,16 @@ export async function renderCodeSite(
 
   const appPath = vendor ? `_assets/app-runtime.${vendor.appHash}.js` : '';
   const codePath = `_assets/app-code.${createHash('sha256').update(build.js).digest('hex').slice(0, 16)}.js`;
+  // EXTERNAL-BACKEND-PLAN EB3.2: the owner's Supabase, when the site's code uses its client. Between the runtime, which
+  // makes the module table, and the site's code, which reads it (deferred scripts run in order).
+  const backend = hasApp ? backendOf(input.files) : null;
+  const supabase =
+    backend && build.js.includes(`modules["${SUPABASE_MODULE}"]`)
+      ? await loadSupabaseBundle()
+      : null;
+  const supabasePath = supabase ? `_assets/supabase.${supabase.hash}.js` : '';
   const appScripts = hasApp
-    ? `<script src="/${appPath}" defer></script><script src="/${codePath}" defer></script>`
+    ? `<script src="/${appPath}" defer></script>${supabase ? `<script src="/${supabasePath}" defer data-orngpages-supabase="${backend!.ref}"></script>` : ''}<script src="/${codePath}" defer></script>`
     : '';
   const appBody = (body: string) =>
     `<div id="orngpages-app">${body}</div><script type="application/json" id="orngpages-app-config">${JSON.stringify({ manifest, mode: input.mode ?? 'static', year: input.publishedAt.getUTCFullYear(), path: '/', formEndpoint: input.formEndpoint, turnstileSiteKey: input.turnstileSiteKey, data: input.app?.data, currency, ...(input.demo ? { demo: input.demo } : {}) }).replaceAll('<', '\\u003c')}</script>`;
@@ -553,6 +564,12 @@ export async function renderCodeSite(
       { path: appPath, contentType: 'text/javascript; charset=utf-8', body: vendor.app },
       { path: codePath, contentType: 'text/javascript; charset=utf-8', body: build.js },
     );
+    if (supabase)
+      files.push({
+        path: supabasePath,
+        contentType: 'text/javascript; charset=utf-8',
+        body: supabase.js,
+      });
     const dynamic = manifest.pages.find((p) => p.render === 'app' && p.path.includes(':'));
     if (dynamic)
       files.push({
@@ -637,6 +654,8 @@ export async function renderCodeSite(
             ),
           }
         : {}),
+      // EB3.4: the site may call its own Supabase project, and show files kept there. Nothing else.
+      ...(backend ? { supabase: backend.ref } : {}),
     },
     forms,
   };

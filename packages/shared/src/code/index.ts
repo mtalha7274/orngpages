@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isBackendFilePath } from '../backend';
 import type { CodeSaveConfirmation, CodeSaveWarning, CodeViewMeta } from './export-contract';
 import { type CodeTreeEntryDto, isGeneratedCodePath } from './tree-contract';
 
@@ -35,7 +36,11 @@ export const MAX_FOLDER_DEPTH = 6;
 export const FOLDER_KEEP_FILE = '.gitkeep';
 
 export function isCodeFilePath(path: string): boolean {
-  return CODE_FILE_PATH_RE.test(path) && path.split('/').length - 1 <= MAX_FOLDER_DEPTH;
+  return (
+    // EXTERNAL-BACKEND-PLAN EB3: the owner's Supabase side: its functions, its changes and what marks the project.
+    isBackendFilePath(path) ||
+    (CODE_FILE_PATH_RE.test(path) && path.split('/').length - 1 <= MAX_FOLDER_DEPTH)
+  );
 }
 
 /**

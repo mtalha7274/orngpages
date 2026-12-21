@@ -26,6 +26,8 @@ export interface DeploymentManifest {
     origins?: CloneOrigins;
     /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot popup (its script, calls and logo). */
     widget?: string[];
+    /** EXTERNAL-BACKEND-PLAN EB3.4: the site's own Supabase project (its ref), when app pages use it. */
+    supabase?: string;
   };
   formKeys: string[];
   contentVersion: number;

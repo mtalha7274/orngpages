@@ -7,6 +7,7 @@ import {
   isManagedPath,
   isProtectedPath,
 } from '@repo/shared';
+import { backendModeOf, isBackendPlatformPath } from '@repo/shared/backend';
 import { README_PATH } from './scaffold';
 
 /**
@@ -58,6 +59,7 @@ export function buildTreeView(
   const entries: CodeTreeEntryDto[] = [];
   const contents = new Map<string, string>();
   const ownReadme = files.has(README_PATH);
+  const supabase = backendModeOf(files) === 'supabase';
 
   for (const [path, content] of files) {
     const keep = path.endsWith(`/${FOLDER_KEEP_FILE}`);
@@ -69,6 +71,11 @@ export function buildTreeView(
     const entry: CodeTreeEntryDto = { path, size: byteSize(content), hash: contentHash(content) };
     if (isManagedPath(path)) {
       entry.managed = true;
+    }
+    // EXTERNAL-BACKEND-PLAN EB3.1: written by the platform, following the owner's Supabase.
+    if (supabase && isBackendPlatformPath(path)) {
+      entry.managed = true;
+      entry.protected = true;
     }
     if (isProtectedPath(path, options.pageFiles)) {
       entry.protected = true;

@@ -27,7 +27,7 @@ interface PreviewFile {
 
 interface PreviewSite {
   files: Map<string, PreviewFile>;
-  cspHashes: { scripts: string[]; styles: string[] };
+  cspHashes: Parameters<typeof buildCsp>[0];
 }
 
 /** Rendered previews kept in memory, keyed by project and version (a new version is a new key). */
@@ -180,7 +180,7 @@ export class PreviewHostService {
     // DY3.2: the store islands bundle (the cart works here; ordering needs the published site).
     if (
       !filename &&
-      /^\/_assets\/(?:store-islands|app-runtime|app-code)\.[0-9a-f]{16}\.js$/.test(path) &&
+      /^\/_assets\/(?:store-islands|app-runtime|supabase|app-code)\.[0-9a-f]{16}\.js$/.test(path) &&
       site.files.has(path.slice(1))
     ) {
       filename = path.slice(1);

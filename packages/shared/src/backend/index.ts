@@ -178,3 +178,111 @@ export const BACKEND_ERROR = {
   SUPABASE_REFUSED: 'BACKEND_SUPABASE_REFUSED',
 } as const;
 export type BackendErrorCode = (typeof BACKEND_ERROR)[keyof typeof BACKEND_ERROR];
+
+// ---------------------------------------------------------------------------------------------------------------
+// The project's files
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * EB3.1: what makes a project a Supabase project, for the code store, the build, the renderer and the export. Only the
+ * platform writes it (once the Supabase project is up). Both values are public: they're in every visitor's browser.
+ */
+export const BACKEND_CONFIG_PATH = 'app/backend.json';
+export const BackendConfigSchema = z
+  .object({
+    version: z.literal(1),
+    kind: z.literal('supabase'),
+    ref: SupabaseRefSchema,
+    publishableKey: z.string().regex(/^sb_publishable_[\w-]{10,200}$/),
+  })
+  .strict();
+export type BackendConfig = z.infer<typeof BackendConfigSchema>;
+
+export function backendConfigFile(ref: string, publishableKey: string): string {
+  const config: BackendConfig = { version: 1, kind: 'supabase', ref, publishableKey };
+  return `${JSON.stringify(BackendConfigSchema.parse(config), null, 2)}\n`;
+}
+
+/** Which backend's rules a project's code follows. */
+export type BackendMode = 'built-in' | 'supabase';
+
+/** The project's Supabase backend, from its files; null for a project on the built-in one (or an unreadable file). */
+export function backendOf(files: ReadonlyMap<string, string>): BackendConfig | null {
+  const raw = files.get(BACKEND_CONFIG_PATH);
+  if (raw === undefined) return null;
+  try {
+    return BackendConfigSchema.safeParse(JSON.parse(raw)).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function backendModeOf(files: ReadonlyMap<string, string>): BackendMode {
+  return backendOf(files) ? 'supabase' : 'built-in';
+}
+
+/** The one Supabase package site code may import. */
+export const SUPABASE_MODULE = '@supabase/supabase-js';
+/** The generated client: `import { supabase } from '@/lib/supabase'`. */
+export const SUPABASE_CLIENT_PATH = 'src/lib/supabase.ts';
+/** The tables' types, generated after each database change. */
+export const SUPABASE_TYPES_PATH = 'src/lib/database.types.ts';
+export const SUPABASE_CONFIG_PATH = 'supabase/config.toml';
+export const SUPABASE_MIGRATIONS_DIR = 'supabase/migrations/';
+export const SUPABASE_FUNCTIONS_DIR = 'supabase/functions/';
+
+/** A function's name: its folder, its address and its name on Supabase. `_shared` holds code functions share. */
+export const FUNCTION_NAME_RE = /^[a-z][a-z0-9-]{0,47}$/;
+export const FunctionNameSchema = z
+  .string()
+  .regex(FUNCTION_NAME_RE, 'Use lowercase letters, digits and dashes, starting with a letter.');
+export const SHARED_FUNCTIONS_FOLDER = '_shared';
+const FUNCTION_FILE_RE =
+  /^supabase\/functions\/(_shared|[a-z][a-z0-9-]{0,47})\/((?:[A-Za-z0-9_-]+\/){0,3}[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.ts)$/;
+const MIGRATION_FILE_RE = /^supabase\/migrations\/\d{14}_[a-z0-9_]{1,80}\.sql$/;
+
+/** The files of the project's Supabase side a project may hold. */
+export function isBackendFilePath(path: string): boolean {
+  return (
+    path === BACKEND_CONFIG_PATH ||
+    path === SUPABASE_CONFIG_PATH ||
+    MIGRATION_FILE_RE.test(path) ||
+    FUNCTION_FILE_RE.test(path)
+  );
+}
+
+/** The function a file belongs to (`_shared` included); null for any other file. */
+export function functionOfPath(path: string): string | null {
+  return FUNCTION_FILE_RE.exec(path)?.[1] ?? null;
+}
+
+/** Server code and SQL: kept with the project, never built into the site. */
+export function isServerSidePath(path: string): boolean {
+  return path.startsWith('supabase/');
+}
+
+/** Written only by the platform: the marker, the client, the types, Supabase's own config and the changes that ran. */
+export function isBackendPlatformPath(path: string): boolean {
+  return (
+    path === BACKEND_CONFIG_PATH ||
+    path === SUPABASE_CLIENT_PATH ||
+    path === SUPABASE_TYPES_PATH ||
+    path === SUPABASE_CONFIG_PATH ||
+    path.startsWith(SUPABASE_MIGRATIONS_DIR)
+  );
+}
+
+/** Undo and "Go back to this version" leave these as they are: the database isn't changed by them. */
+export const BACKEND_UNDO_NOTE =
+  'Database changes stay: undoing code never changes the Supabase database.';
+
+/**
+ * Supabase's all-access keys: a secret key, or the older JWT whose payload says `service_role` (base64url of those
+ * letters reads one of three ways, by where they fall).
+ */
+const SECRET_KEY_RE =
+  /\bsb_secret_[A-Za-z0-9_-]{8,}|\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]*(?:c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG)[A-Za-z0-9_-]*\.[A-Za-z0-9_-]{10,}/;
+
+export function holdsSupabaseSecret(source: string): boolean {
+  return SECRET_KEY_RE.test(source);
+}

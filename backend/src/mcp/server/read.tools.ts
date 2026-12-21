@@ -11,6 +11,7 @@ import { EntitlementService } from '../../plans/entitlement.service';
 import { CodeStoreService, contentSha } from '../../code/code-store.service';
 import { siteListing } from '../../code/site-listing';
 import { APP_DATA_PATH, pathRefusal } from '@repo/shared/app';
+import { backendModeOf } from '@repo/shared/backend';
 import { AppConfigService } from '../../config/app-config.service';
 import { computeLiveUrl } from '../../projects/live-url';
 import { ProjectLogService } from '../../project-log/project-log.service';
@@ -315,6 +316,7 @@ export class McpReadTools {
         const files = await this.code.readFiles(project.id);
         const listing = siteListing(files);
         const pageFiles = listing.pages.map((page) => page.file);
+        const backend = backendModeOf(files);
         return {
           pages: listing.pages.map((page) => ({
             path: page.path,
@@ -330,7 +332,10 @@ export class McpReadTools {
               bytes: Buffer.byteLength(content, 'utf8'),
               kind: fileKind(path, pageFiles),
               // MC11.11: app/data.json is the platform's (sample or real data).
-              readOnly: isManagedPath(path) || path === APP_DATA_PATH || pathRefusal(path) !== null,
+              readOnly:
+                isManagedPath(path) ||
+                path === APP_DATA_PATH ||
+                pathRefusal(path, backend) !== null,
             })),
         };
       },
