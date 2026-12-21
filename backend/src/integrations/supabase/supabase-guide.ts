@@ -125,7 +125,7 @@ export function supabaseGuide(): string {
     '',
     '## Sign-in (set_up_sign_in)',
     '- By email link: `supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.href } })`. By code: the same call, then a field for the six digits and `verifyOtp({ email, token, type: "email" })`. With a password: `signUp` and `signInWithPassword`, and a "Forgot password" page with `resetPasswordForEmail`.',
-    '- The emails are sent for you, in the business’s look. Say "check your email" after asking for one, and allow another only after a minute.',
+    '- The emails are sent for you, in the app’s name (get_backend’s `signIn.emails` says who sends them). Say "check your email" after asking for one, and allow another only after a minute.',
     '- Google: `signInWithOAuth({ provider: "google", options: { redirectTo: window.location.href, skipBrowserRedirect: true } })`, then `window.open(data.url, window.self === window.top ? "_self" : "_blank")`, since Google does not open inside the preview. Show the button once get_backend says `google: true`.',
     '',
     '## Server functions (deploy_function)',

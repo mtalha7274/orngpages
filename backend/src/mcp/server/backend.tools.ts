@@ -2,6 +2,7 @@ import {
   AUDIENCE_WORDS,
   FUNCTION_ACCESSES,
   NewBackendStepSchema,
+  SIGN_IN_EMAILS_WORDS,
   SignInMethodSchema,
 } from '@repo/shared/backend';
 import { PRODUCT_NAME } from '@repo/shared';
@@ -631,6 +632,10 @@ function overviewOut(now: BackendOverview) {
     })),
     problems: now.problems.map((row) => row.message),
     functions: now.functions,
-    signIn: { ...now.signIn, accounts: now.accounts },
+    signIn: {
+      ...now.signIn,
+      emails: SIGN_IN_EMAILS_WORDS[now.signIn.emails],
+      accounts: now.accounts,
+    },
   };
 }

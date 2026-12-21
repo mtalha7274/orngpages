@@ -81,6 +81,7 @@ export class SupabasePublishCheckService {
       })),
       ...advice,
       ...functionWarnings(now),
+      ...emailWarnings(now),
     ];
     const steps = kept.steps.filter((step) => step.doneAt === null);
     if (steps.length > 0) {
@@ -239,6 +240,19 @@ function functionWarnings({ functions }: BackendOverview): PublishWarning[] {
         ]
       : []),
   ];
+}
+
+function emailWarnings({ signIn }: BackendOverview): PublishWarning[] {
+  const byEmail = signIn.methods?.some((method) => method !== 'google') ?? false;
+  return byEmail && signIn.emails === 'supabase'
+    ? [
+        {
+          code: 'SUPABASE_EMAILS',
+          message:
+            'Visitors won’t get their sign-in emails: Supabase’s own only reach members of your Supabase organization. Ask your AI to set up sign-in again, or add your email service on Supabase (Authentication, then Emails).',
+        },
+      ]
+    : [];
 }
 
 /** A list with something in it. Only its first bytes are read: rows aren't ours to load. */

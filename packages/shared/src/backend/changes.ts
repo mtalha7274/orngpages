@@ -169,6 +169,20 @@ export const BackendFunctionSchema = z.object({
 export type BackendFunction = z.infer<typeof BackendFunctionSchema>;
 
 /** `GET /projects/:projectId/backend/overview`. */
+/**
+ * EB6.3: who sends the emails visitors sign in with: us, the owner's own setup, or Supabase's built-in ones, which
+ * reach only the members of the owner's Supabase organization.
+ */
+export const SignInEmailsSchema = z.enum(['us', 'own', 'supabase']);
+export type SignInEmails = z.infer<typeof SignInEmailsSchema>;
+
+/** For the owner and their AI alike. */
+export const SIGN_IN_EMAILS_WORDS: Record<SignInEmails, string> = {
+  us: 'Sent for you, in your app’s name',
+  own: 'Sent by the email setup you have on Supabase',
+  supabase: 'Sent by Supabase, only to members of your Supabase organization',
+};
+
 export const BackendOverviewDtoSchema = z.object({
   /** Read from Supabase just now; null when it isn't up or didn't answer. */
   now: z
@@ -181,6 +195,7 @@ export const BackendOverviewDtoSchema = z.object({
         google: z.boolean(),
         newAccounts: z.enum(['open', 'closed']),
         methods: z.array(SignInMethodSchema).nullable(),
+        emails: SignInEmailsSchema,
       }),
       accounts: z.number().nullable(),
     })

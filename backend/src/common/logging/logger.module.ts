@@ -37,6 +37,7 @@ const REDACT_PATHS = [
   'req.headers["stripe-signature"]',
   // CODE-EXPORT-PLAN CE5.11: GitHub's webhook signature.
   'req.headers["x-hub-signature-256"]',
+  'req.headers["webhook-signature"]',
 ];
 
 /**

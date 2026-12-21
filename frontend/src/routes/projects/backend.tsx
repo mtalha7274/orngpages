@@ -5,6 +5,7 @@ import {
   type BackendStatus,
   type ConnectedBackend,
   type ProjectBackendState,
+  SIGN_IN_EMAILS_WORDS,
   type SignInMethod,
 } from '@repo/shared/backend';
 import { useQuery } from '@tanstack/react-query';
@@ -375,6 +376,13 @@ function WhatsThere({ now }: { now: NonNullable<BackendOverviewDto['now']> }) {
             {methods.length > 0 ? methods.join(', ') : 'Not set up yet'}
           </span>
         </SettingRow>
+        {methods.length > 0 && (
+          <SettingRow label="Emails to visitors" layout="beside">
+            <span className="text-[13px] text-pretty text-muted-foreground">
+              {SIGN_IN_EMAILS_WORDS[now.signIn.emails]}
+            </span>
+          </SettingRow>
+        )}
         <SettingRow label="New accounts" layout="beside">
           <span className="text-[13px] text-muted-foreground">
             {now.signIn.newAccounts === 'open' ? 'Anyone can make one' : 'Only people you add'}
@@ -433,7 +441,7 @@ function Disconnect({
       open={open}
       onOpenChange={onOpenChange}
       title={`Disconnect ${name}?`}
-      description="Your AI can’t change this backend any more, and we stop checking who can see its data. Your Supabase project and everything in it stay as they are, and pages that use it keep working."
+      description="Your AI can’t change this backend any more, and we stop checking who can see its data and sending its sign-in emails. Your Supabase project and everything in it stay as they are, and pages that use it keep working. If visitors sign in by email, add your own email service on Supabase."
       confirmLabel="Disconnect"
       destructive
       onConfirm={async () => {
