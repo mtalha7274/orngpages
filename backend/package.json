@@ -92,6 +92,7 @@
     "ioredis": "^6.0.0",
     "isbot": "5.2.2",
     "isolated-vm": "^7.0.1",
+    "libpg-query": "18.3.0",
     "libphonenumber-js": "^1.13.13",
     "maxmind": "5.0.7",
     "nestjs-pino": "^5.1.0",
