@@ -47,6 +47,7 @@ const PROJECT_SCOPED_GET_ROUTES = [
   '/projects/:projectId/app/secrets',
   // EXTERNAL-BACKEND-PLAN EB2.4: the Backend page.
   '/projects/:projectId/backend',
+  '/projects/:projectId/backend/changes',
 ];
 
 describe('IDOR: cross-user access to project-scoped routes (B14.1.2)', () => {

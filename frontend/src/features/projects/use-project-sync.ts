@@ -55,6 +55,8 @@ function partKeys(projectId: string, part: ProjectPart): SyncKey[] {
       project,
       { queryKey: queryKeys.dataHome(projectId) },
     ],
+    // EXTERNAL-BACKEND-PLAN: the owner's Supabase: its state, changes and checklist.
+    backend: [{ queryKey: queryKeys.backend(projectId) }],
   };
   return byPart[part];
 }

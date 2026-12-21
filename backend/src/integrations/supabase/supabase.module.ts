@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppDbModule } from '../../apps/app-db.module';
 import {
+  BackendChangeEntity,
   ProjectBackendEntity,
   ProjectEntity,
   SupabaseConnectionEntity,
@@ -11,6 +12,8 @@ import { RedisModule } from '../../redis/redis.module';
 import { SupabaseAppService } from './supabase-app.service';
 import { SupabaseBackendService } from './supabase-backend.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
+import { SupabaseChangesService } from './supabase-changes.service';
+import { SupabaseDatabaseService } from './supabase-database.service';
 import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
 /**
@@ -19,7 +22,12 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([SupabaseConnectionEntity, ProjectBackendEntity, ProjectEntity]),
+    TypeOrmModule.forFeature([
+      SupabaseConnectionEntity,
+      ProjectBackendEntity,
+      BackendChangeEntity,
+      ProjectEntity,
+    ]),
     AppDbModule,
     CodeModule,
     RedisModule,
@@ -29,12 +37,16 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseConnectionsService,
     SupabaseBackendService,
     SupabaseSiteFilesService,
+    SupabaseChangesService,
+    SupabaseDatabaseService,
   ],
   exports: [
     SupabaseAppService,
     SupabaseConnectionsService,
     SupabaseBackendService,
     SupabaseSiteFilesService,
+    SupabaseChangesService,
+    SupabaseDatabaseService,
   ],
 })
 export class SupabaseModule {}

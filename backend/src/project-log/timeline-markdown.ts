@@ -112,6 +112,15 @@ function ownerExtras(entry: LogEntryDto): string {
   return parts.length > 0 ? ` (${parts.join(' · ')})` : '';
 }
 
+const CARD_STATES = {
+  waiting: 'waiting',
+  saved: 'answered',
+  skipped: 'skipped',
+  approved: 'you said yes',
+  declined: 'you said no',
+  expired: 'not answered in time',
+} as const;
+
 function entryBlock(entry: LogEntryDto): string {
   const at = clock(entry.createdAt);
   const app = entry.clientName ?? 'Your AI';
@@ -123,9 +132,8 @@ function entryBlock(entry: LogEntryDto): string {
       return `### ${at} · Handoff note from ${app}\n\n${entry.text.trim()}`;
     case 'CARD': {
       const card = entry.data as unknown as LogCard;
-      const asked = card.card === 'details' ? card.title : `the key ${card.name}`;
-      const state =
-        card.answer === 'saved' ? 'answered' : card.answer === 'skipped' ? 'skipped' : 'waiting';
+      const asked = card.card === 'secret' ? `the key ${card.name}` : card.title;
+      const state = CARD_STATES[card.answer ?? 'waiting'];
       return `### ${at} · ${app} asked you: ${asked} (${state})`;
     }
     case 'ANSWER':

@@ -33,6 +33,7 @@ import {
 } from './supabase-api';
 import { backendError, SupabaseAppService, toBackendError } from './supabase-app.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
+import { SupabaseChangesService } from './supabase-changes.service';
 import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
 /** How often a page visit asks Supabase again. */
@@ -103,6 +104,7 @@ export class SupabaseBackendService {
     private readonly appDb: AppDbService,
     private readonly config: AppConfigService,
     private readonly siteFiles: SupabaseSiteFilesService,
+    private readonly changes: SupabaseChangesService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @InjectRepository(ProjectBackendEntity)
     private readonly backends: Repository<ProjectBackendEntity>,
@@ -386,7 +388,10 @@ export class SupabaseBackendService {
           ? this.create(api, connection, input)
           : this.takeExisting(api, connection, input.ref),
       );
-      if (existing) await this.backends.delete({ id: existing.id });
+      if (existing) {
+        await this.backends.delete({ id: existing.id });
+        await this.changes.expireOpen(project.id);
+      }
       const saved = await this.backends.save(
         this.backends.create({
           projectId: project.id,
@@ -585,6 +590,7 @@ export class SupabaseBackendService {
     await this.backends.delete({ id: backend.id });
     if (backend.connectionId) await this.connections.release(backend.connectionId);
     await this.siteFiles.forget(project);
+    await this.changes.expireOpen(project.id);
     this.logger.log(`supabase.disconnected projectId=${project.id}`);
   }
 
@@ -595,6 +601,7 @@ export class SupabaseBackendService {
       { projectId, status: Not('gone' as const) },
       { connectionId: null, status: 'revoked', lastError: null },
     );
+    await SupabaseChangesService.onTransferInTx(manager, projectId);
   }
 
   /** Before an account is deleted: its approvals are given back to Supabase; the rows go with the account. */

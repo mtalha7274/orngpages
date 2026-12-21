@@ -6,6 +6,7 @@ import { z } from 'zod';
  * `builder`: the builder's chats and runs; `domain`: the custom domain; `log`: the shared log with the owner's AI
  * (MF4). MF6: `records`: the site's data (products, a menu); `capabilities`: what the project has on; `store`: the
  * store's settings and orders; `settings`: the business's details (phone, hours, address).
+ * `backend`: the owner's own Supabase (its state, changes, checklist).
  */
 export const PROJECT_PARTS = [
   'meta',
@@ -18,6 +19,7 @@ export const PROJECT_PARTS = [
   'capabilities',
   'store',
   'settings',
+  'backend',
 ] as const;
 export type ProjectPart = (typeof PROJECT_PARTS)[number];
 

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export * from './changes';
+
 /**
  * EXTERNAL-BACKEND-PLAN: a project whose data, sign-in, files and server functions live in the owner's own Supabase
  * project. Where the pieces are, what the Backend page and the connected AI see, and the requests behind them.

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { AUDIENCES, type Audience, type TableAccess } from '@repo/shared/backend';
 import { z } from 'zod';
 import { as, kindOf, list, nameOf, parseSql, walk } from './sql-ast';
 import { asksWho, bare, callOf, columnOf, opennessOf } from './policy-access';
@@ -145,22 +146,6 @@ export function fingerprint(catalog: Catalog, tables: string[]): string {
 
 // --- Who can see what -------------------------------------------------------------------------------------------------
 
-/**
- * Who a table's rules let read it. `some-anyone`: strangers see some rows (the published ones). `own`: a visitor sees
- * the rows that are theirs. `some`: some signed-in visitors, by a rule of the app (staff, a team).
- */
-export type Audience = 'anyone' | 'some-anyone' | 'signed-in' | 'own' | 'some' | 'nobody';
-
-const ORDER: Audience[] = ['anyone', 'signed-in', 'some-anyone', 'some', 'own', 'nobody'];
-
-export interface TableAccess {
-  table: string;
-  read: Audience;
-  add: Audience;
-  change: Audience;
-  remove: Audience;
-}
-
 async function audienceOf(policy: CatalogPolicy, command: Right): Promise<Audience> {
   const strangers = policy.roles.includes('public') || policy.roles.includes('anon');
   if (!strangers && !policy.roles.includes('authenticated')) return 'nobody';
@@ -207,7 +192,8 @@ async function accessFor(
       .filter((row) => row.permissive && (row.command === 'all' || row.command === command))
       .map((row) => audienceOf(row, command)),
   );
-  const widest = found.toSorted((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b))[0] ?? 'nobody';
+  const widest =
+    found.toSorted((a, b) => AUDIENCES.indexOf(a) - AUDIENCES.indexOf(b))[0] ?? 'nobody';
   if (strangers) return widest;
   // Strangers have no right on the table, whatever the rule says.
   if (widest === 'anyone') return 'signed-in';
