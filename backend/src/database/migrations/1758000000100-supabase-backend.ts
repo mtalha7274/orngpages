@@ -46,6 +46,9 @@ export class SupabaseBackend1758000000100 implements MigrationInterface {
         "lastCheckedAt" TIMESTAMP WITH TIME ZONE,
         "lastError" text,
         "addresses" jsonb NOT NULL DEFAULT '[]',
+        "nextCheckAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+        "rulesCheckedAt" TIMESTAMP WITH TIME ZONE,
+        "reported" jsonb NOT NULL DEFAULT '[]',
         CONSTRAINT "PK_project_backends" PRIMARY KEY ("id"),
         CONSTRAINT "CHK_project_backends_ref" CHECK ("ref" ~ '^[a-z]{20}$'),
         CONSTRAINT "CHK_project_backends_status" CHECK ("status" IN
@@ -62,6 +65,13 @@ export class SupabaseBackend1758000000100 implements MigrationInterface {
       `CREATE INDEX "IDX_project_backends_connection" ON "project_backends" ("connectionId")`,
     );
     await runner.query(`CREATE INDEX "IDX_project_backends_ref" ON "project_backends" ("ref")`);
+    await runner.query(
+      `CREATE INDEX "IDX_project_backends_next_check" ON "project_backends" ("nextCheckAt")`,
+    );
+    // EB6.2: a live app's backend is paused, gone or open to strangers.
+    await runner.query(
+      `ALTER TYPE "public"."notifications_type_enum" ADD VALUE IF NOT EXISTS 'BACKEND_ALERT'`,
+    );
     await runner.query(
       `CREATE TABLE "backend_changes" (
         "id" uuid NOT NULL,
@@ -143,6 +153,8 @@ export class SupabaseBackend1758000000100 implements MigrationInterface {
   }
 
   async down(runner: QueryRunner): Promise<void> {
+    // The BACKEND_ALERT value stays (Postgres can't drop an enum value); its rows go.
+    await runner.query(`DELETE FROM "notifications" WHERE "type" = 'BACKEND_ALERT'`);
     await runner.query(`DELETE FROM "site_secret_events" WHERE "action" = 'SEND'`);
     await runner.query(
       `ALTER TABLE "site_secret_events" DROP CONSTRAINT "site_secret_events_action"`,

@@ -1,5 +1,6 @@
 import { PRODUCT_NAME } from '@repo/shared';
 import { CREDITS_EXPLAINER } from '@repo/shared/plans';
+import { BACKEND_ALERT_TITLES, type BackendAlert, backendAlertText } from '@repo/shared/backend';
 import { type EmailBrand, renderEmailLayout, type RenderedEmail } from './base-layout';
 
 /** Every field here can be visitor-supplied (a lead's own name/message) — `renderEmailLayout`'s paragraphs
@@ -99,6 +100,38 @@ export function domainBrokenTemplate(hostname: string): RenderedEmail {
       `The DNS records for <strong>${escapeHtml(hostname)}</strong> no longer point at your site, so visitors may not reach it there.`,
       "This usually happens after a change at your domain provider. Your site's Domain settings show exactly which record to fix.",
     ],
+  });
+}
+
+/** EXTERNAL-BACKEND-PLAN EB6.2: a live app's own Supabase is paused, gone, or open to strangers. */
+export function backendAlertTemplate(
+  alert: BackendAlert,
+  siteName: string,
+  pageUrl: string,
+): RenderedEmail {
+  const site = `<strong>${escapeHtml(siteName)}</strong>`;
+  if (alert.problem === 'open') {
+    return renderEmailLayout({
+      previewText: `Someone could read data on ${escapeHtml(siteName)} that isn't meant for them.`,
+      heading: BACKEND_ALERT_TITLES.open,
+      paragraphs: [
+        `We tried the database behind ${site} as a stranger, the way we do before you publish. This is open now:`,
+        alert.lines.map((line) => `• ${escapeHtml(line)}`).join('<br />'),
+        'Something changed since your last publish, here or on Supabase. Ask your AI to fix the access rules, or change them on Supabase.',
+      ],
+      cta: { label: 'Open the Backend page', url: pageUrl },
+    });
+  }
+  return renderEmailLayout({
+    previewText: escapeHtml(backendAlertText(alert)),
+    heading: BACKEND_ALERT_TITLES[alert.problem],
+    paragraphs: [
+      `This is about ${site}. ${escapeHtml(backendAlertText(alert))}`,
+      alert.problem === 'paused'
+        ? 'Your data is safe. Supabase pauses projects on its free plan; its paid plan never does.'
+        : 'If you deleted it yourself, you can choose another one on the Backend page.',
+    ],
+    cta: { label: 'Open the Backend page', url: pageUrl },
   });
 }
 

@@ -288,3 +288,27 @@ const SECRET_KEY_RE =
 export function holdsSupabaseSecret(source: string): boolean {
   return SECRET_KEY_RE.test(source);
 }
+
+/** EB6.2: what the daily check tells the owner of a live app, once per problem. */
+export type BackendAlert =
+  | { problem: 'paused' | 'gone'; name: string }
+  | {
+      problem: 'open';
+      /** Each says what a stranger can read, in the owner's words. */
+      lines: string[];
+    };
+
+export const BACKEND_ALERT_TITLES: Record<BackendAlert['problem'], string> = {
+  paused: 'Your app’s database is paused',
+  gone: 'Your app’s database is gone',
+  open: 'Your app’s data is open to anyone',
+};
+
+export function backendAlertText({
+  problem,
+  name,
+}: Extract<BackendAlert, { name: string }>): string {
+  return problem === 'paused'
+    ? `Supabase paused “${name}” after a quiet week, so sign-in and saved data don’t work on your live app. Wake it up on the Backend page.`
+    : `The Supabase project “${name}” was deleted or moved, so sign-in and saved data don’t work on your live app.`;
+}
