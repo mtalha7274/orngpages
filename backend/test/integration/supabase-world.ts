@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { supabaseOrigin } from '@repo/shared/backend';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { vi } from 'vitest';
@@ -73,16 +74,20 @@ export class SupabaseWorld {
     this.fake = new FakeSupabase();
     this.database = await FakeSupabaseDatabase.create(process.env.DATABASE_URL!);
     this.database.attach(this.fake);
-    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) =>
-      new URL(input instanceof Request ? input.url : input).origin === SUPABASE_API
-        ? this.fake.fetch(input, init)
-        : this.realFetch(input, init),
-    );
+    vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(input instanceof Request ? input.url : input);
+      if (url.origin === SUPABASE_API) return this.fake.fetch(input, init);
+      if (url.origin === supabaseOrigin(this.remote.ref)) {
+        const key = this.remote.keys.find((row) => row.type === 'publishable')!.api_key;
+        return this.database.asStranger(url, init ?? {}, key);
+      }
+      return this.realFetch(input, init);
+    });
+    this.remote = this.fake.addProject({ name: 'Notes' });
     const email = 'owner@example.com';
     ({ accessToken: this.token } = await signUpVerified(this.testApp, email));
     await this.db.getRepository(UserEntity).update({ email }, { features: ['supabase'] });
     this.project = await this.addProject('Notes');
-    this.remote = this.fake.addProject({ name: 'Notes' });
     await this.connect();
     this.writer = await this.connectAi();
   }

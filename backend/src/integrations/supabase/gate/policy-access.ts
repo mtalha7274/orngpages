@@ -59,14 +59,15 @@ export function columnOf(value: unknown): string | null {
   return found?.kind === 'ColumnRef' ? nameOf(found.node.fields).name : null;
 }
 
-/** Whether it looks at who is asking: a sign-in function, a request setting, or a function of the project's own. */
-export function asksWho(expression: unknown): boolean {
+/** Whether it looks at who is asking: a sign-in function, a request setting, or a function of the project's own. `own`: their names,
+ * for a rule Postgres wrote back, which leaves out `public.`. */
+export function asksWho(expression: unknown, own: ReadonlySet<string> = new Set()): boolean {
   let found = false;
   walk(expression, (kind, node) => {
     if (kind !== 'FuncCall') return;
     const { schema, name } = nameOf(node.funcname);
     if (schema === 'auth' || schema === 'public' || schema === 'private') found = true;
-    if (name === 'current_setting') found = true;
+    if (name === 'current_setting' || (schema === '' && own.has(name))) found = true;
   });
   return found;
 }

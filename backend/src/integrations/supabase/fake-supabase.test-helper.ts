@@ -19,6 +19,8 @@ export interface FakeSupabaseProject {
   auth: Record<string, unknown>;
   /** What its logs answer with, whatever is asked. */
   logs: Record<string, unknown>[];
+  /** What its security advisor says. */
+  lints: Record<string, unknown>[];
 }
 
 interface Grant {
@@ -77,6 +79,7 @@ export class FakeSupabase {
       functions: [],
       secrets: {},
       logs: [],
+      lints: [],
       auth: { site_url: 'http://localhost:3000', uri_allow_list: '', disable_signup: false },
       ...input,
     };
@@ -295,6 +298,8 @@ export class FakeSupabase {
         call.body = url.searchParams.get('sql');
         return json(200, { result: project.logs, error: null });
       }
+      case 'GET /advisors/security':
+        return json(200, { lints: project.lints });
       case 'GET /config/auth':
         return json(200, project.auth);
       case 'PATCH /config/auth':

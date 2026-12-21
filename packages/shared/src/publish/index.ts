@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TableAccessSchema } from '../backend';
 
 const isoDateTime = z.iso.datetime({ offset: true });
 
@@ -32,8 +33,14 @@ export const PublishReadinessSchema = z.object({
   /** BUILDER-ENHANCEMENTS K4: an app still on sample data. Publish offers to set up accounts and saved data first;
    * published as it is, it's a demo (visitors see the samples, their changes stay in their own browser). */
   sampleData: z.boolean().optional(),
+  /** EXTERNAL-BACKEND-PLAN EB4.7: who can see what in the owner's Supabase, said before it goes live. */
+  whoCanSeeWhat: z.array(TableAccessSchema).optional(),
 });
 export type PublishReadiness = z.infer<typeof PublishReadinessSchema>;
+
+/** The first thing that stops a publish: the site itself doesn't load. Anything else gives its own reason. */
+export const SITE_BROKEN_MESSAGE =
+  'Your project has a problem that stops it from loading. Ask the AI to fix it before publishing.';
 
 /** K4: "Set up and publish" sends this option with its chat message: the agent makes the app real, then publishes. */
 export const MAKE_REAL_PUBLISH_OPTION = 'make-real-publish';

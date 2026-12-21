@@ -339,7 +339,7 @@ export class McpBackendTools {
         );
         return {
           ...this.answer(change, project),
-          ...(access.length > 0 ? { whoCanSeeWhat: access.map(accessOut) } : {}),
+          ...(access.length > 0 ? { whoCanSeeWhat: access.map(accessInWords) } : {}),
           ...(problems.length > 0 ? { problems: problems.map((row) => row.message) } : {}),
         };
       },
@@ -554,7 +554,7 @@ export class McpBackendTools {
   }
 }
 
-function accessOut(row: BackendOverview['access'][number]) {
+export function accessInWords(row: BackendOverview['access'][number]) {
   return {
     table: row.table,
     read: AUDIENCE_WORDS[row.read],
@@ -581,7 +581,7 @@ function tableOut(catalog: Catalog, now: BackendOverview) {
             .join(' '),
         ),
         aboutRows: table.rows >= 0 ? table.rows : undefined,
-        whoCan: access ? { ...accessOut(access), table: undefined } : undefined,
+        whoCan: access ? { ...accessInWords(access), table: undefined } : undefined,
       };
     });
 }

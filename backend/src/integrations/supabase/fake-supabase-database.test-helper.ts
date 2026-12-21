@@ -98,6 +98,21 @@ export class FakeSupabaseDatabase {
     this.migrations.push({ version, name, query, key });
   }
 
+  /** `https://<ref>.supabase.co` as a stranger with the public key sees it: rows of a table, files of a bucket. */
+  async asStranger(url: URL, init: RequestInit, key: string): Promise<Response> {
+    if (new Headers(init.headers).get('apikey') !== key) return json(401, { message: 'No key' });
+    const table = /^\/rest\/v1\/([^/]+)$/.exec(url.pathname)?.[1] ?? '';
+    const bucket = /^\/storage\/v1\/object\/list\/(.+)$/.exec(url.pathname)?.[1];
+    const sql = bucket
+      ? `select name from storage.objects where bucket_id = '${decodeURIComponent(bucket)}' limit 1`
+      : `select * from public."${decodeURIComponent(table)}" limit 1`;
+    try {
+      return json(200, await this.as(null, sql));
+    } catch (error) {
+      return json(401, { message: error instanceof Error ? error.message : '' });
+    }
+  }
+
   attach(fake: FakeSupabase): void {
     fake.extra.push((call) => this.answer(call));
   }
