@@ -38,8 +38,21 @@ export class CapabilityUnavailableError extends BadRequestException {
   }
 }
 
+export class CapabilityOnSupabaseError extends BadRequestException {
+  constructor() {
+    super({
+      code: 'CAPABILITY_UNAVAILABLE',
+      message:
+        "This project keeps its accounts and files in the owner's Supabase, so Users and File storage stay off here.",
+    });
+  }
+}
+
 /** SHARED-DATA-PLAN: capabilities that are the data itself, which a linked project shares with its home. */
 const DATA_CAPABILITIES: ReadonlySet<CapabilityId> = new Set(['database', 'users', 'files']);
+
+/** EXTERNAL-BACKEND-PLAN EB0.8: what an owner's own Supabase does instead. Lists the owner edits stay with us. */
+const ON_SUPABASE: ReadonlySet<CapabilityId> = new Set(['users', 'files']);
 
 /** CAPABILITIES-PLAN CB2: what a project has on, what its account may turn on, and turning one on. */
 @Injectable()
@@ -129,7 +142,18 @@ export class ProjectCapabilitiesService {
         added: [...(own?.added ?? []), ...data.filter((id) => enabled.includes(id))],
       };
     }
+    if (wanted.some((id) => ON_SUPABASE.has(id)) && (await this.usesSupabase(projectId))) {
+      throw new CapabilityOnSupabaseError();
+    }
     return this.enableOwn(projectId, userId, wanted);
+  }
+
+  private async usesSupabase(projectId: string): Promise<boolean> {
+    const rows = await this.projects.query<unknown[]>(
+      `SELECT 1 FROM project_backends WHERE "projectId" = $1`,
+      [projectId],
+    );
+    return rows.length > 0;
   }
 
   private async enableOwn(

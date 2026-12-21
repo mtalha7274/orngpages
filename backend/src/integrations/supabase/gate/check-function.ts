@@ -10,7 +10,8 @@ import { build, type Loader, transform } from 'esbuild';
  */
 
 /** Who may call it. `schedule`: our own timer, by a key only the timer and the function know. */
-export type FunctionAccess = 'signed-in' | 'public' | 'webhook' | 'schedule';
+export const FUNCTION_ACCESSES = ['signed-in', 'public', 'webhook', 'schedule'] as const;
+export type FunctionAccess = (typeof FUNCTION_ACCESSES)[number];
 
 /** The key a scheduled call carries, and the header it's in. */
 export const SCHEDULE_KEY = 'SCHEDULE_KEY';

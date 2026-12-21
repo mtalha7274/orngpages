@@ -67,7 +67,13 @@ const jobName = (name: string) => `function-${name}`;
 
 const codeShaOf = (files: readonly { path: string; content: string }[]) =>
   createHash('sha256')
-    .update(JSON.stringify(files.map(({ path, content }) => [path, content]).toSorted()))
+    .update(
+      JSON.stringify(
+        files
+          .toSorted((a, b) => a.path.localeCompare(b.path))
+          .map(({ path, content }) => [path, content]),
+      ),
+    )
     .digest('hex');
 
 /**

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SecretNameSchema } from '../app/api';
 
 /**
  * EXTERNAL-BACKEND-PLAN EB4: changes to an owner's Supabase as the Backend page shows them, the owner's yes or no, and
@@ -89,3 +90,59 @@ export const AUDIENCE_WORDS: Record<Audience, string> = {
   own: 'Only the person it belongs to',
   nobody: 'Nobody, only your functions',
 };
+
+// ---------------------------------------------------------------------------------------------------------------
+// What only the owner can do
+// ---------------------------------------------------------------------------------------------------------------
+
+/** One thing on the owner's list, as their AI writes it. The same `key` again rewrites it. */
+export const NewBackendStepSchema = z
+  .object({
+    key: z
+      .string()
+      .regex(/^[a-z][a-z0-9-]{0,47}$/)
+      .describe('A name for the step, like twilio-key. The same one again rewrites the step.'),
+    title: z.string().trim().min(3).max(120),
+    steps: z.array(z.string().trim().min(1).max(400)).max(12).describe('Where to click, in order.'),
+    values: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1).max(60),
+          value: z.string().trim().min(1).max(500),
+        }),
+      )
+      .max(8)
+      .optional()
+      .describe('Exact values the owner copies there, like a webhook address.'),
+    url: z
+      .url({ protocol: /^https$/ })
+      .max(500)
+      .optional()
+      .describe('The page it is done on.'),
+    secretName: SecretNameSchema.optional().describe(
+      'When the step is to save a key: the name to save it under. Done once it is there.',
+    ),
+  })
+  .strict();
+export type NewBackendStep = z.infer<typeof NewBackendStepSchema>;
+
+export const BackendStepSchema = z.object({
+  id: z.uuid(),
+  key: z.string(),
+  title: z.string(),
+  steps: z.array(z.string()),
+  values: z.array(z.object({ label: z.string(), value: z.string() })),
+  url: z.string().nullable(),
+  secretName: z.string().nullable(),
+  clientName: z.string().nullable(),
+  doneAt: z.string().nullable(),
+});
+export type BackendStep = z.infer<typeof BackendStepSchema>;
+
+// ---------------------------------------------------------------------------------------------------------------
+// How visitors sign in
+// ---------------------------------------------------------------------------------------------------------------
+
+export const SIGN_IN_METHODS = ['email-link', 'email-code', 'password', 'google'] as const;
+export const SignInMethodSchema = z.enum(SIGN_IN_METHODS);
+export type SignInMethod = z.infer<typeof SignInMethodSchema>;

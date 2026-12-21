@@ -17,6 +17,8 @@ export interface FakeSupabaseProject {
   }[];
   secrets: Record<string, string>;
   auth: Record<string, unknown>;
+  /** What its logs answer with, whatever is asked. */
+  logs: Record<string, unknown>[];
 }
 
 interface Grant {
@@ -74,6 +76,7 @@ export class FakeSupabase {
       healthy: true,
       functions: [],
       secrets: {},
+      logs: [],
       auth: { site_url: 'http://localhost:3000', uri_allow_list: '', disable_signup: false },
       ...input,
     };
@@ -285,6 +288,13 @@ export class FakeSupabase {
       case 'DELETE /secrets':
         for (const name of call.body as string[]) delete project.secrets[name];
         return json(200, undefined);
+      case 'GET /analytics/endpoints/logs': {
+        const from = Date.parse(url.searchParams.get('iso_timestamp_start') ?? '');
+        const to = Date.parse(url.searchParams.get('iso_timestamp_end') ?? '');
+        if (!(to - from <= 86_400_000)) return json(400, { message: 'At most 24 hours' });
+        call.body = url.searchParams.get('sql');
+        return json(200, { result: project.logs, error: null });
+      }
       case 'GET /config/auth':
         return json(200, project.auth);
       case 'PATCH /config/auth':
@@ -322,7 +332,7 @@ export class FakeSupabase {
 
 async function deployFunction(project: FakeSupabaseProject, form: FormData, url: URL) {
   const slug = url.searchParams.get('slug')!;
-  const metadata = JSON.parse(String(form.get('metadata'))) as {
+  const metadata = JSON.parse(form.get('metadata') as string) as {
     entrypoint_path: string;
     verify_jwt: boolean;
   };
@@ -344,7 +354,15 @@ async function deployFunction(project: FakeSupabaseProject, form: FormData, url:
 }
 
 function publicFunction({ slug, version, verify_jwt }: FakeSupabaseProject['functions'][number]) {
-  return { id: slug, slug, name: slug, status: 'ACTIVE', version, verify_jwt, updated_at: 0 };
+  return {
+    id: `id-${slug}`,
+    slug,
+    name: slug,
+    status: 'ACTIVE',
+    version,
+    verify_jwt,
+    updated_at: 0,
+  };
 }
 
 function hex(bytes: number): string {

@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppDbModule } from '../../apps/app-db.module';
 import {
   BackendChangeEntity,
+  BackendStepEntity,
   ProjectBackendEntity,
   ProjectEntity,
   SupabaseConnectionEntity,
@@ -17,6 +18,10 @@ import { SupabaseChangesService } from './supabase-changes.service';
 import { SupabaseDatabaseService } from './supabase-database.service';
 import { SupabaseFunctionsService } from './supabase-functions.service';
 import { SupabaseSecretsService } from './supabase-secrets.service';
+import { SupabaseOverviewService } from './supabase-overview.service';
+import { SupabaseReaderService } from './supabase-reader.service';
+import { SupabaseSignInService } from './supabase-sign-in.service';
+import { SupabaseStepsService } from './supabase-steps.service';
 import { SupabaseSiteFilesService } from './supabase-site-files.service';
 
 /**
@@ -29,6 +34,7 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
       SupabaseConnectionEntity,
       ProjectBackendEntity,
       BackendChangeEntity,
+      BackendStepEntity,
       ProjectEntity,
     ]),
     AppDbModule,
@@ -45,6 +51,10 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseDatabaseService,
     SupabaseSecretsService,
     SupabaseFunctionsService,
+    SupabaseOverviewService,
+    SupabaseReaderService,
+    SupabaseSignInService,
+    SupabaseStepsService,
   ],
   exports: [
     SupabaseAppService,
@@ -55,6 +65,10 @@ import { SupabaseSiteFilesService } from './supabase-site-files.service';
     SupabaseDatabaseService,
     SupabaseSecretsService,
     SupabaseFunctionsService,
+    SupabaseOverviewService,
+    SupabaseReaderService,
+    SupabaseSignInService,
+    SupabaseStepsService,
   ],
 })
 export class SupabaseModule {}

@@ -93,6 +93,10 @@ export class ProjectBackendEntity extends BaseEntity {
 
   @Column({ type: 'text', nullable: true })
   lastError!: string | null;
+
+  /** EB6.4: the project's own addresses in Supabase's allowed list, so an old one can be taken out again. */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  addresses!: string[];
 }
 
 /**
@@ -220,6 +224,10 @@ export class BackendStepEntity extends BaseEntity {
 
   @Column({ type: 'text', nullable: true })
   url!: string | null;
+
+  /** The step is to save this key on the Secrets page: done once it's there. */
+  @Column({ type: 'text', nullable: true })
+  secretName!: string | null;
 
   @Column({ type: 'text', nullable: true })
   clientName!: string | null;

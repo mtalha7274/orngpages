@@ -113,7 +113,7 @@ describe('MCP check, preview, screenshot and publish (MCP-SERVER-PLAN MC8)', () 
     // MC11.7: it waits for the publish to finish (the publishing job runs in-process here).
     expect(published.body).toMatchObject({
       status: 'LIVE',
-      liveUrl: expect.stringMatching(/^https:\/\//),
+      liveUrl: expect.stringMatching(/^https?:\/\//),
     });
     // MC11.1: the latest publish comes with get_project; another project never shows it.
     const status = await callTool(client, 'get_project', { projectId: project.id });

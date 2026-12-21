@@ -86,6 +86,8 @@ const HealthSchema = z.array(z.object({ name: z.string(), healthy: z.boolean() }
 const SecretSchema = z.object({ name: z.string(), updated_at: z.string().optional() });
 
 const FunctionSchema = z.object({
+  /** What its log lines call it. */
+  id: z.string().optional(),
   slug: z.string(),
   name: z.string(),
   status: z.string(),
