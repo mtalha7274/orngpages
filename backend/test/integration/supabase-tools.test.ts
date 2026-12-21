@@ -2,6 +2,7 @@ import type { Client } from '@modelcontextprotocol/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProjectEntity, ProjectLogEntryEntity, UserEntity } from '../../src/database/entities';
 import { SupabaseSignInService } from '../../src/integrations/supabase/supabase-sign-in.service';
+import { BACKEND_CARD_URI } from '../../src/mcp/server/cards';
 import { callTool, mcpClient } from '../mcp/mcp-client';
 import { connect } from '../mcp/oauth-flow';
 import { NOTES_TABLE, SupabaseWorld } from './supabase-world';
@@ -14,13 +15,16 @@ describe('the Supabase tools (EB4)', () => {
   const TOOLS = ['get_backend', 'change_database', 'query_database', 'deploy_function'];
   const BASE_SCOPES = ['projects:read', 'projects:write'];
 
-  const connectAi = async (scopes = [...BASE_SCOPES, 'contacts:read']) => {
+  const connectAi = async (
+    scopes = [...BASE_SCOPES, 'contacts:read'],
+    openPage?: Parameters<typeof mcpClient>[3],
+  ) => {
     const { tokens } = await connect(
       world.testApp.app,
       { id: world.project.userId },
       { allProjects: true, scopes },
     );
-    return mcpClient(world.testApp.app, tokens.access_token);
+    return mcpClient(world.testApp.app, tokens.access_token, 'modern', openPage);
   };
   const call = (name: string, args: Record<string, unknown> = {}, client = ai) =>
     callTool(client, name, { projectId: world.project.id, ...args });
@@ -79,6 +83,58 @@ describe('the Supabase tools (EB4)', () => {
       isError: true,
       body: { error: { code: 'NOT_AVAILABLE', reason: 'not-connected' } },
     });
+  });
+
+  it('opens the owner’s page from the AI app when it can, and only when they want to connect (EB5.3)', async () => {
+    const other = await world.addProject('Plain');
+    const url = expect.stringContaining(`/connect/supabase?project=${other.id}`);
+    const pages: { url: string; message: string }[] = [];
+    let says: 'accept' | 'decline' = 'accept';
+    const able = await connectAi(BASE_SCOPES, (page) => {
+      pages.push(page);
+      return says;
+    });
+    const ask = async (args: Record<string, unknown>) =>
+      (await call('get_backend', { projectId: other.id, ...args }, able)).body;
+
+    // Only looking opens nothing.
+    expect(await ask({})).toMatchObject({ status: 'not-connected', connectUrl: url });
+    expect(pages).toEqual([]);
+    expect(await ask({ connect: true })).toMatchObject({
+      status: 'not-connected',
+      connectUrl: url,
+      message: expect.stringContaining('open in the owner’s browser'),
+    });
+    expect(pages).toEqual([{ url, message: expect.stringContaining('“Plain”') }]);
+    says = 'decline';
+    expect(await ask({ connect: true })).toMatchObject({
+      message: expect.stringContaining('didn’t want to'),
+    });
+    // Connected already: nothing to open.
+    expect((await call('get_backend', { connect: true }, able)).body).toMatchObject({
+      status: 'ready',
+    });
+    expect(pages).toHaveLength(2);
+    await able.close();
+
+    // An app that can't gets the link.
+    const plain = await call('get_backend', { projectId: other.id, connect: true });
+    expect(plain.body).toMatchObject({ status: 'not-connected', connectUrl: url });
+  });
+
+  it('names the card it shows, and serves it (EB5.2)', async () => {
+    const { tools } = await ai.listTools();
+    const withCard = tools.filter((tool) => (tool['_meta'] as { ui?: unknown }).ui);
+    expect(withCard.map((tool) => [tool.name, (tool['_meta'] as { ui: unknown }).ui])).toEqual([
+      ['get_backend', { resourceUri: BACKEND_CARD_URI }],
+    ]);
+    const { contents } = await ai.readResource({ uri: BACKEND_CARD_URI });
+    expect(contents).toMatchObject([
+      { mimeType: 'text/html;profile=mcp-app', _meta: { ui: { prefersBorder: true, csp: {} } } },
+    ]);
+    const html = (contents[0] as { text: string }).text;
+    expect(html).toContain('Connect Supabase');
+    expect(html).not.toContain(world.project.id);
   });
 
   it('makes a table and reads it back: what’s there and who can see what', async () => {

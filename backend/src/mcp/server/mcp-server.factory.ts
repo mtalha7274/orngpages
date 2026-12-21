@@ -2,17 +2,21 @@ import { PRODUCT_NAME } from '@repo/shared';
 import { mcpServerName } from '@repo/shared/mcp';
 import {
   createMcpHandler,
+  inputRequired,
   McpServer,
   type McpHttpHandler,
   requireScopes,
+  type ServerContext,
 } from '@modelcontextprotocol/server';
 import { Injectable, Logger, type OnModuleDestroy } from '@nestjs/common';
 import { appEnv } from '../../config/app-config.module';
+import { AppConfigService } from '../../config/app-config.service';
 import { EntitlementService } from '../../plans/entitlement.service';
 import { EventBus } from '../../events/event-bus.service';
 import { SupabaseAppService } from '../../integrations/supabase/supabase-app.service';
 import { McpAuditService } from '../mcp-audit.service';
 import { McpRateLimiter } from '../mcp-rate-limiter';
+import { mcpUrls } from '../mcp-urls';
 import { type McpAuth, McpOAuthService } from '../oauth/oauth.service';
 import { assertFreeCallAllowed } from './free-limits';
 import { KIT_TOPICS, kitReferenceTopic } from './instructions';
@@ -27,7 +31,15 @@ import { McpBackendTools } from './backend.tools';
 import { McpFindTools } from './find.tools';
 import { McpSiteTools } from './site.tools';
 import { McpWriteTools } from './write.tools';
-import { type McpToolDef, runTool, withOwnerHint } from './tool-kit';
+import { BACKEND_CARD_URI, backendCard, CARD_META, CARD_MIME_TYPE } from './cards';
+import {
+  type CallToolResultLike,
+  type McpToolDef,
+  PAGE_KEY,
+  pagesOf,
+  runTool,
+  withOwnerHint,
+} from './tool-kit';
 
 /** MCP-SERVER-PLAN 15.2: reading first, then writing and publishing. MF6's tools by kind. */
 export const TOOL_ORDER: readonly string[] = [
@@ -110,7 +122,7 @@ export const INSTRUCTIONS = [
 
 /** EXTERNAL-BACKEND-PLAN EB4: what an account with Supabase also hears. */
 export const BACKEND_INSTRUCTIONS = [
-  "A project can use the owner's own Supabase for its data, sign-in, files and server functions. get_backend says whether it does; get_kit_reference with topic supabase has how to build on it.",
+  "A project can use the owner's own Supabase for its data, sign-in, files and server functions. get_backend says whether it does, and with connect: true it opens the page where the owner connects it; get_kit_reference with topic supabase has how to build on it.",
   'Suggest it when the app needs server code (payments, texts, a nightly job, a webhook), Google sign-in, or a database the owner controls. A site with forms, lists and pages is fine without it.',
   'Only the owner connects it and says yes to risky changes, on our pages: give them the link a tool returns. Put what only they can do on their checklist (add_owner_steps) with exact steps.',
 ].join(' ');
@@ -142,6 +154,7 @@ export class McpServerFactory implements OnModuleDestroy {
     private readonly entitlements: EntitlementService,
     private readonly projectAccess: McpProjectAccess,
     private readonly oauth: McpOAuthService,
+    private readonly config: AppConfigService,
   ) {}
 
   /** The ones this account has: a tool behind a feature isn't there without it. */
@@ -217,27 +230,30 @@ export class McpServerFactory implements OnModuleDestroy {
           inputSchema: def.input,
           outputSchema: withOwnerHint(def.output),
           annotations: { title: def.title, ...def.annotations },
-          // MC12.6: the scope each tool needs, for hosts that read it (ChatGPT: `_meta.securitySchemes`).
-          _meta: { securitySchemes: [{ type: 'oauth2', scopes: [def.scope] }] },
+          _meta: toolMeta(def),
           // MC12.5: most hosts step up from an HTTP 403 `insufficient_scope`; ChatGPT reads it from the tool result.
           ...(auth.stepUp === 'http' ? { scopeChallenge: requireScopes(def.scope) } : {}),
         },
-        (input: unknown) =>
-          runTool(def, auth, input, {
-            limiter: this.limiter,
-            audit: this.audit,
-            events: this.events,
-            log: this.logBridge,
-            allowance: async (userId, projectId) => {
-              if (await this.projectAccess.onSharedProject(userId, projectId)) return;
-              await assertFreeCallAllowed(
-                this.limiter,
-                userId,
-                await this.entitlements.currentPlan(userId),
-              );
-            },
-            challenge: (scope, description) => this.oauth.stepUpChallenge(auth, scope, description),
-          }) as never,
+        (input: unknown, ctx: ServerContext) =>
+          askingFirst(
+            runTool(def, auth, input, {
+              limiter: this.limiter,
+              audit: this.audit,
+              events: this.events,
+              log: this.logBridge,
+              allowance: async (userId, projectId) => {
+                if (await this.projectAccess.onSharedProject(userId, projectId)) return;
+                await assertFreeCallAllowed(
+                  this.limiter,
+                  userId,
+                  await this.entitlements.currentPlan(userId),
+                );
+              },
+              pages: pagesOf(ctx.mcpReq),
+              challenge: (scope, description) =>
+                this.oauth.stepUpChallenge(auth, scope, description),
+            }),
+          ) as never,
       );
     }
     for (const topic of KIT_TOPICS) {
@@ -258,6 +274,50 @@ export class McpServerFactory implements OnModuleDestroy {
         }),
       );
     }
+    if (this.hasSupabase(auth)) this.addBackendCard(server);
     return server;
   }
+
+  /** EXTERNAL-BACKEND-PLAN EB5.2: what `get_backend` shows in an app with MCP Apps. The same page for everyone. */
+  private addBackendCard(server: McpServer): void {
+    server.registerResource(
+      'backend-card',
+      BACKEND_CARD_URI,
+      {
+        title: 'Backend',
+        description: 'The card with the Connect button, and what the connected backend holds.',
+        mimeType: CARD_MIME_TYPE,
+        _meta: CARD_META,
+      },
+      (uri) => ({
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: CARD_MIME_TYPE,
+            text: backendCard(mcpUrls(this.config).issuer),
+            _meta: CARD_META,
+          },
+        ],
+      }),
+    );
+  }
+}
+
+/** EXTERNAL-BACKEND-PLAN EB5.3: a call that needs a page opened first becomes the app's own question to the owner. */
+async function askingFirst(call: Promise<CallToolResultLike>) {
+  const result = await call;
+  if (!result.openPage) return result;
+  const { url, message } = result.openPage;
+  return inputRequired({
+    inputRequests: { [PAGE_KEY]: inputRequired.elicitUrl({ url, message }) },
+  });
+}
+
+/** What a tool says to the app beside its schemas; hosts skip the parts they don't know. */
+export function toolMeta(def: McpToolDef) {
+  return {
+    // MC12.6: the scope each tool needs, for hosts that read it (ChatGPT: `_meta.securitySchemes`).
+    securitySchemes: [{ type: 'oauth2', scopes: [def.scope] }],
+    ...(def.card ? { ui: { resourceUri: def.card } } : {}),
+  };
 }
