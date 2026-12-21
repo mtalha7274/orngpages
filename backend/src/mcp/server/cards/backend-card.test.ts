@@ -202,7 +202,7 @@ describe('the backend card', () => {
     await app.shows({ status: 'paused', name: 'X', pageUrl: 'https://evil.example/backend' });
     expect(app.document.querySelector('a')).toBeNull();
     await app.shows({ status: 'not-connected', pageUrl: PAGE });
-    expect(app.text()).toContain('Its owner can connect Supabase');
+    expect(app.text()).toContain('Its owner can connect it');
   });
 
   it('shows names as text, and wears the app’s own colours', async () => {

@@ -88,6 +88,7 @@ describe('store intent guard (fix/store-intent)', () => {
   let texts: string[];
   let options: string[][];
   let interactiveApps: boolean;
+  let builtIn: boolean;
   let plan: string | null;
   const writer = {
     write: (part: { type: string; delta?: string; data?: { options: { label: string }[] } }) => {
@@ -103,6 +104,7 @@ describe('store intent guard (fix/store-intent)', () => {
     texts = [];
     options = [];
     interactiveApps = true;
+    builtIn = true;
     plan = 'pro';
     scripted = [];
     scriptedKind = 'website';
@@ -129,6 +131,7 @@ describe('store intent guard (fix/store-intent)', () => {
       {} as never,
       { currentPlan: async () => plan } as never,
       config as never,
+      { allows: async () => builtIn } as never,
     );
     requirements = new RunRequirements(
       projects as never,
@@ -188,6 +191,18 @@ describe('store intent guard (fix/store-intent)', () => {
     const block = intentBlock(project.intakeAnswers.intent!, true);
     expect(block).toContain('Regulars sign in with email');
     expect(block).not.toContain('go ahead without');
+  });
+
+  it('leaves the members area out while our own sign-in and data are off (EXTERNAL-BACKEND-PLAN EB8)', async () => {
+    builtIn = false;
+    scripted = TURN_1_MODEL;
+    expect(await firstTurn(TURN_1)).toBe(true);
+    expect(options.flat()).toContain('Build the rest now');
+    // The menu and its order request form need none of it.
+    expect(await intentService.availableCapabilities('u1')).toEqual(
+      expect.arrayContaining(['pages', 'interactive', 'store']),
+    );
+    expect(await intentService.availableCapabilities('u1')).not.toContain('accounts');
   });
 
   it('turn 2: "an order request form instead of online ordering" builds', async () => {

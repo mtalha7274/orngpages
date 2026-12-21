@@ -8,6 +8,7 @@ import {
 import { PRODUCT_NAME } from '@repo/shared';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { BuiltInBackendPolicy } from '../../platform/built-in-backend.policy';
 import { AppConfigService } from '../../config/app-config.service';
 import type { BackendChangeEntity, ProjectEntity } from '../../database/entities';
 import type { Catalog } from '../../integrations/supabase/gate/catalog';
@@ -95,6 +96,7 @@ export class McpBackendTools {
     private readonly signIn: SupabaseSignInService,
     private readonly steps: SupabaseStepsService,
     private readonly config: AppConfigService,
+    private readonly builtIn: BuiltInBackendPolicy,
   ) {}
 
   defs(): McpToolDef[] {
@@ -138,7 +140,8 @@ export class McpBackendTools {
         const pageUrl = backendPageUrl(this.config, project.id);
         const { backend } = state;
         if (!backend) {
-          const answer = this.notConnected(ctx, project, state);
+          const builtIn = await this.builtIn.allows(project);
+          const answer = this.notConnected(ctx, project, state, builtIn);
           if (!input.connect || !answer.connectUrl) return { ...answer, pageUrl };
           if (ctx.pages.canAsk && ctx.pages.answer === null) {
             return {
@@ -212,6 +215,7 @@ export class McpBackendTools {
     ctx: McpCallContext,
     project: ProjectEntity,
     state: { available: boolean; canManage: boolean; blocked: string | null },
+    builtIn: boolean,
   ): { status: string; message: string; connectUrl?: string } {
     if (!state.available) {
       return { status: 'not-available', message: 'Supabase can’t be connected to this project.' };
@@ -220,14 +224,16 @@ export class McpBackendTools {
     if (ctx.rights) {
       return {
         status: 'not-connected',
-        message:
-          'This project uses the built-in database. Its owner can connect Supabase on the Backend page.',
+        message: builtIn
+          ? 'This project uses the built-in database. Its owner can connect Supabase on the Backend page.'
+          : 'This project has no database, sign-in or file storage yet. Its owner connects Supabase on the Backend page.',
       };
     }
     return {
       status: 'not-connected',
-      message:
-        'This project uses the built-in database. For server functions, Google sign-in or their own database, the owner connects a Supabase account: give them connectUrl, then ask again here once they say it’s done.',
+      message: builtIn
+        ? 'This project uses the built-in database. For server functions, Google sign-in or their own database, the owner connects a Supabase account: give them connectUrl, then ask again here once they say it’s done.'
+        : 'This project has no database, sign-in, file storage or server functions yet: they live in the owner’s Supabase account. When the app needs one, give the owner connectUrl, then ask again here once they say it’s done.',
       connectUrl: backendConnectUrl(this.config, project.id),
     };
   }

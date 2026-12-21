@@ -13,6 +13,7 @@ import {
   withImageAliases,
 } from '../../apps/tools/app.tools';
 import { AppConfigService } from '../../config/app-config.service';
+import { BUILT_IN_BACKEND_OFF } from '../../platform/built-in-backend.policy';
 import { secretsPageUrl } from '../mcp-urls';
 import { agentToolContext, fromAgentResult } from './agent-bridge';
 import { McpScopeError, McpToolError } from './mcp-error';
@@ -267,6 +268,8 @@ export class McpDataTools {
           {
             CAPABILITY_UNAVAILABLE:
               "Tell the owner this part can't be built on their account yet, and build the rest.",
+            [BUILT_IN_BACKEND_OFF.code]:
+              "If you have get_backend, call it with connect: true so the owner connects their Supabase, then build this part there (get_kit_reference topic supabase). Otherwise tell the owner it can't be built on their account yet. Build the rest, and never fake it.",
           },
         ) as { capabilities: string[]; added: string[]; unlocks?: string[] };
         if (!result.capabilities.includes('secrets')) return result;

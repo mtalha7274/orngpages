@@ -20,6 +20,7 @@ export const PLATFORM_SETTING_DEFAULTS = {
   'feature.mcp.everyone': true,
   'feature.clone.everyone': false,
   'feature.supabase.everyone': false,
+  'feature.builtInBackend.everyone': true,
 } as const;
 export type PlatformSettingKey = keyof typeof PLATFORM_SETTING_DEFAULTS;
 

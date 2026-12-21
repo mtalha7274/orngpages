@@ -12,6 +12,7 @@ import {
   SupabaseChangesService,
 } from './supabase-changes.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
+import { SupabaseEmailsService } from './supabase-emails.service';
 import { type BackendOverview, SupabaseOverviewService } from './supabase-overview.service';
 
 export interface BackendCheck {
@@ -46,6 +47,7 @@ export class SupabasePublishCheckService {
     private readonly changes: SupabaseChangesService,
     private readonly overview: SupabaseOverviewService,
     private readonly connections: SupabaseConnectionsService,
+    private readonly emails: SupabaseEmailsService,
   ) {}
 
   /** Null for a project on the built-in backend. */
@@ -81,7 +83,7 @@ export class SupabasePublishCheckService {
       })),
       ...advice,
       ...functionWarnings(now),
-      ...emailWarnings(now),
+      ...emailWarnings(now, this.emails.possible),
     ];
     const steps = kept.steps.filter((step) => step.doneAt === null);
     if (steps.length > 0) {
@@ -242,14 +244,16 @@ function functionWarnings({ functions }: BackendOverview): PublishWarning[] {
   ];
 }
 
-function emailWarnings({ signIn }: BackendOverview): PublishWarning[] {
+/** `possible`: this server can send them itself, so setting sign-in up again would. */
+function emailWarnings({ signIn }: BackendOverview, possible: boolean): PublishWarning[] {
   const byEmail = signIn.methods?.some((method) => method !== 'google') ?? false;
   return byEmail && signIn.emails === 'supabase'
     ? [
         {
           code: 'SUPABASE_EMAILS',
-          message:
-            'Visitors won’t get their sign-in emails: Supabase’s own only reach members of your Supabase organization. Ask your AI to set up sign-in again, or add your email service on Supabase (Authentication, then Emails).',
+          message: `Visitors won’t get their sign-in emails: Supabase’s own only reach members of your Supabase organization. ${
+            possible ? 'Ask your AI to set up sign-in again, or add' : 'Add'
+          } your email service on Supabase (Authentication, then Emails).`,
         },
       ]
     : [];

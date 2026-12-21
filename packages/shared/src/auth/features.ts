@@ -28,6 +28,16 @@ export const ACCOUNT_FEATURES = {
       'Owners connect their own Supabase project; their connected AI builds the database, sign-in and functions in it.',
     defaultForEveryone: false,
   },
+  /**
+   * EXTERNAL-BACKEND-PLAN EB8 (you, 2026-12-21): our own database, visitor sign-in and file storage. Off: new projects
+   * keep all that on the owner's Supabase; a project that already uses ours keeps it (`usesBuiltInBackend`).
+   */
+  builtInBackend: {
+    name: 'Built-in database, sign-in and files',
+    description:
+      "Our own database, visitor sign-in and file storage. Off: new projects use the owner's Supabase instead (switch Supabase backend on too); projects already using ours keep it.",
+    defaultForEveryone: true,
+  },
   /** Hosted only (OPEN-SOURCE-PLAN OS0.5): not listed in a self-hosted admin. */
   clone: {
     name: 'Clone a website',

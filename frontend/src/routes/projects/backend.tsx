@@ -72,8 +72,8 @@ export function Component() {
   }
   if (!canManage) {
     return (
-      <Plain title="Built-in database">
-        This project uses the built-in database. Only {askOwner(project)} can connect Supabase.
+      <Plain title="Supabase isn’t connected">
+        Only {askOwner(project)} can connect it to this project.
       </Plain>
     );
   }

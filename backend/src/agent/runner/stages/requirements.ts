@@ -270,7 +270,7 @@ export class RunRequirements {
       intent = mergeProjectIntent(intent, request);
     if (!intent) return false;
     // The store counts once the resolver can build it (store, store with ordering paused, or an order request form).
-    const capabilities = await this.intent.availableCapabilities(project.userId);
+    const capabilities = await this.intent.availableCapabilities(project.userId, project);
     const skipped = blockedRequirements(intent, capabilities);
     if (approve && skipped.length)
       intent = {
@@ -370,6 +370,7 @@ export class RunRequirements {
       requirements,
       project.userId,
       await this.code.readFiles(project.id),
+      project,
     );
   }
 

@@ -42,17 +42,39 @@ const REDACT_PATHS = [
 
 /**
  * Some URLs carry bearer tokens: invitation paths (`/project-transfers/<token>`), app sign-in links (`?token=`) and
- * buyers' order links (`?t=`). Logs keep the route but not the token.
+ * buyers' order links (`?t=`), and the one-time code of a sign-in elsewhere (`?code=`: Google, GitHub, Supabase). Logs
+ * keep the route but not the token.
  */
 // CODE-EXPORT-PLAN CE3.3: one-time download links (`/code-export/<token>`) too.
-const HAS_URL_SECRET = /\/project-transfers\/|\/code-export\/|[?&](?:token|t)=/;
-const URL_SECRETS = /(\/project-transfers\/|\/code-export\/)[^/?]+|([?&](?:token|t)=)[^&#]*/g;
+const HAS_URL_SECRET = /\/project-transfers\/|\/code-export\/|[?&](?:token|t|code|state)=/;
+const URL_SECRETS =
+  /(\/project-transfers\/|\/code-export\/)[^/?]+|([?&](?:token|t|code|state)=)[^&#]*/g;
 
 export function redactUrlSecrets(url: string): string {
   return url.replace(
     URL_SECRETS,
     (_match, path?: string, param?: string) => `${path ?? param}[redacted]`,
   );
+}
+
+interface LoggedRequest {
+  url?: string;
+  headers?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** The request as it's logged: no secret in its address, nor in the page it came from (the `Referer` header). */
+export function redactRequest(req: LoggedRequest): LoggedRequest {
+  const referer = req.headers?.referer;
+  return {
+    ...req,
+    ...(req.url && HAS_URL_SECRET.test(req.url)
+      ? { url: redactUrlSecrets(req.url), params: undefined, query: undefined }
+      : {}),
+    ...(typeof referer === 'string' && HAS_URL_SECRET.test(referer)
+      ? { headers: { ...req.headers, referer: redactUrlSecrets(referer) } }
+      : {}),
+  };
 }
 
 @Module({
@@ -67,10 +89,7 @@ export function redactUrlSecrets(url: string): string {
             level: PINO_LEVELS[LOG_LEVEL],
             // Tokens in URLs stay out of logs, along with the params and query that repeat them.
             serializers: {
-              req: (req: { url?: string; [key: string]: unknown }) =>
-                req.url && HAS_URL_SECRET.test(req.url)
-                  ? { ...req, url: redactUrlSecrets(req.url), params: undefined, query: undefined }
-                  : req,
+              req: redactRequest,
             },
             genReqId: (req) =>
               (req as { headers: Record<string, string> }).headers['x-request-id'] || randomUUID(),
