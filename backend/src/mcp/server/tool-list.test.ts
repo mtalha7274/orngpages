@@ -11,6 +11,7 @@ import {
   MAX_TOOL_LIST_BYTES,
   MAX_TOOL_LIST_BYTES_WITH_BACKEND,
   TOOL_ORDER,
+  toolMeta,
 } from './mcp-server.factory';
 import { McpProjectTools } from './project.tools';
 import { McpReadTools } from './read.tools';
@@ -43,7 +44,7 @@ function listed(def: McpToolDef) {
     inputSchema: z.toJSONSchema(def.input, { io: 'input', unrepresentable: 'any' }),
     outputSchema: z.toJSONSchema(def.output, { io: 'output', unrepresentable: 'any' }),
     annotations: def.annotations,
-    _meta: { securitySchemes: [{ type: 'oauth2', scopes: [def.scope] }] },
+    _meta: toolMeta(def),
   };
 }
 

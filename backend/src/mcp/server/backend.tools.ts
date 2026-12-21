@@ -4,6 +4,7 @@ import {
   NewBackendStepSchema,
   SignInMethodSchema,
 } from '@repo/shared/backend';
+import { PRODUCT_NAME } from '@repo/shared';
 import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AppConfigService } from '../../config/app-config.service';
@@ -33,6 +34,7 @@ import { SupabaseSignInService } from '../../integrations/supabase/supabase-sign
 import { SupabaseStepsService } from '../../integrations/supabase/supabase-steps.service';
 import { backendConnectUrl, backendPageUrl, secretsPageUrl } from '../mcp-urls';
 import { asToolError } from './agent-bridge';
+import { BACKEND_CARD_URI } from './cards';
 import { mcpWriter } from './log-bridge';
 import { McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
@@ -50,6 +52,18 @@ const CHANGES_OUTSIDE = {
 };
 const MAX_TABLES = 80;
 const RECENT = 5;
+
+/** EB5.3: after the app asked the owner to open the page. */
+const OPENED = {
+  accept: {
+    message:
+      'The page is open in the owner’s browser. Once they say it’s connected, ask again here to carry on.',
+  },
+  decline: {
+    message: 'The owner didn’t want to open the page. connectUrl opens it whenever they like.',
+  },
+  cancel: { message: 'The page wasn’t opened. Give the owner connectUrl.' },
+};
 
 const Summary = z
   .string()
@@ -108,7 +122,14 @@ export class McpBackendTools {
       annotations: READS_OUTSIDE,
       ...FEATURE,
       limit: { perGrant: 30, perUser: 60, windowSeconds: 60 },
-      input: z.object({ projectId: ProjectIdSchema }),
+      card: BACKEND_CARD_URI,
+      input: z.object({
+        projectId: ProjectIdSchema,
+        connect: z
+          .boolean()
+          .default(false)
+          .describe('true: the owner wants to connect it now, so the page opens for them.'),
+      }),
       output: z.looseObject({ status: z.string(), message: z.string(), pageUrl: z.string() }),
       run: async (ctx, input) => {
         const project = await this.access.resolve(ctx, input.projectId);
@@ -116,7 +137,16 @@ export class McpBackendTools {
         const pageUrl = backendPageUrl(this.config, project.id);
         const { backend } = state;
         if (!backend) {
-          return { ...this.notConnected(ctx, project, state), pageUrl };
+          const answer = this.notConnected(ctx, project, state);
+          if (!input.connect || !answer.connectUrl) return { ...answer, pageUrl };
+          if (ctx.pages.canAsk && ctx.pages.answer === null) {
+            return {
+              kind: 'open-page' as const,
+              url: answer.connectUrl,
+              message: `Connect Supabase to “${project.name}”. ${PRODUCT_NAME} opens in your browser.`,
+            };
+          }
+          return { ...answer, ...(ctx.pages.answer ? OPENED[ctx.pages.answer] : {}), pageUrl };
         }
         const about = {
           status: backend.status,
@@ -181,7 +211,7 @@ export class McpBackendTools {
     ctx: McpCallContext,
     project: ProjectEntity,
     state: { available: boolean; canManage: boolean; blocked: string | null },
-  ) {
+  ): { status: string; message: string; connectUrl?: string } {
     if (!state.available) {
       return { status: 'not-available', message: 'Supabase can’t be connected to this project.' };
     }

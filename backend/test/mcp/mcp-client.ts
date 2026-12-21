@@ -21,12 +21,23 @@ export async function mcpClient(
   app: INestApplication,
   token: string,
   era: 'legacy' | 'modern' = 'modern',
+  /** EXTERNAL-BACKEND-PLAN EB5.3: an app that opens pages for its owner, and what the owner says to each. */
+  openPage?: (page: { url: string; message: string }) => 'accept' | 'decline' | 'cancel',
 ): Promise<Client> {
   const url = await mcpUrlFor(app);
   const client = new Client(
     { name: 'orngpages-tests', version: '1.0.0' },
-    era === 'modern' ? { versionNegotiation: { mode: { pin: '2026-07-28' } } } : {},
+    {
+      ...(era === 'modern' ? { versionNegotiation: { mode: { pin: '2026-07-28' } } } : {}),
+      ...(openPage ? { capabilities: { elicitation: { url: {} } } } : {}),
+    },
   );
+  if (openPage) {
+    client.setRequestHandler('elicitation/create', (request) => {
+      const page = request.params as { url: string; message: string };
+      return { action: openPage({ url: page.url, message: page.message }) };
+    });
+  }
   const transport = new StreamableHTTPClientTransport(url, {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
   });
