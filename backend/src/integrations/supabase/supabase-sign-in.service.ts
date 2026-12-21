@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { type SignInMethod, supabaseDashboardUrl, supabaseOrigin } from '@repo/shared/backend';
-import { Injectable, type OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import { AppConfigService } from '../../config/app-config.service';
@@ -12,7 +12,7 @@ import {
 import { previewHostSuffix, previewIdLabel } from '../../preview/preview-token';
 import type { LogWriter } from '../../project-log/project-log.service';
 import { computeLiveUrl } from '../../projects/live-url';
-import type { SupabaseApi } from './supabase-api';
+import { describeSupabaseError, type SupabaseApi } from './supabase-api';
 import {
   type ChangeRunner,
   type ReadyBackend,
@@ -53,6 +53,8 @@ const listOf = (value: unknown) =>
  */
 @Injectable()
 export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
+  private readonly logger = new Logger('supabase');
+
   constructor(
     private readonly changes: SupabaseChangesService,
     private readonly connections: SupabaseConnectionsService,
@@ -166,6 +168,18 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
     await this.connections.use(backend.connectionId, (api) =>
       this.write(api, backend, project, () => ({})),
     );
+  }
+
+  /** The same where nobody waits for an answer: the daily check tries again within the hour. */
+  async followAddressesSafely(projectId: string): Promise<void> {
+    try {
+      await this.followAddresses(projectId);
+    } catch (error) {
+      this.logger.warn(
+        `supabase.addresses_failed projectId=${projectId} ${describeSupabaseError(error)}`,
+      );
+      await this.backends.update({ projectId }, { nextCheckAt: () => 'now()' });
+    }
   }
 
   /** The addresses it has now, and what `more` asks for, in one request. */

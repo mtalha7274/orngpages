@@ -28,6 +28,7 @@ import { AssetsService } from '../assets/assets.service';
 import { SiteBuildService } from '../code/build/site-build.service';
 import { CodeStoreService } from '../code/code-store.service';
 import { extractForms } from '../code/publish/render-code-site';
+import { SupabaseSignInService } from '../integrations/supabase/supabase-sign-in.service';
 import { OrngBotIntegrationService } from '../integrations/orngbot/orngbot-integration.service';
 import { AppConfigService } from '../config/app-config.service';
 import { withTx } from '../database/with-tx';
@@ -98,6 +99,7 @@ export class DeploymentsService {
     private readonly appData: AppDataService,
     private readonly redirects: SiteRedirectsService,
     private readonly orngbot: OrngBotIntegrationService,
+    private readonly supabaseSignIn: SupabaseSignInService,
     private readonly safety: PublishSafety,
     // SHARED-DATA-PLAN SD5: absent where no log is kept; a home's publish then tells no linked project.
     @Optional() private readonly log?: ProjectLogService,
@@ -568,6 +570,8 @@ export class DeploymentsService {
         { attempts: 6, backoff: { type: 'exponential', delay: 30_000 }, removeOnComplete: true },
       );
     }
+    // EXTERNAL-BACKEND-PLAN EB6.4: visitors may sign in at the address it's live on now.
+    await this.supabaseSignIn.followAddressesSafely(project.id);
   }
 
   /** DY2.4: the data-refresh job's entry point; the same re-render as an address change. */
@@ -605,6 +609,7 @@ export class DeploymentsService {
     const dataBehind =
       Boolean(deployment.appDefinition?.schema) && deployment.dataRevision < revision;
     const hostChanged = deployment.renderedHost !== host;
+    if (hostChanged) await this.supabaseSignIn.followAddressesSafely(project.id);
     // AS1.9-AS1.11: the owner's search settings apply to the live site as soon as they're saved.
     const search = project.searchSettings ?? {};
     const searchChanged =

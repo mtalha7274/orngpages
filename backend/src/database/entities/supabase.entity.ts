@@ -97,6 +97,19 @@ export class ProjectBackendEntity extends BaseEntity {
   /** EB6.4: the project's own addresses in Supabase's allowed list, so an old one can be taken out again. */
   @Column({ type: 'jsonb', default: () => "'[]'" })
   addresses!: string[];
+
+  /** EB6.2: when the daily check looks again. */
+  @Index('IDX_project_backends_next_check')
+  @Column({ type: 'timestamptz', default: () => 'now()' })
+  nextCheckAt!: Date;
+
+  /** When its access rules were last read for the daily check. */
+  @Column({ type: 'timestamptz', nullable: true })
+  rulesCheckedAt!: Date | null;
+
+  /** The problems the owner was told about and that are still there, so each is said once. */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  reported!: string[];
 }
 
 /**

@@ -1,3 +1,4 @@
+import { BACKEND_ALERT_TITLES, type BackendAlert } from '@repo/shared/backend';
 import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import { ORDER_EMAILS_PER_DAY } from '@repo/shared/app';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
@@ -11,6 +12,7 @@ import { ProjectEntity, UserEntity } from '../database/entities';
 import { type MailMessage, type MailTransport, SEND_MAIL_JOB } from '../mail/mail-transport';
 import { MAIL_TRANSPORT } from '../mail/mail.tokens';
 import {
+  backendAlertTemplate,
   domainBrokenTemplate,
   domainConnectedTemplate,
   formMessageTemplate,
@@ -178,6 +180,18 @@ export class NotificationsProcessor extends WorkerHost {
         subject = 'Your domain needs attention';
         rendered = domainBrokenTemplate(text('hostname') ?? 'your domain');
         break;
+      case 'BACKEND_ALERT': {
+        const alert = notification.payload as BackendAlert;
+        const site = await this.projects.findOne({
+          where: { id: notification.projectId ?? '' },
+          select: { id: true, name: true },
+        });
+        // Deleted meanwhile: nothing left to fix.
+        if (!site) return;
+        subject = BACKEND_ALERT_TITLES[alert.problem];
+        rendered = backendAlertTemplate(alert, site.name, `${APP_URL}/projects/${site.id}/backend`);
+        break;
+      }
       case 'PUBLISH_FAILED':
         subject = 'Publish failed';
         rendered = publishFailedTemplate();

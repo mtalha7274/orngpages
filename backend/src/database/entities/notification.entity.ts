@@ -18,7 +18,9 @@ export type DbNotificationType =
   /** CODE-EXPORT-PLAN CE4.6: an exported form's posts are being turned away (at most one a day per reason). */
   | 'FORM_REFUSED'
   /** CODE-EXPORT-PLAN CE5.8: pushes to GitHub stopped (once per new problem; bell only, no email). */
-  | 'GITHUB_SYNC_FAILED';
+  | 'GITHUB_SYNC_FAILED'
+  /** EXTERNAL-BACKEND-PLAN EB6.2: a live app's Supabase is paused, gone, or open to strangers (once per problem). */
+  | 'BACKEND_ALERT';
 export const DB_NOTIFICATION_TYPES: DbNotificationType[] = [
   'NEW_LEAD',
   'DOMAIN_CONNECTED',
@@ -31,6 +33,7 @@ export const DB_NOTIFICATION_TYPES: DbNotificationType[] = [
   'NEW_ORDER',
   'FORM_REFUSED',
   'GITHUB_SYNC_FAILED',
+  'BACKEND_ALERT',
 ];
 
 @Entity('notifications')
