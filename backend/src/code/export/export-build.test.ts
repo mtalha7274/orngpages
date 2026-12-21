@@ -10,6 +10,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { BACKEND_CONFIG_PATH, backendConfigFile } from '@repo/shared/backend';
 import { THEME_PRESETS } from '@repo/shared/theme-presets';
 import {
   DEMO_PAGE_SECTIONS,
@@ -18,6 +19,7 @@ import {
 } from '@repo/site-components/fixtures';
 import { describe, expect, it } from 'vitest';
 import { sectionsToCode } from '../convert/sections-to-code';
+import { syncScaffold } from '../scaffold';
 import { exportTree } from './export-tree';
 
 /**
@@ -90,6 +92,42 @@ async function appFixture(): Promise<Map<string, string>> {
       },
     }),
   );
+  return files;
+}
+
+/** EB3.6: an app on its owner's Supabase: a page, one with a changing address, a function and a change that ran. */
+async function supabaseFixture(): Promise<Map<string, string>> {
+  const files = await fixture(false);
+  const manifest = JSON.parse(files.get('site.json')!) as { pages: Record<string, unknown>[] };
+  manifest.pages.push(
+    { path: '/bookings', file: 'src/pages/Bookings.tsx', title: 'Bookings', render: 'app' },
+    { path: '/bookings/:id', file: 'src/pages/Bookings.tsx', title: 'Booking', render: 'app' },
+  );
+  files.set('site.json', JSON.stringify(manifest, null, 2));
+  files.set(
+    BACKEND_CONFIG_PATH,
+    backendConfigFile('abcdefghijklmnopqrst', `sb_publishable_${'0a'.repeat(8)}`),
+  );
+  files.set(
+    'src/pages/Bookings.tsx',
+    [
+      "import { useEffect, useState } from 'react';",
+      "import { supabase } from '@/lib/supabase';",
+      '',
+      'export default function Bookings() {',
+      '  const [email, setEmail] = useState<string | null>(null);',
+      '  useEffect(() => {',
+      '    const { data } = supabase.auth.onAuthStateChange((_event, session) => setEmail(session?.user.email ?? null));',
+      '    return () => data.subscription.unsubscribe();',
+      '  }, []);',
+      "  return <p>{email ?? 'Signed out'}</p>;",
+      '}',
+      '',
+    ].join('\n'),
+  );
+  files.set('supabase/functions/hello/index.ts', "Deno.serve(() => new Response('hi'));\n");
+  files.set('supabase/migrations/20261221120000_bookings.sql', 'select 1;\n');
+  syncScaffold(files);
   return files;
 }
 
@@ -187,6 +225,43 @@ describe.skipIf(!enabled)('exported project builds (CE8.2)', () => {
         .map((file) => readFileSync(join(dir, 'dist/assets', file), 'utf8'))
         .join('');
       expect(css).toContain('--c-primary');
+    } finally {
+      if (process.env.EXPORT_BUILD_KEEP === '1') {
+        console.log(`Export kept in ${dir}`);
+      } else {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  }, 600_000);
+
+  it('app on its owner’s Supabase (EB3.6)', async () => {
+    const { files: tree, outsidePages } = await exportTree(await supabaseFixture(), {
+      projectId: PROJECT,
+      formEndpoint: `https://app.example.com/api/v1/forms/${PROJECT}`,
+      assetsBaseUrl: 'https://assets.example.com',
+    });
+    expect(outsidePages).toEqual([]);
+    const dir = mkdtempSync(join(tmpdir(), 'orngpages-export-'));
+    try {
+      for (const [path, content] of tree) {
+        mkdirSync(dirname(join(dir, path)), { recursive: true });
+        writeFileSync(join(dir, path), content);
+      }
+      writeFileSync(join(dir, '.env'), 'SITE_URL=https://example.com\n');
+      execSync('npm install --no-audit --no-fund && npm run typecheck && npm run build', {
+        cwd: dir,
+        stdio: 'inherit',
+      });
+      const read = (file: string) => readFileSync(join(dir, 'dist', file), 'utf8');
+      const script = /<script type="module" src="\/(assets\/[^"]+\.js)"><\/script>/;
+      const page = read('bookings/index.html');
+      expect(page).toContain('<div id="root">');
+      expect(read(script.exec(page)![1]!)).toContain('abcdefghijklmnopqrst.supabase.co');
+      expect(read('index.html')).not.toContain('<script');
+      expect(read('_redirects')).toBe('/bookings/:id /app-page-1/ 200\n');
+      expect(read('app-page-1/index.html')).toMatch(script);
+      expect(read('_headers')).toContain('wss://abcdefghijklmnopqrst.supabase.co');
+      expect(read('sitemap.xml')).not.toContain('bookings');
     } finally {
       if (process.env.EXPORT_BUILD_KEEP === '1') {
         console.log(`Export kept in ${dir}`);

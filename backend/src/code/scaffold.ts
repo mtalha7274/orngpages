@@ -74,7 +74,7 @@ function pageImport(file: string): string {
   return `./${file.slice('src/'.length, -'.tsx'.length)}`;
 }
 
-function appSource(manifest: SiteManifest | null): string {
+function appSource(manifest: SiteManifest | null, supabase: boolean): string {
   const pages = manifest?.pages ?? [];
   const imports = pages.map(
     (page, index) => `import Page${index} from '${pageImport(page.file)}';`,
@@ -101,9 +101,21 @@ function currentPath(): string {
   return inside.replace(/\\/+$/, '') || '/';
 }
 
-export default function App() {
+${
+  supabase
+    ? `/** The page whose address has changing parts (\`/bookings/:id\`) and fits this path. */
+function dynamicPage(path: string): string | undefined {
+  return Object.keys(pages).find(
+    (route) =>
+      route.includes(':') && new RegExp(\`^\${route.replaceAll(/:[^/]+/g, '[^/]+')}$\`).test(path),
+  );
+}
+
+`
+    : ''
+}export default function App() {
   const path = currentPath();
-  const Page = pages[path] ?? pages['/']!;
+  const Page = pages[path] ?? ${supabase ? "pages[dynamicPage(path) ?? '/']" : "pages['/']"}!;
   return (
     <SiteRoot manifest={site} path={path} basePath={BASE_PATH} formEndpoint={FORM_ENDPOINT}>
       <Layout>
@@ -300,7 +312,7 @@ export function scaffoldFiles(files: ReadonlyMap<string, string>): Record<string
     'vite.config.ts': viteConfig(tailwind),
     'tsconfig.json': TSCONFIG,
     'src/main.tsx': mainSource(files),
-    'src/App.tsx': appSource(manifest),
+    'src/App.tsx': appSource(manifest, backendOf(files) !== null),
   };
   return generated;
 }

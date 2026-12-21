@@ -15,6 +15,7 @@ import {
   appTypesDeclaration,
   SECRET_NAME_RE,
 } from '@repo/shared/app';
+import { backendOf } from '@repo/shared/backend';
 import { themeToCss } from '@repo/site-components';
 import { initialsSvg } from '../../seo/render/favicons';
 import {
@@ -43,7 +44,8 @@ import {
   headersFile,
   NETLIFY_TOML,
   NVMRC,
-  PRERENDER_SCRIPT,
+  prerenderScript,
+  browserPages,
   staticPages,
 } from './templates';
 
@@ -222,7 +224,13 @@ export async function exportTree(
   ).flatMap((collection) =>
     typeof collection?.pages?.path === 'string' ? [collection.pages.path] : [],
   );
-  const staticPaths = new Set(staticPages(manifest).map((page) => page.path));
+  // EXTERNAL-BACKEND-PLAN EB3.6: an app on its owner's own Supabase runs anywhere, app pages included.
+  const backend = backendOf(input);
+  const staticPaths = new Set(
+    [...staticPages(manifest), ...browserPages(manifest, backend !== null)].map(
+      (page) => page.path,
+    ),
+  );
   const outsidePages = [
     ...manifest.pages.filter((page) => !staticPaths.has(page.path)).map((page) => page.path),
     ...recordPages,
@@ -242,8 +250,8 @@ export async function exportTree(
     ...(schema?.success
       ? { [`${GENERATED_SRC_DIR}/app.d.ts`]: appTypesDeclaration(schema.data) }
       : {}),
-    'src/entry-server.tsx': entryServerSource(manifest, theme),
-    'scripts/prerender.mjs': PRERENDER_SCRIPT,
+    'src/entry-server.tsx': entryServerSource(manifest, theme, backend !== null),
+    'scripts/prerender.mjs': prerenderScript(backend !== null),
     [README_PATH]: exportReadme({
       manifest,
       tailwind,
@@ -253,12 +261,13 @@ export async function exportTree(
       hasApp,
       ownReadme,
       secretNames,
+      supabaseRef: backend?.ref,
     }),
     '.gitignore': GITIGNORE,
     '.env.example': envExample(options.formEndpoint, secretNames),
     '.nvmrc': NVMRC,
     'netlify.toml': NETLIFY_TOML,
-    'public/_headers': headersFile(options.formEndpoint, options.assetsBaseUrl),
+    'public/_headers': headersFile(options.formEndpoint, options.assetsBaseUrl, backend?.ref),
     'public/favicon.svg': `${initialsSvg(manifest.name, theme)}\n`,
   };
   for (const [path, content] of Object.entries(generated)) {

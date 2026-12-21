@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { envGroups } from '../../config/env.schema';
 import { siteComponentsDir } from '../build/vendor';
 import { bundleExportNames, KIT_DIR, loadKitExport, standaloneDeclarations } from './kit';
-import { EXPORT_DEPENDENCIES, EXPORT_DEV_DEPENDENCIES } from './pins';
+import { EXPORT_DEPENDENCIES, EXPORT_DEV_DEPENDENCIES, SUPABASE_JS_VERSION } from './pins';
 
 /** CODE-EXPORT-PLAN CE2.1, CE2.11: the exported kit, and that it carries nothing private. */
 
@@ -113,6 +113,7 @@ describe('export pins (CE2.3)', () => {
       Object.keys(EXPORT_DEPENDENCIES).map((name) => [name, installed(name, kit)]),
     );
     expect(runtime).toEqual(EXPORT_DEPENDENCIES);
+    expect(installed('@supabase/supabase-js', kit)).toBe(SUPABASE_JS_VERSION);
     const frontend = join(kit, '../../frontend');
     // The toolchain as the dashboard builds with it (tailwindcss as the site build compiles it).
     const tools = Object.fromEntries(

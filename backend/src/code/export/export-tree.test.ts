@@ -22,7 +22,7 @@ import {
 } from './export-links';
 import { exportTree, type ExportTreeOptions, swapTailwindImport } from './export-tree';
 import { findImageRefs, ownAssetKey } from './images';
-import { PRERENDER_SCRIPT } from './templates';
+import { prerenderScript } from './templates';
 import { isSafeEntryName, zipTree } from './zip';
 
 /** CODE-EXPORT-PLAN CE8.1, CE8.7: the exported tree and the download's security checks. */
@@ -350,7 +350,7 @@ describe('prerender script (CE2.4)', () => {
   it('is valid JavaScript', () => {
     const dir = mkdtempSync(join(tmpdir(), 'export-prerender-'));
     try {
-      writeFileSync(join(dir, 'prerender.mjs'), PRERENDER_SCRIPT);
+      writeFileSync(join(dir, 'prerender.mjs'), prerenderScript());
       expect(() =>
         execFileSync(process.execPath, ['--check', join(dir, 'prerender.mjs')]),
       ).not.toThrow();
