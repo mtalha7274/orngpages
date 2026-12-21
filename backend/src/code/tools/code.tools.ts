@@ -1,4 +1,5 @@
 import { OrngBotIntegrationService } from '../../integrations/orngbot/orngbot-integration.service';
+import { backendOf } from '@repo/shared/backend';
 import { isCodeFilePath, THEME_PATH, ThemeSchema, withAccessibleContrast } from '@repo/shared';
 import {
   type AddPageInput,
@@ -434,7 +435,10 @@ export class LayoutExamplesTool implements IAgentTool<LayoutExamplesInput> {
   /** AQ1.1: every variant's code (a type's examples run to 13,000 characters). */
   readonly maxResultChars = 40_000;
 
-  constructor(private readonly orngbot: OrngBotIntegrationService) {}
+  constructor(
+    private readonly orngbot: OrngBotIntegrationService,
+    private readonly store: CodeStoreService,
+  ) {}
 
   label(): string {
     return 'Looking at layouts…';
@@ -448,6 +452,7 @@ export class LayoutExamplesTool implements IAgentTool<LayoutExamplesInput> {
         ...legalPageExamples(ctx.project.siteSettings, {
           // ORNGBOT-APP-PLAN BA7: the OrngBot popup is on this site.
           assistant: Boolean(await this.orngbot.forRender(ctx.project)),
+          supabase: backendOf(await this.store.readFiles(ctx.project.id)) !== null,
         }),
       };
     }

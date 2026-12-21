@@ -29,6 +29,10 @@ export const PLATFORM_FACTS = [
 export const ASSISTANT_FACT =
   'Chat assistant: what the visitor types in the chat, and the page they asked from, is sent to an AI service that answers from the business’s own information; the AI providers used keep none of it. The business can read the chats; they are deleted after 90 days. A message left in the chat (name, email, message) goes to the business like the contact form. The chat keeps a random code in the visitor’s browser so the conversation carries on from page to page; no cookies. Answers come from AI and can be wrong. When the chat is opened, Cloudflare Turnstile may check in the background that the visitor is a person; it sets no tracking cookies.';
 
+/** EXTERNAL-BACKEND-PLAN EB7.3: added for a site whose app is on its owner's Supabase. */
+export const SUPABASE_FACT =
+  'Accounts and what visitors save in the app: kept in the business’s own database and file storage at Supabase, in the region the business chose. The visitor’s browser talks to Supabase directly. Signing in keeps a sign-in token in the visitor’s browser (local storage, no cookies) until they sign out. Sign-in emails go to the visitor’s address and hold only a link or a code. The business can see and delete accounts and data. Anything else the app sends data to (payments, texts, an AI) has to be named by the owner.';
+
 /** Marked like every other missing fact, so the dashboard lists it for the owner to fill in (`placeholders.ts`). */
 const PLACEHOLDER = (what: string) => `<span data-placeholder="true">Add ${what}</span>`;
 
@@ -61,8 +65,21 @@ const ASSISTANT_SECTION = `
           automated traffic out. It sets no tracking cookies.
         </p>`;
 
+/** The privacy page's part about accounts, for an app on its owner's Supabase. */
+const SUPABASE_SECTION = `
+        <h2>Your account and what you save</h2>
+        <p>
+          If you make an account, we keep your email address and what you save in the app. It's stored in our own
+          database at Supabase, and we can see it. Signing in keeps a sign-in token in your browser until you sign
+          out. We email you only to sign you in or about your account. Ask us to delete your account and we delete
+          what you saved with it.
+        </p>`;
+
 /** T5.1: a plain privacy page, from the facts above and the site's own details, as code to adapt. */
-function privacyCode(settings: SiteSettings, assistant: boolean): string {
+function privacyCode(
+  settings: SiteSettings,
+  { assistant = false, supabase = false }: SiteExtras,
+): string {
   const name = text(settings.businessName);
   return `export default function PrivacyPolicy() {
   return (
@@ -83,13 +100,13 @@ function privacyCode(settings: SiteSettings, assistant: boolean): string {
           We count visits to this site without cookies: which pages are viewed, where visits come from (for example a
           search engine or a social site), the country, and the type of device. We don't store your IP address or
           anything else that identifies you, and nothing is stored on your device. This site has no advertising.
-        </p>${assistant ? ASSISTANT_SECTION : ''}
+        </p>${supabase ? SUPABASE_SECTION : ''}${assistant ? ASSISTANT_SECTION : ''}
         <h2>Services this site uses</h2>
         <ul>
           <li>Our website platform hosts the site, and Cloudflare delivers it.</li>
           <li>Fonts load from Google Fonts.</li>
           <li>Photos may load from Pexels.</li>
-          <li>The map loads from Google Maps only if you choose to show it.</li>${assistant ? '\n          <li>The chat sends your messages to an AI service to answer them, and may use Cloudflare Turnstile to check you’re a person.</li>' : ''}
+          <li>The map loads from Google Maps only if you choose to show it.</li>${supabase ? '\n          <li>Supabase stores accounts and what you save in the app.</li>' : ''}${assistant ? '\n          <li>The chat sends your messages to an AI service to answer them, and may use Cloudflare Turnstile to check you’re a person.</li>' : ''}
         </ul>
         <h2>How long we keep it</h2>
         <p>${PLACEHOLDER('how long you keep enquiries, e.g. "up to 2 years"')}</p>
@@ -139,13 +156,21 @@ function termsCode(settings: SiteSettings): string {
 
 export const LEGAL_PAGE_TYPE = 'legal-page';
 
+/** What this site has beyond every site's own facts. */
+interface SiteExtras {
+  /** The chat assistant is on (OB10.5). */
+  assistant?: boolean;
+  /** Its app is on the owner's Supabase (EXTERNAL-BACKEND-PLAN EB7.3). */
+  supabase?: boolean;
+}
+
 /**
- * `layout_examples` with type `legal-page`: both pages, and the platform facts to state. `assistant`: the project has
- * the chat assistant on (OB10.5); without it the output is what it always was.
+ * `layout_examples` with type `legal-page`: both pages, and the platform facts to state. Without extras the output is
+ * what it always was.
  */
 export function legalPageExamples(
   settings: SiteSettings,
-  options: { assistant?: boolean } = {},
+  extras: SiteExtras = {},
 ): {
   examples: { variant: string; description: string; code: string }[];
   platformFacts: string;
@@ -156,7 +181,7 @@ export function legalPageExamples(
       {
         variant: 'privacy',
         description: 'Privacy policy page (e.g. /privacy), one section file',
-        code: privacyCode(settings, options.assistant === true),
+        code: privacyCode(settings, extras),
       },
       {
         variant: 'terms',
@@ -164,7 +189,11 @@ export function legalPageExamples(
         code: termsCode(settings),
       },
     ],
-    platformFacts: options.assistant ? `${PLATFORM_FACTS}\n${ASSISTANT_FACT}` : PLATFORM_FACTS,
+    platformFacts: [
+      PLATFORM_FACTS,
+      ...(extras.supabase ? [SUPABASE_FACT] : []),
+      ...(extras.assistant ? [ASSISTANT_FACT] : []),
+    ].join('\n'),
     rules:
       'Use the site’s language and look (keep the theme’s classes). State only the platform facts above and what the owner told you; anything else only the owner knows stays a marked placeholder (data-placeholder, as in the examples). Add each page with add_page (inNav: false) and link both from the footer. In your reply, say these are a starting template, not legal advice.',
   };
