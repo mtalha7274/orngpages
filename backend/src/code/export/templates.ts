@@ -1,5 +1,6 @@
 import { PRODUCT_NAME, type SiteManifest, type Theme } from '@repo/shared';
 import { EMBED_FRAME_ORIGINS } from '@repo/shared/app';
+import { supabaseDashboardUrl, supabaseOrigin } from '@repo/shared/backend';
 import { googleFontsUrl } from '@repo/site-components';
 import { SSR_OUT_DIR } from '../scaffold';
 import { EXPORT_NODE_VERSION } from './pins';
@@ -41,16 +42,27 @@ export function staticPages(manifest: SiteManifest): SiteManifest['pages'] {
   return manifest.pages.filter((page) => page.render !== 'app' && !page.path.includes(':'));
 }
 
+/**
+ * EXTERNAL-BACKEND-PLAN EB3.6: the pages an app on its owner's own Supabase runs in the browser. They work anywhere,
+ * since what they need is on Supabase; a built-in app's pages need the platform, so those stay out.
+ */
+export function browserPages(manifest: SiteManifest, supabase: boolean): SiteManifest['pages'] {
+  return supabase ? manifest.pages.filter((page) => page.render === 'app') : [];
+}
+
 /** `src/entry-server.tsx`: what `scripts/prerender.mjs` renders. */
-export function entryServerSource(manifest: SiteManifest, theme: Theme): string {
+export function entryServerSource(manifest: SiteManifest, theme: Theme, supabase = false): string {
   const pages = staticPages(manifest);
   const imports = pages.map(
     (page, index) =>
       `import Page${index} from './${page.file.slice('src/'.length, -'.tsx'.length)}';`,
   );
   return `// ${GENERATED}
-// \`npm run build\` renders each page below to static HTML (scripts/prerender.mjs). Pages that need ${PRODUCT_NAME}
-// (sign-in, records, app pages) are left out: see README.md.
+// \`npm run build\` renders each page below to static HTML (scripts/prerender.mjs). ${
+    supabase
+      ? 'The app pages run in the browser:\n// src/App.tsx shows them, and here they only get their header and footer.'
+      : `Pages that need ${PRODUCT_NAME}\n// (sign-in, records, app pages) are left out: see README.md.`
+  }
 import { SiteRoot } from '@orngpages/site-kit';
 import type { ComponentType, ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -82,7 +94,16 @@ export function renderPage(path: string): string {
   }
   return inLayout(path, <Page />);
 }
-
+${
+  supabase
+    ? `
+/** What an app page shows until its code runs: the site's header and footer. */
+export function renderShell(path: string): string {
+  return inLayout(path, null);
+}
+`
+    : ''
+}
 /** The 404 and thank-you pages: the site's header and footer around a short message. */
 export function renderMessage(path: string, title: string, text: string): string {
   return inLayout(
@@ -102,7 +123,7 @@ export function renderMessage(path: string, title: string, text: string): string
 }
 
 /** `scripts/prerender.mjs` (CE2.4): static HTML per page, 404, thank-you, sitemap and robots, from the SSR build. */
-export const PRERENDER_SCRIPT = `// ${GENERATED}
+export const prerenderScript = (supabase = false): string => `// ${GENERATED}
 // \`npm run build\` runs this after Vite's two builds. It writes dist/<page>/index.html for every page in site.json,
 // plus 404.html, thank-you/index.html (where the lead forms return), sitemap.xml and robots.txt.
 //
@@ -123,7 +144,7 @@ const entry = readdirSync(SSR_DIR).find((name) => /^entry-server\\.m?js$/.test(n
 if (!entry) {
   throw new Error(\`\${SSR_DIR}/entry-server.js is missing: run npm run build.\`);
 }
-const { pages, site, basePath, fontsUrl, renderPage, renderMessage } = await import(
+const { pages, site, basePath, fontsUrl, renderPage, renderMessage${supabase ? ', renderShell' : ''} } = await import(
   pathToFileURL(join(SSR_DIR, entry)).href
 );
 
@@ -176,7 +197,7 @@ function withBase(html) {
 
 const home = site.pages.find((page) => page.path === '/');
 
-function documentHtml({ path, title, description, image, noindex, body }) {
+function documentHtml({ path, title, description, image, noindex, body${supabase ? ', script' : ''} }) {
   const url = siteUrl ? \`\${siteUrl}\${path === '/' ? '/' : path}\` : '';
   const head = [
     '<meta charset="utf-8"/>',
@@ -198,7 +219,7 @@ function documentHtml({ path, title, description, image, noindex, body }) {
     \`<link rel="stylesheet" href="\${escape(fontsUrl)}"/>\`,
     ...styles.map((file) => \`<link rel="stylesheet" href="\${base}/\${file}"/>\`),
   ].join('');
-  return \`<!doctype html><html lang="\${escape(site.locale ?? 'en')}"><head>\${head}</head><body>\${withBase(body)}</body></html>\\n\`;
+  return \`<!doctype html><html lang="\${escape(site.locale ?? 'en')}"><head>\${head}</head><body>\${withBase(body)}${supabase ? `\${script ?? ''}` : ''}</body></html>\\n\`;
 }
 
 function write(file, content) {
@@ -231,7 +252,41 @@ for (const page of site.pages) {
   );
   rendered.push(page.path);
 }
-const message = (path, title, text, pageTitle) =>
+${
+  supabase
+    ? `
+// App pages run in the browser: their header and footer first, then the app's own code (src/main.tsx).
+const main = Object.values(viteManifest).find((chunk) => chunk.isEntry)?.file;
+const script = \`<script type="module" src="\${base}/\${main}"></script>\`;
+const redirects = [];
+for (const page of site.pages.filter((entry) => entry.render === 'app')) {
+  const dynamic = page.path.includes(':');
+  const name = dynamic ? \`app-page-\${redirects.length + 1}\` : page.path.slice(1);
+  if (dynamic) {
+    redirects.push(\`\${base}\${page.path} \${base}/\${name}/ 200\`);
+  }
+  write(
+    page.path === '/' ? 'index.html' : \`\${name}/index.html\`,
+    documentHtml({
+      path: page.path,
+      title: page.title,
+      description: description(page),
+      image: page.ogImage ?? home?.ogImage,
+      noindex: page.path !== '/',
+      body: \`<div id="root">\${renderShell(page.path)}</div>\`,
+      script,
+    }),
+  );
+  if (page.path === '/') {
+    rendered.push('/');
+  }
+}
+if (redirects.length > 0) {
+  write('_redirects', \`\${redirects.join('\\n')}\\n\`);
+}
+`
+    : ''
+}const message = (path, title, text, pageTitle) =>
   documentHtml({
     path,
     title: \`\${pageTitle} | \${site.name}\`,
@@ -256,15 +311,19 @@ if (siteUrl) {
 }
 write('robots.txt', \`User-agent: *\\nAllow: /\\n\${siteUrl ? \`Sitemap: \${siteUrl}/sitemap.xml\\n\` : ''}\`);
 
-// The pages are static: the browser bundle Vite made for \`npm run dev\` isn't used by any of them.
+${
+  supabase
+    ? ''
+    : `// The pages are static: the browser bundle Vite made for \`npm run dev\` isn't used by any of them.
 for (const file of readdirSync('dist/assets')) {
   if (file.endsWith('.js')) {
     rmSync(join('dist/assets', file));
   }
 }
-rmSync('dist/.vite', { recursive: true, force: true });
+`
+}rmSync('dist/.vite', { recursive: true, force: true });
 console.log(\`Rendered \${rendered.length} page\${rendered.length === 1 ? '' : 's'} to dist/.\`);
-`;
+${supabase ? '// The Supabase client may still hold a timer: everything is written.\nprocess.exit(0);\n' : ''}`;
 
 export const GITIGNORE = `node_modules/
 dist/
@@ -304,7 +363,12 @@ export const NETLIFY_TOML = `[build]
 `;
 
 /** CE2.7: the live site's security headers (Netlify and Cloudflare Pages read `_headers`; Vite copies `public/`). */
-export function headersFile(formEndpoint: string, assetsBaseUrl: string): string {
+export function headersFile(
+  formEndpoint: string,
+  assetsBaseUrl: string,
+  supabaseRef?: string,
+): string {
+  const supabase = supabaseRef ? supabaseOrigin(supabaseRef) : null;
   const formOrigin = new URL(formEndpoint).origin;
   const assets = assetsBaseUrl.endsWith('/') ? assetsBaseUrl : `${assetsBaseUrl}/`;
   const csp = [
@@ -312,7 +376,13 @@ export function headersFile(formEndpoint: string, assetsBaseUrl: string): string
     `script-src 'self' https://challenges.cloudflare.com`,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
     `font-src https://fonts.gstatic.com`,
-    `img-src 'self' data: ${assets} https://images.pexels.com`,
+    `img-src 'self' data: ${assets} https://images.pexels.com${supabase ? ` ${supabase}` : ''}`,
+    ...(supabase
+      ? [
+          `media-src 'self' ${supabase}`,
+          `connect-src 'self' ${supabase} ${supabase.replace(/^https:/, 'wss:')}`,
+        ]
+      : []),
     `frame-src ${EMBED_FRAME_ORIGINS.join(' ')} https://challenges.cloudflare.com`,
     `form-action 'self' ${formOrigin}`,
     `frame-ancestors 'none'`,
@@ -336,6 +406,36 @@ export interface ReadmeInput {
   ownReadme: boolean;
   /** CE6.2: the project's secret names (never values). */
   secretNames?: readonly string[];
+  /** EXTERNAL-BACKEND-PLAN EB3.6: the app's own Supabase project. */
+  supabaseRef?: string;
+}
+
+/** EB3.6: what a copy of an app on its owner's Supabase needs to know. */
+function supabaseReadme(input: ReadmeInput): string {
+  const dynamic = input.manifest.pages.filter(
+    (page) => page.render === 'app' && page.path.includes(':'),
+  );
+  return `
+## Your Supabase project
+
+Sign-in, data, files and functions are in [your own Supabase project](${supabaseDashboardUrl(input.supabaseRef!)}), and this copy uses that
+same project: people keep their accounts and see the same data on both sites. \`src/lib/supabase.ts\` names it.
+
+- **Sign-in on the new address:** in Supabase, under Authentication, URL Configuration, set the Site URL to the new
+  address and add it to the Redirect URLs. Until then, sign-in links lead back to the old one.
+- **Sign-in emails** may be sent by ${PRODUCT_NAME}. Before you delete the project there, disconnect Supabase from it and
+  add your own email sender in Supabase, under Authentication, Emails.
+- **The database and functions** are in \`supabase/\`. With the [Supabase CLI](https://supabase.com/docs/guides/cli):
+  \`supabase link --project-ref ${input.supabaseRef}\`, then \`supabase db push\` or \`supabase functions deploy\`. The values of
+  the functions' secrets are only in Supabase.
+${
+  dynamic.length > 0
+    ? `- **Pages with a changing address** (${dynamic.map((page) => `\`${page.path}\``).join(', ')}) need the host to send those
+  addresses to one file. The build writes \`dist/_redirects\`, which Netlify and Cloudflare Pages follow; on another
+  host, add the same rules.
+`
+    : ''
+}`;
 }
 
 /** CE2.7, CE2.10: the export's README. */
@@ -346,6 +446,10 @@ export function exportReadme(input: ReadmeInput): string {
       : '';
   const data = input.hasApp
     ? `\nLists that show your records (products, menu items) are empty in this copy: the records live on ${PRODUCT_NAME}.\nDownload them from ${PRODUCT_NAME} as CSV or JSON.\n`
+    : '';
+  const backend = input.supabaseRef ? supabaseReadme(input) : '';
+  const folder = input.supabaseRef
+    ? '| `supabase/` | The database changes that ran, the functions and the settings the Supabase CLI reads. |\n'
     : '';
   const secrets =
     (input.secretNames?.length ?? 0) > 0
@@ -380,7 +484,9 @@ cp .env.example .env   # then fill in SITE_URL
 npm run build
 \`\`\`
 
-\`dist/\` then holds one HTML file per page, plus the CSS and images: no JavaScript, like the live site. Upload that
+\`dist/\` then holds one HTML file per page, plus the CSS and images${
+    input.supabaseRef ? ', and the code of its app pages' : ': no JavaScript, like the live site'
+  }. Upload that
 folder anywhere. \`npm run preview\` shows the built site.
 
 **Build only code you trust.** The build runs the site's code on your computer (with Node's permission model: it can
@@ -410,7 +516,7 @@ Set \`SITE_URL\` on the host too (or in \`.env\`), so each page's canonical addr
 **Lead forms keep working.** They post to ${PRODUCT_NAME} (\`VITE_FORM_ENDPOINT\` in \`.env\`), and the leads arrive as
 before, even if you unpublish the ${PRODUCT_NAME} copy, as long as the project exists. Add the new site's address to the
 forms' allowed sites in ${PRODUCT_NAME} first; a form posted from anywhere else is refused.
-${outside}${data}${secrets}${images}
+${outside}${data}${secrets}${backend}${images}
 ## Files
 
 | Path | What it is |
@@ -422,7 +528,7 @@ ${outside}${data}${secrets}${images}
 | \`src/entry-server.tsx\`, \`scripts/prerender.mjs\` | How \`npm run build\` renders each page to HTML. |
 | \`src/orngpages/\` | Generated: the theme as CSS${input.tailwind ? ', the Tailwind setup' : ''} and the settings \`.env\` changes. |
 | \`orngpages/site-kit/\` | \`@orngpages/site-kit\`, the components the site uses (\`LeadForm\`, \`Icon\`, \`Link\`…). MIT licence. |
-${input.ownReadme ? '| `docs/README.md` | The notes that were in this project on ' + PRODUCT_NAME + '. |\n' : ''}
+${folder}${input.ownReadme ? '| `docs/README.md` | The notes that were in this project on ' + PRODUCT_NAME + '. |\n' : ''}
 The files that say "generated" at the top are rewritten by each export; change them freely here, but a new download
 from ${PRODUCT_NAME} brings back its own copies.
 ${
