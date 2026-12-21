@@ -11,6 +11,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { CodeStoreService } from '../code/code-store.service';
 import type { ProjectEntity } from '../database/entities';
+import { backendModeOf } from '@repo/shared/backend';
 import { sitePlaceholders } from '../code/placeholders';
 import { StoreOwnerService } from '../apps/store/store-owner.service';
 import { AppRecordsService } from '../apps/app-records.service';
@@ -180,6 +181,13 @@ export class PublishReadinessService {
     }
     // EXTERNAL-BACKEND-PLAN EB4.7: an owner's own Supabase, tried as a stranger before it goes live.
     const backend = await this.backend.check(project);
+    if (!backend && backendModeOf(await this.code.readFiles(project.id)) === 'supabase') {
+      warnings.push({
+        code: 'SUPABASE_NOT_CONNECTED',
+        message:
+          'Your pages use a Supabase project that isn’t connected here any more, so who can see its data wasn’t checked.',
+      });
+    }
     if (backend) {
       blocking.push(...backend.blocking);
       warnings.push(...backend.warnings);

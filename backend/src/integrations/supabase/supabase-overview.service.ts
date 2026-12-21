@@ -1,16 +1,20 @@
-import type { SignInMethod, TableAccess } from '@repo/shared/backend';
+import type { BackendOverviewDto, SignInMethod, TableAccess } from '@repo/shared/backend';
 import { Injectable, Logger } from '@nestjs/common';
 import { CodeStoreService } from '../../code/code-store.service';
 import type { BackendChangeEntity, BackendStepEntity } from '../../database/entities';
 import { SiteSecretsService } from '../../secrets/site-secrets.service';
 import { type Catalog, type CatalogProblem, catalogProblems, tableAccess } from './gate/catalog';
 import { describeSupabaseError, type SupabaseApi } from './supabase-api';
-import { type ReadyBackend, SupabaseChangesService } from './supabase-changes.service';
+import {
+  BackendNotReady,
+  type ReadyBackend,
+  SupabaseChangesService,
+} from './supabase-changes.service';
 import { SupabaseConnectionsService } from './supabase-connections.service';
 import { SupabaseDatabaseService } from './supabase-database.service';
 import { type FunctionState, SupabaseFunctionsService } from './supabase-functions.service';
 import { GOOGLE_STEP } from './supabase-sign-in.service';
-import { SupabaseStepsService } from './supabase-steps.service';
+import { SupabaseStepsService, toBackendStep } from './supabase-steps.service';
 
 export interface SignInState {
   email: boolean;
@@ -88,6 +92,40 @@ export class SupabaseOverviewService {
       return typeof row?.people === 'number' ? row.people : null;
     } catch (error) {
       this.logger.warn(`supabase.accounts_failed ${describeSupabaseError(error)}`);
+      return null;
+    }
+  }
+
+  /** For the Backend page: what's there now when Supabase answers, and the owner's checklist always. */
+  async page(projectId: string): Promise<BackendOverviewDto> {
+    const now = await this.now(projectId);
+    // After it: seeing Google sign-in on ticks off its step.
+    const steps = (await this.steps.list(projectId)).map(toBackendStep);
+    return { now, steps };
+  }
+
+  private async now(projectId: string): Promise<BackendOverviewDto['now']> {
+    try {
+      const found = await this.read(projectId, await this.changes.ready(projectId));
+      return {
+        access: found.access,
+        problems: found.problems.map((row) => row.message),
+        functions: found.functions.map(({ name, access, schedule, state, deployedAt }) => ({
+          name,
+          access,
+          schedule,
+          state,
+          deployedAt,
+        })),
+        signIn: found.signIn,
+        accounts: found.accounts,
+      };
+    } catch (error) {
+      if (!(error instanceof BackendNotReady)) {
+        this.logger.warn(
+          `supabase.overview_failed projectId=${projectId} ${describeSupabaseError(error)}`,
+        );
+      }
       return null;
     }
   }

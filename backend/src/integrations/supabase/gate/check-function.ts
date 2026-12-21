@@ -1,5 +1,10 @@
 import { posix } from 'node:path';
-import { functionOfPath, holdsSupabaseSecret, SUPABASE_FUNCTIONS_DIR } from '@repo/shared/backend';
+import {
+  type FunctionAccess,
+  functionOfPath,
+  holdsSupabaseSecret,
+  SUPABASE_FUNCTIONS_DIR,
+} from '@repo/shared/backend';
 import { looksLikeSecret } from '@repo/shared/mcp';
 import { build, type Loader, transform } from 'esbuild';
 
@@ -8,10 +13,6 @@ import { build, type Loader, transform } from 'esbuild';
  * own files, `_shared` and pinned packages, name the keys it reads, and hold none. What it does with full rights or a
  * key can't be proven from here: that's why the owner is asked the first time.
  */
-
-/** Who may call it. `schedule`: our own timer, by a key only the timer and the function know. */
-export const FUNCTION_ACCESSES = ['signed-in', 'public', 'webhook', 'schedule'] as const;
-export type FunctionAccess = (typeof FUNCTION_ACCESSES)[number];
 
 /** The key a scheduled call carries, and the header it's in. */
 export const SCHEDULE_KEY = 'SCHEDULE_KEY';

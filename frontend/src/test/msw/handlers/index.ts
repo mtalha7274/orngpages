@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'msw';
 import { assetHandlers } from './assets';
 import { authHandlers } from './auth';
+import { backendHandlers } from './backend';
 import { billingHandlers } from './billing';
 import { contactHandlers } from './contacts';
 import { agentHandlers } from './agent';
@@ -26,4 +27,5 @@ export const handlers: RequestHandler[] = [
   ...billingHandlers,
   ...mcpConnectHandlers,
   ...platformHandlers,
+  ...backendHandlers,
 ];

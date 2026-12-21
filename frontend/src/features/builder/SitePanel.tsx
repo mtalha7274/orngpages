@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { CapabilityPalette } from '@/features/capabilities/CapabilityPalette';
 import { CAPABILITY_ICONS, SETTINGS_ICON } from '@/features/capabilities/capability-icons';
+import { SUPABASE_ICON } from '@/features/backend/SupabaseMark';
+import { useHasBackendPage } from '@/features/backend/use-backend-page';
 import { CAPABILITY_UI } from '@/features/capabilities/capability-ui';
 import { SideResizeHandle } from '@/features/app-shell/SideResizeHandle';
 import { sideScaleStyle, useSideWidthStore } from '@/features/app-shell/side-width-store';
@@ -66,6 +68,7 @@ export function SitePanel({ projectId }: SitePanelProps) {
       canOpenPanelTab(project, CAPABILITY_UI[id].path),
   );
   const canAdd = can(project, 'code');
+  const backendPage = useHasBackendPage(projectId);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -91,6 +94,20 @@ export function SitePanel({ projectId }: SitePanelProps) {
           <PanelIcon src={SETTINGS_ICON} />
           Settings
         </NavLink>
+        {backendPage && (
+          <NavLink
+            to={`${base}/backend`}
+            className={({ isActive }) =>
+              cn(
+                tabClass({ isActive }),
+                'motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in',
+              )
+            }
+          >
+            <PanelIcon src={SUPABASE_ICON} />
+            Backend
+          </NavLink>
+        )}
         {views.length > 0 && (
           <span className="hidden px-2.5 pt-3 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase md:block">
             Capabilities

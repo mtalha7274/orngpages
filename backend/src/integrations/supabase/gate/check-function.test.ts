@@ -1,5 +1,6 @@
+import type { FunctionAccess } from '@repo/shared/backend';
 import { describe, expect, it } from 'vitest';
-import { checkFunction, type FunctionAccess, scheduleRefusal } from './check-function';
+import { checkFunction, scheduleRefusal } from './check-function';
 
 const HELLO = `import { withSupabase } from 'npm:@supabase/server@1';
 export default { fetch: withSupabase({ auth: 'user' }, async (_req, ctx) => {
