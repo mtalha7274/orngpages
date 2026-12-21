@@ -14,12 +14,16 @@ import {
   PROJECT_SECRET_LABELS,
   runAccessTests,
   SECRET_NAME_RE,
+  SECRET_SHARED_ERROR,
+  type SaveSecretResult,
 } from '@repo/shared/app';
 import { MessageStore } from '../agent/messages/message-store';
 import { NoImpersonation } from '../auth/no-impersonation.decorator';
+import { SupabaseSecretsService } from '../integrations/supabase/supabase-secrets.service';
 import { isManagedSecret, SiteSecretsService } from '../secrets/site-secrets.service';
 import {
   BadRequestException,
+  ConflictException,
   Body,
   Controller,
   Delete,
@@ -89,6 +93,7 @@ export class AppOwnerController {
     private readonly messages: MessageStore,
     private readonly orders: OrdersTableService,
     private readonly log: ProjectLogService,
+    private readonly backendSecrets: SupabaseSecretsService,
   ) {}
 
   /** The store's orders, shown as a Database table (unless the schema has an `orders` table of its own). */
@@ -143,7 +148,7 @@ export class AppOwnerController {
     @CurrentUser() user: CurrentUserPayload,
     @Param('name') name: string,
     @Body() body: SaveSecretRequestDto,
-  ): Promise<{ hint: string | null }> {
+  ): Promise<SaveSecretResult> {
     if (!SECRET_NAME_RE.test(name)) {
       throw new BadRequestException({
         code: 'INVALID_SECRET_NAME',
@@ -156,6 +161,7 @@ export class AppOwnerController {
     };
     const exists = await this.secrets.exists(project.id, name);
     let hint: string | null = null;
+    let backend: SaveSecretResult['backend'] = null;
     if (body.value !== undefined) {
       if (!exists && (await this.secrets.count(project.id)) >= MAX_PROJECT_SECRETS) {
         throw new UnprocessableEntityException({
@@ -164,10 +170,21 @@ export class AppOwnerController {
         });
       }
       this.secrets.assertAvailable();
+      if (
+        !exists &&
+        !body.replaceShared &&
+        (await this.backendSecrets.replacesAnothers(project, name))
+      ) {
+        throw new ConflictException({
+          code: SECRET_SHARED_ERROR,
+          message: `Another of your projects uses ${name} on the same Supabase project. Saving this one replaces it there too.`,
+        });
+      }
       hint = await this.secrets.set(project.id, name, body.value, `owner:${user.id}`, undefined, {
         group: meta.group ?? (exists ? undefined : DEFAULT_SECRET_GROUP),
         ...('description' in meta ? { description: meta.description } : {}),
       });
+      backend = await this.backendSecrets.saved(project, name);
       // TEAMS-PLAN TM1.6 (S4): the name only, never the value.
       await this.log.memberChange(
         project,
@@ -187,7 +204,7 @@ export class AppOwnerController {
     if (body.sessionId && body.formId) {
       await this.messages.markFormAnswered(body.sessionId, body.formId, 'saved');
     }
-    return { hint };
+    return { hint, backend };
   }
 
   /** AD16: an owner's own secret removed. */
@@ -204,6 +221,7 @@ export class AppOwnerController {
       throw new NotFoundException();
     }
     await this.secrets.delete(project.id, [name], `owner:${user.id}`);
+    await this.backendSecrets.deleted(project, name);
     await this.log.memberChange(project, user.id, 'secret', `Deleted the secret ${name}`, {
       secret: name,
       action: 'delete',

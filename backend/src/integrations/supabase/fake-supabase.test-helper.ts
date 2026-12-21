@@ -9,6 +9,14 @@ export interface FakeSupabaseProject {
   organization_slug: string;
   keys: { type: string; name: string; api_key: string }[];
   healthy: boolean;
+  functions: {
+    slug: string;
+    version: number;
+    verify_jwt: boolean;
+    files: Record<string, string>;
+  }[];
+  secrets: Record<string, string>;
+  auth: Record<string, unknown>;
 }
 
 interface Grant {
@@ -64,6 +72,9 @@ export class FakeSupabase {
       organization_slug: this.organizations[0]!.slug,
       keys: [{ type: 'publishable', name: 'default', api_key: `sb_publishable_${hex(12)}` }],
       healthy: true,
+      functions: [],
+      secrets: {},
+      auth: { site_url: 'http://localhost:3000', uri_allow_list: '', disable_signup: false },
       ...input,
     };
     this.projects.set(project.ref, project);
@@ -196,7 +207,7 @@ export class FakeSupabase {
     });
   }
 
-  private route(call: FakeCall, url: URL, grant: Grant): Response {
+  private async route(call: FakeCall, url: URL, grant: Grant): Promise<Response> {
     const organizations = this.organizations.filter((row) => row.slug === grant.organization);
     const visible = [...this.projects.values()].filter(
       (row) => row.organization_slug === grant.organization,
@@ -255,6 +266,30 @@ export class FakeSupabase {
       case 'POST /restore':
         project.status = 'COMING_UP';
         return json(200, undefined);
+      case 'GET /functions':
+        return json(200, project.functions.map(publicFunction));
+      case 'POST /functions/deploy':
+        return json(201, await deployFunction(project, call.body as FormData, url));
+      case 'GET /secrets':
+        // The real one answers with digests, never values.
+        return json(
+          200,
+          Object.keys(project.secrets).map((name) => ({ name, value: 'digest' })),
+        );
+      case 'POST /secrets':
+        for (const { name, value } of call.body as { name: string; value: string }[]) {
+          if (name.startsWith('SUPABASE_')) return json(400, { message: 'Reserved prefix' });
+          project.secrets[name] = value;
+        }
+        return json(201, undefined);
+      case 'DELETE /secrets':
+        for (const name of call.body as string[]) delete project.secrets[name];
+        return json(200, undefined);
+      case 'GET /config/auth':
+        return json(200, project.auth);
+      case 'PATCH /config/auth':
+        Object.assign(project.auth, call.body);
+        return json(200, project.auth);
       default:
         return json(404, { message: `No fake route for ${call.method} ${call.path}` });
     }
@@ -283,6 +318,33 @@ export class FakeSupabase {
     });
     return json(201, publicProject(project));
   }
+}
+
+async function deployFunction(project: FakeSupabaseProject, form: FormData, url: URL) {
+  const slug = url.searchParams.get('slug')!;
+  const metadata = JSON.parse(String(form.get('metadata'))) as {
+    entrypoint_path: string;
+    verify_jwt: boolean;
+  };
+  const files: Record<string, string> = {};
+  for (const file of form.getAll('file')) {
+    // eslint-disable-next-line no-await-in-loop -- a few small files
+    if (file instanceof File) files[file.name] = await file.text();
+  }
+  if (!files[metadata.entrypoint_path]) throw new Error('The entrypoint was not sent.');
+  const known = project.functions.find((row) => row.slug === slug);
+  const row = {
+    slug,
+    version: (known?.version ?? 0) + 1,
+    verify_jwt: metadata.verify_jwt,
+    files,
+  };
+  project.functions = [...project.functions.filter((entry) => entry.slug !== slug), row];
+  return publicFunction(row);
+}
+
+function publicFunction({ slug, version, verify_jwt }: FakeSupabaseProject['functions'][number]) {
+  return { id: slug, slug, name: slug, status: 'ACTIVE', version, verify_jwt, updated_at: 0 };
 }
 
 function hex(bytes: number): string {

@@ -188,11 +188,22 @@ export const SaveSecretRequestSchema = z.object({
   value: z.string().min(1).max(8000).optional(),
   group: secretGroup.optional(),
   description: secretDescription.nullable().optional(),
+  /** EXTERNAL-BACKEND-PLAN EB4.5: yes, replace the key another of the owner's projects uses on the same Supabase. */
+  replaceShared: z.boolean().optional(),
   /** A chat card that asked for it (APP-INTENT-PLAN AD16), marked saved. */
   sessionId: z.string().min(1).max(64).optional(),
   formId: z.string().min(1).max(100).optional(),
 });
 export type SaveSecretRequest = z.infer<typeof SaveSecretRequestSchema>;
+
+/** The error `code` when saving would replace a key another project uses on the same Supabase project. */
+export const SECRET_SHARED_ERROR = 'SECRET_SHARED';
+
+export interface SaveSecretResult {
+  hint: string | null;
+  /** The owner's Supabase has it (`sent`) or gets it with the next deploy (`later`); null: no Supabase here. */
+  backend: 'sent' | 'later' | null;
+}
 
 /** The chat card from `request_secret`: a secure field whose value goes to encrypted storage, never to the AI. */
 export const SecretRequestDataSchema = z.object({

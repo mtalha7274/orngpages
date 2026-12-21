@@ -102,6 +102,10 @@ export function toBackendChange(row: BackendChangeEntity): BackendChange {
     risks: row.risks,
     sha256: row.sha256,
     sql: row.sql,
+    code:
+      row.kind === 'function' && row.status === 'waiting'
+        ? ((row.payload.files as { path: string; content: string }[] | undefined) ?? null)
+        : null,
     clientName: row.clientName,
     createdAt: row.createdAt.toISOString(),
     expiresAt: row.expiresAt?.toISOString() ?? null,

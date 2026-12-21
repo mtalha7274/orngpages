@@ -22,6 +22,15 @@ create table storage.buckets (id text primary key, name text, public boolean def
 create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner uuid);
 alter table storage.objects enable row level security;
 grant all on storage.objects to anon, authenticated, service_role;
+create schema vault;
+create table vault.secrets (id uuid primary key default gen_random_uuid(), name text unique, secret text);
+create view vault.decrypted_secrets as select id, name, secret as decrypted_secret from vault.secrets;
+create function vault.create_secret(value text, called text) returns uuid language sql as $$ insert into vault.secrets (name, secret) values (called, value) returning id $$;
+create function vault.update_secret(which uuid, value text) returns void language sql as $$ update vault.secrets set secret = value where id = which $$;
+create schema cron;
+create table cron.job (jobname text primary key, schedule text, command text);
+create function cron.schedule(called text, times text, what text) returns bigint language sql as $$ insert into cron.job values (called, times, what) on conflict (jobname) do update set schedule = excluded.schedule, command = excluded.command returning 1::bigint $$;
+create function cron.unschedule(called text) returns boolean language sql as $$ delete from cron.job where jobname = called returning true $$;
 create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 `;
 
@@ -120,6 +129,13 @@ export class FakeSupabaseDatabase {
         } finally {
           await this.client.query('rollback');
         }
+      }
+      if (path === '/database/query' && call.method === 'POST') {
+        const { query, parameters } = call.body as { query: string; parameters?: unknown[] };
+        // The test server has neither extension; their tables above stand in.
+        if (/^create extension if not exists pg_(?:cron|net)\b/.test(query)) return json(201, []);
+        const { rows } = await this.client.query<Record<string, unknown>>(query, parameters);
+        return json(201, rows);
       }
       if (path === '/types/typescript') {
         const { rows } = await this.client.query<{ name: string }>(
