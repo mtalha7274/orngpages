@@ -15,6 +15,8 @@ export const queryKeys = {
   mcpConsent: (requestId: string) => ['mcp-consent', requestId] as const,
   mcpActivity: (projectId: string) => ['projects', projectId, 'mcp-activity'] as const,
   /** MCP-FIRST-PLAN MF4: the shared log with the owner's AI. */
+  /** EXTERNAL-BACKEND-PLAN: the owner's Supabase: its state, changes and checklist. */
+  backend: (projectId: string) => ['projects', projectId, 'backend'] as const,
   projectLog: (projectId: string) => ['projects', projectId, 'log'] as const,
   /** SHARED-DATA-PLAN SD6: where the project's data lives (its own, or another project's). */
   dataHome: (projectId: string) => ['projects', projectId, 'data-home'] as const,

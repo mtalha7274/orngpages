@@ -4,6 +4,7 @@ import {
   Delete,
   Get,
   HttpCode,
+  Param,
   ParseUUIDPipe,
   Post,
   Query,
@@ -11,6 +12,10 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import {
+  type AnswerBackendChange,
+  AnswerBackendChangeSchema,
+  type BackendChange,
+  type BackendChanges,
   type BackendConnectResult,
   type BackendConnectStart,
   BackendOptionsSchema,
@@ -29,6 +34,7 @@ import { NoImpersonation } from '../../auth/no-impersonation.decorator';
 import { NeedsRight, ProjectAccessGuard } from '../../auth/project-access.guard';
 import { ProjectEntity } from '../../database/entities';
 import { SupabaseBackendService } from './supabase-backend.service';
+import { SupabaseChangesService, toBackendChange } from './supabase-changes.service';
 
 class ProjectBackendStateDto extends createZodDto(ProjectBackendStateSchema) {}
 class BackendOptionsDto extends createZodDto(BackendOptionsSchema) {}
@@ -40,7 +46,10 @@ class BackendOptionsDto extends createZodDto(BackendOptionsSchema) {}
 @Controller('projects/:projectId/backend')
 @UseGuards(ProjectAccessGuard)
 export class ProjectBackendController {
-  constructor(private readonly backends: SupabaseBackendService) {}
+  constructor(
+    private readonly backends: SupabaseBackendService,
+    private readonly changes: SupabaseChangesService,
+  ) {}
 
   @Get()
   @NeedsRight('view')
@@ -104,6 +113,27 @@ export class ProjectBackendController {
   async wake(@CurrentProject() project: ProjectEntity, @CurrentUser() user: CurrentUserPayload) {
     await this.backends.wake(project);
     return this.backends.state(project, { userId: user.id });
+  }
+
+  /** EB4.3: what the project's AI changed, or wants to. */
+  @Get('changes')
+  @NeedsRight('code')
+  async list(@CurrentProject() project: ProjectEntity): Promise<BackendChanges> {
+    return { changes: (await this.changes.list(project.id)).map(toBackendChange) };
+  }
+
+  /** EB4.3: the owner's yes or no. The one place it's taken: signed in, here, for exactly what was shown. */
+  @Post('changes/:changeId/answer')
+  @HttpCode(200)
+  @NoImpersonation()
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async answer(
+    @CurrentProject() project: ProjectEntity,
+    @CurrentUser() user: CurrentUserPayload,
+    @Param('changeId', ParseUUIDPipe) changeId: string,
+    @Body(new ZodValidationPipe(AnswerBackendChangeSchema)) body: AnswerBackendChange,
+  ): Promise<BackendChange> {
+    return toBackendChange(await this.changes.answer(project, user.id, changeId, body));
   }
 
   /** EB2.6: our side only; the Supabase project and its data stay the owner's. */

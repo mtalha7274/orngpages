@@ -312,10 +312,13 @@ export function LogEntryView({
         {entry.clientName ?? 'Your AI'}
         {entry.actorName && ` (${entry.actorName})`} asked:{' '}
         <span className="font-medium text-foreground">
-          {card.card === 'details' ? card.title : card.name}
+          {card.card === 'secret' ? card.name : card.title}
         </span>
         {card.answer === 'saved' && ' · Answered'}
         {card.answer === 'skipped' && ' · Skipped'}
+        {card.answer === 'approved' && ' · You said yes'}
+        {card.answer === 'declined' && ' · You said no'}
+        {card.answer === 'expired' && ' · Not answered in time'}
       </p>
     );
   }

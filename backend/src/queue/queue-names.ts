@@ -34,6 +34,8 @@ export const QUEUE_NAMES = {
   integrations: 'integrations',
   /** CODE-EXPORT-PLAN CE5.6, CE5.7: pushes to GitHub (batched per project) and GitHub's webhook events. */
   github: 'github',
+  /** EXTERNAL-BACKEND-PLAN EB4.2: finishing changes to owners' Supabase projects, and looking after them. */
+  backends: 'backends',
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];

@@ -1,4 +1,4 @@
-import type { BackendStatus } from '@repo/shared/backend';
+import type { BackendChangeKind, BackendChangeStatus, BackendStatus } from '@repo/shared/backend';
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { BaseEntity } from '../base.entity';
 import { McpGrantEntity } from './mcp.entity';
@@ -94,10 +94,6 @@ export class ProjectBackendEntity extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   lastError!: string | null;
 }
-
-export type BackendChangeKind = 'migration' | 'function' | 'sign_in';
-export type BackendChangeStatus =
-  'waiting' | 'running' | 'applied' | 'failed' | 'declined' | 'expired';
 
 /**
  * EB4: every change to an owner's backend: what exactly was run, what we found risky in it, and who said yes. Kept
