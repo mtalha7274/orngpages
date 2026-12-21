@@ -34,6 +34,11 @@ function sign(secret: string, id: string, exp: string, epoch: number): string {
   return toBase32(BigInt(`0x${mac.subarray(0, 10).toString('hex')}`), SIG_LENGTH);
 }
 
+/** What every preview address of a project begins with (EXTERNAL-BACKEND-PLAN EB6.4), and no other project's does. */
+export function previewIdLabel(projectId: string): string {
+  return toBase32(BigInt(`0x${projectId.replaceAll('-', '')}`), ID_LENGTH);
+}
+
 /**
  * PREVIEW-PLAN V1.2, DEPLOY-PLAN H4.3: the preview's host label, `<project id><expiry><signature>` in base32hex
  * (49 characters). The token lives in the host, not a cookie or query string, so every link and form inside the
@@ -45,7 +50,7 @@ export function previewLabel(
   now = Date.now(),
   epoch = 0,
 ): { label: string; expiresAt: Date } {
-  const id = toBase32(BigInt(`0x${projectId.replaceAll('-', '')}`), ID_LENGTH);
+  const id = previewIdLabel(projectId);
   const expiresAt = new Date(Math.ceil((now + LIFETIME_MS) / HOUR_MS) * HOUR_MS);
   const exp = toBase32(BigInt(Math.floor(expiresAt.getTime() / 1000)), EXP_LENGTH);
   return { label: `${id}${exp}${sign(secret, id, exp, epoch)}`, expiresAt };

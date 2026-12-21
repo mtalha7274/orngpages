@@ -24,7 +24,23 @@ const STEP_LABELS: Record<string, string> = {
   update_business_details: 'Changed the business details',
   update_project: 'Changed the name or tagline',
   connect_domain: 'Started connecting a domain',
+  change_database: 'Changed the database',
+  deploy_function: 'Deployed a function',
+  set_up_sign_in: 'Set up how visitors sign in',
+  add_owner_steps: 'Added steps to your list',
 };
+
+/** EXTERNAL-BACKEND-PLAN EB4.3: a change to the backend that waits for the owner hasn't happened yet. */
+const BACKEND_CHANGES = new Set(['change_database', 'deploy_function', 'set_up_sign_in']);
+const NOT_DONE: Record<string, string> = {
+  waiting: 'Asked for your yes',
+  running: 'Sent a change to Supabase',
+  declined: 'Left it as you said',
+};
+const notDone = (tool: string, result: Record<string, unknown>) =>
+  BACKEND_CHANGES.has(tool) && typeof result.status === 'string'
+    ? (NOT_DONE[result.status] ?? null)
+    : null;
 
 /** Tools that change nothing but are worth showing the owner (a check, a screenshot, a test). */
 export const LOGGED_READS = new Set(['run_check', 'take_screenshot', 'test_app']);
@@ -54,7 +70,9 @@ export function activityStep(tool: string, title: string, output: unknown, at: D
   const versionId = typeof result.versionId === 'string' ? result.versionId : undefined;
   const label = FILE_TOOLS.has(tool)
     ? `Changed ${paths?.length ?? 1} ${paths?.length === 1 ? 'file' : 'files'}`
-    : ((tool === 'enable_capability' ? turnedOn(result) : null) ?? STEP_LABELS[tool] ?? title);
+    : ((tool === 'enable_capability' ? turnedOn(result) : notDone(tool, result)) ??
+      STEP_LABELS[tool] ??
+      title);
   return {
     tool,
     label,
@@ -77,6 +95,10 @@ const DOING: readonly [readonly string[], string][] = [
   [['search_photos', 'list_images'], 'Picking photos'],
   [['list_records', 'change_records'], 'Working on records'],
   [['enable_capability'], 'Turning on features'],
+  [
+    [...BACKEND_CHANGES, 'get_backend', 'query_database', 'get_backend_logs', 'add_owner_steps'],
+    'Working on the backend',
+  ],
   [['ask_owner', 'request_secret'], 'Asking you something'],
 ];
 

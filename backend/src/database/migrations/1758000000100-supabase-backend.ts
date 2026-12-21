@@ -45,6 +45,7 @@ export class SupabaseBackend1758000000100 implements MigrationInterface {
         "freePlan" boolean,
         "lastCheckedAt" TIMESTAMP WITH TIME ZONE,
         "lastError" text,
+        "addresses" jsonb NOT NULL DEFAULT '[]',
         CONSTRAINT "PK_project_backends" PRIMARY KEY ("id"),
         CONSTRAINT "CHK_project_backends_ref" CHECK ("ref" ~ '^[a-z]{20}$'),
         CONSTRAINT "CHK_project_backends_status" CHECK ("status" IN
@@ -118,6 +119,7 @@ export class SupabaseBackend1758000000100 implements MigrationInterface {
         "steps" jsonb NOT NULL DEFAULT '[]',
         "values" jsonb NOT NULL DEFAULT '[]',
         "url" text,
+        "secretName" text,
         "clientName" text,
         "doneAt" TIMESTAMP WITH TIME ZONE,
         CONSTRAINT "PK_backend_steps" PRIMARY KEY ("id"),

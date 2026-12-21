@@ -16,9 +16,10 @@ import {
 } from '@repo/shared';
 import { appReferenceText } from '../../code/app-reference';
 import { kitReferenceText } from '../../code/kit-reference';
+import { supabaseGuide } from '../../integrations/supabase/supabase-guide';
 import { UI_INVENTORY } from '../../code/ui-components';
 
-export const KIT_TOPICS = ['guide', 'components', 'modules', 'rules', 'apps'] as const;
+export const KIT_TOPICS = ['guide', 'components', 'modules', 'rules', 'apps', 'supabase'] as const;
 export type KitTopic = (typeof KIT_TOPICS)[number];
 
 /**
@@ -117,6 +118,12 @@ export function kitReferenceTopic(topic?: KitTopic): string {
     modules,
     rules,
     apps: appReferenceText,
+    supabase: supabaseGuide,
   };
-  return topic ? parts[topic]() : KIT_TOPICS.map((name) => parts[name]()).join('\n\n');
+  // Asked for by name: most projects have nothing to do with it.
+  return topic
+    ? parts[topic]()
+    : KIT_TOPICS.filter((name) => name !== 'supabase')
+        .map((name) => parts[name]())
+        .join('\n\n');
 }

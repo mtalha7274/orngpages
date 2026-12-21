@@ -15,6 +15,7 @@ import {
   ProjectEntity,
   UserEntity,
 } from '../../database/entities';
+import type { AccountFeature } from '@repo/shared';
 import { AccountFeaturesService } from '../../features/account-features.service';
 import { REDIS_CLIENT } from '../../redis/redis.module';
 import { ProjectAccess, type ProjectGrant } from '../../edition/ports';
@@ -61,6 +62,8 @@ export interface McpAuth {
    * `insufficient_scope` (Claude, Cursor, VS Code). `tool`: a tool error with `_meta["mcp/www_authenticate"]` (ChatGPT).
    */
   stepUp: 'http' | 'tool';
+  /** The account's features, for the tools only some accounts have. */
+  features?: readonly AccountFeature[];
 }
 
 function isChatGpt(uri: string): boolean {
@@ -475,7 +478,8 @@ export class McpOAuthService {
       select: { id: true, suspendedAt: true, product: true, features: true },
     });
     if (!user || user.suspendedAt || user.product !== 'pages') return null;
-    if (!(await this.features.has(user.id, 'mcp'))) return null;
+    const features = await this.features.list(user.id);
+    if (!features.includes('mcp')) return null;
     const projectIds = grant.allProjects
       ? null
       : (
@@ -494,6 +498,7 @@ export class McpOAuthService {
       scopes: grant.scopes,
       projectIds,
       stepUp: stepUpStyle(grant.client),
+      features,
     };
   }
 

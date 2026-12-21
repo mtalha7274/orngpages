@@ -74,7 +74,7 @@ export interface NewChange {
   repeat: 'once' | 'again';
 }
 
-const NOT_READY: Record<ProjectBackendEntity['status'], string> = {
+export const NOT_READY: Record<ProjectBackendEntity['status'], string> = {
   ready: '',
   starting: 'Supabase is still setting this project up. Try again in a minute.',
   paused:

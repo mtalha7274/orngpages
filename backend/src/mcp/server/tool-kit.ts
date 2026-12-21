@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import type { ProjectPart, ProjectRight, ServerEvent } from '@repo/shared';
+import type { AccountFeature, ProjectPart, ProjectRight, ServerEvent } from '@repo/shared';
 import type { McpScope, OwnerHint } from '@repo/shared/mcp';
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
@@ -67,6 +67,8 @@ export interface McpToolDef<I extends z.ZodObject = z.ZodObject, O extends z.Zod
    */
   right: ProjectRight | null;
   annotations: McpToolHints;
+  /** Listed only for accounts with this feature. */
+  feature?: AccountFeature;
   input: I;
   output: O;
   limit?: McpToolLimit;

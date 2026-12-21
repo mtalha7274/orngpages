@@ -34,6 +34,8 @@ import { McpWriteTools } from './server/write.tools';
 import { McpProjectTools } from './server/project.tools';
 import { McpDataTools } from './server/data.tools';
 import { McpBusinessTools } from './server/business.tools';
+import { SupabaseModule } from '../integrations/supabase/supabase.module';
+import { McpBackendTools } from './server/backend.tools';
 import { McpFindTools } from './server/find.tools';
 import { AppRecordsModule } from '../apps/app-records.module';
 import { ProjectCapabilitiesModule } from '../apps/capabilities/project-capabilities.module';
@@ -104,6 +106,7 @@ import { WellKnownController } from './well-known.controller';
     SeoReviewModule,
     AssetsModule,
     ContactsModule,
+    SupabaseModule,
   ],
   controllers: [
     McpController,
@@ -128,6 +131,7 @@ import { WellKnownController } from './well-known.controller';
     McpDataTools,
     McpBusinessTools,
     McpFindTools,
+    McpBackendTools,
     McpScreenshotBridge,
     McpLeaseService,
     // Stateless (Redis counters); the Code view's own buckets, shared with owner saves.

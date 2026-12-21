@@ -74,8 +74,8 @@ const EXTENSIONS = new Set([
   'vector',
 ]);
 /** Functions that reach out of the database, read the server's files, stop others' work or run text as SQL. */
-const BLOCKED_FUNCTION_RE =
-  /^(?:pg_(?:read|ls|stat_file|write|terminate|cancel|reload|rotate|logical|create|drop|switch|promote|advisory|sleep|file|current_logfile|stat_get_activity)|lo_|lowrite|loread|dblink|query_to_|table_to_|schema_to_|database_to_|cursor_to_|set_config|txid|setseed|currval_oid)/;
+export const BLOCKED_FUNCTION_RE =
+  /^(?:ts_stat|ts_rewrite|pg_(?:read|ls|stat_file|write|terminate|cancel|reload|rotate|logical|create|drop|switch|promote|advisory|sleep|file|current_logfile|stat_get_activity)|lo_|lowrite|loread|dblink|query_to_|table_to_|schema_to_|database_to_|cursor_to_|set_config|txid|setseed|currval_oid)/;
 
 const TABLE_COMMANDS = new Set([
   'AT_AddColumn',

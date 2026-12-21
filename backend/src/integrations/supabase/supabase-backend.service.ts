@@ -174,7 +174,10 @@ export class SupabaseBackendService {
   }
 
   /** The owner's other projects on the same Supabase project. */
-  private async othersOn(project: ProjectEntity, ref: string): Promise<ProjectEntity[]> {
+  async othersOn(
+    project: Pick<ProjectEntity, 'id' | 'userId'>,
+    ref: string,
+  ): Promise<ProjectEntity[]> {
     const rows = await this.backends.find({
       where: { ref, projectId: Not(project.id) },
       select: { id: true, projectId: true },
@@ -407,6 +410,7 @@ export class SupabaseBackendService {
           freePlan: null,
           lastCheckedAt: null,
           lastError: null,
+          addresses: [],
         }),
       );
       this.logger.log(`supabase.chosen projectId=${project.id} mode=${input.mode}`);
@@ -506,9 +510,19 @@ export class SupabaseBackendService {
     Object.assign(backend, patch);
     if (saved.affected && backend.status === 'ready') {
       await this.followOnSite(backend);
+      if (before !== 'ready') await this.openSecretsPage(backend.projectId);
       if (before !== 'ready') await this.sendSecrets(backend);
     }
     return backend;
+  }
+
+  /** Functions' keys are saved on the Secrets page, so the project has one. */
+  private async openSecretsPage(projectId: string): Promise<void> {
+    await this.projects.query(
+      `UPDATE projects SET capabilities = array_append(capabilities, 'secrets')
+        WHERE id = $1 AND NOT 'secrets' = ANY(capabilities)`,
+      [projectId],
+    );
   }
 
   /** EB4.5: the keys the owner saved before it was up. A deploy that needs one sends it too. */

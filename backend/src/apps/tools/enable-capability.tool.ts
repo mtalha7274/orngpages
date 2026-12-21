@@ -10,6 +10,7 @@ import type {
   ToolResult,
 } from '../../chat/tools/agent-tool.interface';
 import {
+  CapabilityOnSupabaseError,
   CapabilityUnavailableError,
   ProjectCapabilitiesService,
 } from '../capabilities/project-capabilities.service';
@@ -75,6 +76,16 @@ export class EnableCapabilityTool implements IAgentTool<EnableCapabilityInput> {
             code: 'CAPABILITY_UNAVAILABLE',
             message: `${CAPABILITIES[error.capability].label} isn't available on this account.`,
             hint: "Tell the owner plainly that this part can't be built yet, build everything else, and don't fake it with static pages.",
+          },
+        };
+      }
+      if (error instanceof CapabilityOnSupabaseError) {
+        return {
+          ok: false,
+          error: {
+            code: 'NOT_AVAILABLE',
+            message: (error.getResponse() as { message: string }).message,
+            hint: 'Sign-in and files are built on Supabase in this project.',
           },
         };
       }

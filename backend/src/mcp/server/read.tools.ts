@@ -27,6 +27,14 @@ import { McpProjectAccess } from './project-access';
 import { defineTool, type McpToolDef, READ_ONLY } from './tool-kit';
 
 export const ProjectIdSchema = z.uuid().describe('A project id from list_projects.');
+/** `get_kit_reference`'s topics; the Supabase one only where the account can use it. */
+export function kitInput(supabase: boolean) {
+  const topics = supabase ? KIT_TOPICS : KIT_TOPICS.filter((topic) => topic !== 'supabase');
+  return z.object({
+    topic: z.enum(topics).optional().describe('One part; all of them when left out.'),
+  });
+}
+
 export const PathSchema = z
   .string()
   .min(1)
@@ -451,9 +459,7 @@ export class McpReadTools {
       right: null,
       effects: [],
       annotations: READ_ONLY,
-      input: z.object({
-        topic: z.enum(KIT_TOPICS).optional().describe('One part; all of them when left out.'),
-      }),
+      input: kitInput(true),
       output: z.object({ topic: z.string(), text: z.string() }),
       run: (_ctx, input) =>
         Promise.resolve({ topic: input.topic ?? 'all', text: kitReferenceTopic(input.topic) }),
