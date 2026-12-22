@@ -410,16 +410,19 @@ export default function OrderACake() {
   });
   it('names the custom domain once it connects, and the subdomain once it goes (ANALYTICS-SEO-PLAN AS1.1.6)', async () => {
     const domain = `www.pools-${uuidv7().slice(-8)}.example.com`;
+    // Sites are served on the dashboard's scheme (`siteOrigin`): http in this environment, https in production.
+    const { protocol } = new URL(testApp.app.get(AppConfigService).get('core').APP_URL);
     const onDomain = (path: string) => request(siteA.getHttpServer()).get(path).set('Host', domain);
     await dataSource.getRepository(ProjectEntity).update(project.id, { customDomain: domain });
     expect(await deployments.rerenderLive(project.id)).toBe('done');
     await waitFor(
-      async () => (await onDomain('/')).text.includes(`rel="canonical" href="https://${domain}`),
+      async () =>
+        (await onDomain('/')).text.includes(`rel="canonical" href="${protocol}//${domain}`),
       10_000,
     );
-    expect((await onDomain('/sitemap.xml')).text).toContain(`https://${domain}/`);
+    expect((await onDomain('/sitemap.xml')).text).toContain(`${protocol}//${domain}/`);
     expect((await onDomain('/robots.txt')).text).toContain(
-      `Sitemap: https://${domain}/sitemap.xml`,
+      `Sitemap: ${protocol}//${domain}/sitemap.xml`,
     );
     // Nothing to do the second time.
     expect(await deployments.staleAddressProjectIds()).not.toContain(project.id);
@@ -428,7 +431,8 @@ export default function OrderACake() {
     expect(await deployments.staleAddressProjectIds()).toContain(project.id);
     expect(await deployments.rerenderLive(project.id)).toBe('done');
     await waitFor(
-      async () => (await get(siteA, '/')).text.includes(`rel="canonical" href="https://${host}`),
+      async () =>
+        (await get(siteA, '/')).text.includes(`rel="canonical" href="${protocol}//${host}`),
       10_000,
     );
     expect((await get(siteA, '/sitemap.xml')).text).not.toContain(domain);
