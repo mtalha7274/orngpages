@@ -214,10 +214,14 @@ export class SupabaseDatabaseService implements ChangeRunner, OnModuleInit {
     }
     const check = await checkDatabaseChange(sql, { writingFunctions: writingFunctions(catalog) });
     if (check.refusals.length > 0) throw new ChangeFailed(check.refusals.join('\n\n'), true);
-    const last = (await api.migrations(backend.ref))
-      .map((row) => row.version)
-      .toSorted()
-      .at(-1);
+    // Before the first change there's no history, and asking for it leaves an error in the owner's database log.
+    const last =
+      catalog.history === false
+        ? undefined
+        : (await api.migrations(backend.ref))
+            .map((row) => row.version)
+            .toSorted()
+            .at(-1);
     await this.changes.note(change, { after: last ?? '' });
     const request = {
       query: withOpenTablesCheck(sql, openTables(catalog)),

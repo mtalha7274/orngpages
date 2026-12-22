@@ -152,6 +152,20 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
     expect(card.data.answer).toBe('expired');
   });
 
+  it('reads Supabase’s history only once there is one', async () => {
+    const history = () =>
+      world.fake.calls
+        .filter((call) => call.path.endsWith('/database/migrations'))
+        .map((call) => call.method);
+    expect((await change(NOTES_TABLE)).change.status).toBe('applied');
+    // The first change made it: nothing asked for it before (each ask left an error in the owner's log).
+    expect(history()[0]).toBe('POST');
+    const before = history().length;
+    const next = await change('alter table public.notes add column at date', 'add_date');
+    expect(next.change.status).toBe('applied');
+    expect(history().slice(before)[0]).toBe('GET');
+  });
+
   it('never sends a change again when Supabase’s answer is lost, and the job finishes one that ran late', async () => {
     // Supabase runs the same key again, so a lost answer is settled by its history, never by a second send.
     world.database.loseNextAnswer = true;
