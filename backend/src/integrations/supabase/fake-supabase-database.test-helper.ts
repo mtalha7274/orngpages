@@ -98,6 +98,10 @@ export class FakeSupabaseDatabase {
   async migrate(query: string, name: string, key: string): Promise<void> {
     // Many statements in one call are one transaction.
     await this.client.query(query);
+    // Supabase makes its history table with the first change.
+    await this.client.query(
+      'create schema if not exists supabase_migrations; create table if not exists supabase_migrations.schema_migrations (version text primary key)',
+    );
     this.sent += 1;
     const version = String(20_261_221_000_000 + this.sent);
     const same = this.migrations.findIndex((row) => row.key === key);

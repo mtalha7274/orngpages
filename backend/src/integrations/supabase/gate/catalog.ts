@@ -67,6 +67,8 @@ const CatalogSchema = z.object({
   ),
   buckets: z.array(z.object({ id: z.string(), public: z.boolean() })),
   extensions: z.array(z.string()),
+  /** Supabase's migration history exists: it's made by the first change. */
+  history: z.boolean().optional(),
 });
 export type Catalog = z.infer<typeof CatalogSchema>;
 
@@ -116,7 +118,8 @@ export const CATALOG_SQL = `select jsonb_build_object(
     from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace
     where not t.tgisinternal and (n.nspname in ('public', 'private') or (n.nspname = 'auth' and c.relname = 'users'))),
   'buckets', (select coalesce(jsonb_agg(jsonb_build_object('id', b.id, 'public', coalesce(b.public, false)) order by b.id), '[]') from storage.buckets b),
-  'extensions', (select coalesce(jsonb_agg(e.extname order by e.extname), '[]') from pg_extension e)
+  'extensions', (select coalesce(jsonb_agg(e.extname order by e.extname), '[]') from pg_extension e),
+  'history', to_regclass('supabase_migrations.schema_migrations') is not null
 ) as catalog`;
 
 export function parseCatalog(rows: Record<string, unknown>[]): Catalog {
