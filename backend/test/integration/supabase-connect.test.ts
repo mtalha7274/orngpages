@@ -104,6 +104,10 @@ describe('Supabase: connecting (EB2)', () => {
   const due = () => db.query(`UPDATE project_backends SET "lastCheckedAt" = NULL`);
 
   it('approves, makes a new project, and is ready once its services are up', async () => {
+    // Our own Database was turned on before, and never given a table.
+    await db
+      .getRepository(ProjectEntity)
+      .update({ id: project.id }, { capabilities: ['database'] });
     const connectionId = await approve();
     const { body: options } = await api()
       .get(`${base()}/options?connectionId=${connectionId}`)
@@ -139,6 +143,12 @@ describe('Supabase: connecting (EB2)', () => {
 
     const row = await db.getRepository(ProjectBackendEntity).findOneByOrFail({});
     expect(row.publishableKey).toBe(supabase.keys[0]!.api_key);
+    // Our own Database, on but without a table, went: Supabase is the database now. The Secrets page came.
+    const { capabilities } = await db
+      .getRepository(ProjectEntity)
+      .findOneByOrFail({ id: row.projectId });
+    expect(capabilities).not.toContain('database');
+    expect(capabilities).toContain('secrets');
     // The database password is nowhere, and no answer to the browser holds a key or a token.
     const password = (made.body as { db_pass: string }).db_pass;
     expect(JSON.stringify(row)).not.toContain(password);
