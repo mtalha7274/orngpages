@@ -57,8 +57,21 @@ describe('SupabaseApi (EB2.2)', () => {
       'Bearer token-0',
       'Bearer token-1',
     ]);
-    fake.next = [answer(401), answer(401)];
+    // Refused again, and a plain read is refused too.
+    fake.next = [answer(401), answer(401), answer(401)];
     expect(await kindOf(api.projects())).toBe('revoked');
+  });
+
+  it('tells a 401 about the request from an approval that ended (EB1.4)', async () => {
+    const smtp = {
+      message: 'Custom SMTP required to configure SMTP_SENDER_NAME or RATE_LIMIT_EMAIL_SENT.',
+    };
+    fake.next = [answer(401, smtp), answer(401, smtp), answer(200, [])];
+    const error = await api
+      .updateAuthConfig(ref, { rate_limit_email_sent: 2 })
+      .catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ kind: 'refused', message: smtp.message });
+    expect(fake.calls.at(-1)).toMatchObject({ method: 'GET', path: '/v1/organizations' });
   });
 
   it('tells a write that may have happened from one that did not', async () => {
