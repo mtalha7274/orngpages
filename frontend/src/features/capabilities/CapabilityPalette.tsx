@@ -80,7 +80,9 @@ export function CapabilityPalette({
     const all: Item[] = offeredCapabilities(enabled).filter(
       (id) => !(builtInOff && BUILT_IN_BACKEND.has(id) && !enabled.includes(id)),
     );
-    if (builtInOff && canConnect) all.splice(all.indexOf('chatbot') + 1, 0, 'supabase');
+    // EB7.5 (2026-12-22): offered wherever the owner may connect one, our own database on or off; with it on, only the
+    // picker led to the Backend page, so an owner given Supabase saw no way in.
+    if (canConnect) all.splice(all.indexOf('chatbot') + 1, 0, 'supabase');
     return all.filter((id) => matches(id, search));
   }, [enabled, search, builtInOff, canConnect]);
   const current = items[Math.min(active, items.length - 1)];

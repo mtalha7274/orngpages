@@ -291,8 +291,12 @@ function googleStep(ref: string) {
   return {
     key: GOOGLE_STEP,
     title: 'Let visitors sign in with Google',
+    // EB1.5 (2026-12-22): a new Google Cloud project shows "Get started" first, and until the app is published only
+    // its test users can sign in.
     steps: [
-      'Open Google Cloud’s Clients page (console.cloud.google.com/auth/clients), choose or make a project, and create a client of the type “Web application”.',
+      'Open Google Cloud’s sign-in settings (console.cloud.google.com/auth/overview) and choose or make a project. If it shows “Get started”, fill it in: your business’s name, your email, and “External” as the audience.',
+      'Under “Audience”, click “Publish app”, so any Google account can sign in. Until then, only the test users listed there can.',
+      'Under “Clients”, create a client of the type “Web application”.',
       'Under “Authorized redirect URIs”, add the address below.',
       'Copy the client ID and the client secret Google shows you.',
       'On Supabase, open Authentication, then Sign In / Providers, then Google: switch it on, paste both, and save.',
