@@ -46,6 +46,10 @@ export function ConnectIntro({ project, returnTo }: StepProps) {
       </Button>
       {error && <Problem error={error} />}
       <p className="text-xs text-pretty text-muted-foreground">
+        {/* EB1.1: Auth, Projects and Secrets write need that role; Supabase sends nobody else back. */}
+        An owner or administrator of your Supabase organization approves it.
+      </p>
+      <p className="text-xs text-pretty text-muted-foreground">
         Free to start. Supabase pauses a free project after a quiet week, so a live app needs their
         paid plan.{' '}
         <a

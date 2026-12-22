@@ -260,6 +260,35 @@ describe('the builder AI chat switch (MCP-FIRST-PLAN MF1)', () => {
     ).rejects.toThrow('No account has that email.');
   });
 
+  it('an email with an account on each product: the builder’s one goes on and off the list (2026-12-22)', async () => {
+    const email = 'both@example.com';
+    // The other product's account first: a lookup by email alone found this one.
+    const bot = await userFactory(dataSource)({ email, product: 'bot', features: ['supabase'] });
+    const pages = await userFactory(dataSource)({ email, product: 'pages' });
+    const set = (enabled: boolean) =>
+      admin.setAccount('supabase', { email, list: 'on', enabled }, {} as never, null);
+    const listed = async () =>
+      (await admin.list()).find((row) => row.id === 'supabase')?.on.map((account) => account.id);
+    const featuresOf = async (id: string) =>
+      (
+        await dataSource.query<{ features: string[] }[]>(
+          `SELECT features FROM users WHERE id = $1`,
+          [id],
+        )
+      )[0]?.features;
+
+    // One left on the other product's account isn't listed: it does nothing here.
+    expect(await listed()).toEqual([]);
+    expect((await set(true)).on.map((account) => account.id)).toEqual([pages.id]);
+    expect(await featuresOf(pages.id)).toEqual(['supabase']);
+    const me = await authedAgent(testApp.app, pages).get('/api/v1/me').expect(200);
+    expect((me.body as { features: string[] }).features).toContain('supabase');
+
+    expect((await set(false)).on).toEqual([]);
+    expect(await featuresOf(pages.id)).toEqual([]);
+    expect(await featuresOf(bot.id)).toEqual(['supabase']);
+  });
+
   it('off: an unanswered card refuses its answer', async () => {
     const { user, project, http } = await owner();
     await switchOff();
