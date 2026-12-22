@@ -1,0 +1,217 @@
+/* What every card shares (MCP Apps, EXTERNAL-BACKEND-PLAN EB5.2; MCP-SERVER-PLAN MC13's panel next). The AI app's own
+ * colours and fonts when it sends them (`--color-*`, `--font-sans`), else ours. */
+:root {
+  color-scheme: light;
+  --text: var(--color-text-primary, #1f2430);
+  --soft: var(--color-text-secondary, #5f6876);
+  --line: var(--color-border-tertiary, rgb(120 120 130 / 0.22));
+  --fill: rgb(120 120 130 / 0.1);
+  --good: #3f7a5c;
+  --care: #9a6a12;
+  --action: #3f5ae0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --text: var(--color-text-primary, #eaeae8);
+    --soft: var(--color-text-secondary, #b0b0ac);
+    --good: #8fbf9c;
+    --care: #dcb56d;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --text: var(--color-text-primary, #eaeae8);
+  --soft: var(--color-text-secondary, #b0b0ac);
+  --good: #8fbf9c;
+  --care: #dcb56d;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--text);
+  font: 14px/1.45 var(--font-sans, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+h1,
+h2,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+h1 {
+  font-size: 15px;
+  font-weight: 600;
+}
+h2 {
+  color: var(--soft);
+  font-size: 12px;
+  font-weight: 500;
+}
+.soft {
+  color: var(--soft);
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.top > div {
+  flex: 1;
+  min-width: 0;
+}
+.mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.state::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+.state.good::before {
+  background: var(--good);
+}
+.state.care::before {
+  background: var(--care);
+}
+.state.busy::before {
+  background: var(--action);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 200ms ease;
+}
+.button:hover {
+  background: var(--fill);
+}
+.button.main {
+  border-color: transparent;
+  background: var(--action);
+  color: #fff;
+}
+.button.main:hover {
+  background: color-mix(in oklab, var(--action), black 10%);
+}
+.button:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--action);
+  outline-offset: 2px;
+}
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+ul {
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+li + li {
+  border-top: 1px solid var(--line);
+}
+li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+li > span + span {
+  color: var(--soft);
+  font-size: 12px;
+  text-align: right;
+}
+summary {
+  width: fit-content;
+  border-radius: 4px;
+  color: var(--soft);
+  font-size: 13px;
+  cursor: pointer;
+}
+details[open] > summary {
+  margin-bottom: 8px;
+}
+.address {
+  padding: 8px 12px;
+  border-radius: 9px;
+  background: var(--fill);
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+@media (prefers-reduced-motion: no-preference) {
+  main > * {
+    animation: rise 240ms ease-out both;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .state.busy::before {
+    animation: none;
+  }
+  .button {
+    transition: none;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}

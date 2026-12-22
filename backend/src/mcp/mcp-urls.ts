@@ -29,3 +29,16 @@ export function mcpUrls(config: AppConfigService): McpUrls {
 export function secretsPageUrl(config: AppConfigService, projectId: string): string {
   return `${mcpUrls(config).issuer}/projects/${projectId}/secrets`;
 }
+
+/** EXTERNAL-BACKEND-PLAN: where the owner says yes to a change, sees their checklist and manages the connection. */
+export function backendPageUrl(config: AppConfigService, projectId: string): string {
+  return `${mcpUrls(config).issuer}/projects/${projectId}/backend`;
+}
+
+/**
+ * EB5: starts connecting Supabase from an AI app. It holds no token: the page works only for the project's owner,
+ * signed in, so a link that reaches someone else connects nothing.
+ */
+export function backendConnectUrl(config: AppConfigService, projectId: string): string {
+  return `${mcpUrls(config).issuer}/connect/supabase?project=${projectId}`;
+}

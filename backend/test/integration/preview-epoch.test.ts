@@ -2,7 +2,7 @@ import express from 'express';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { ENTITIES } from '../../src/database/entities';
+import { ENTITIES, ProjectBackendEntity } from '../../src/database/entities';
 import { PreviewHostService } from '../../src/preview/preview-host.service';
 import { bumpPreviewEpoch } from '../../src/preview/preview-token';
 import { authedAgent, projectFactory, userFactory } from '../factories';
@@ -63,5 +63,33 @@ describe('preview addresses end with the epoch (TEAMS-PLAN TM1.2)', () => {
     const after = await previewUrl();
     expect(after).not.toBe(before);
     expect(expired(await open(after))).toBe(false);
+  });
+
+  it('opens a sign-in email’s link on the way to the project’s Supabase (EXTERNAL-BACKEND-PLAN EB6.6)', async () => {
+    const owner = await userFactory(dataSource)();
+    const project = await projectFactory(dataSource)({ userId: owner.id });
+    const { body } = await authedAgent(testApp.app, owner)
+      .get(`/api/v1/projects/${project.id}/code/preview`)
+      .expect(200);
+    const { host } = new URL(body.previewUrl as string);
+    const follow = () =>
+      request(front)
+        .get('/_auth/open?token=hash_of_token&type=signup&to=%2Faccount')
+        .set('Host', host)
+        .expect(303);
+    expect((await follow()).headers.location).toBe(`http://${host}/`);
+
+    const backends = dataSource.getRepository(ProjectBackendEntity);
+    await backends.save(
+      backends.create({ projectId: project.id, ref: 'abcdefghijklmnopqrst', name: 'Notes' }),
+    );
+    const { headers } = await follow();
+    const to = new URL(headers.location!);
+    expect(to.host).toBe('abcdefghijklmnopqrst.supabase.co');
+    expect(to.searchParams.get('redirect_to')).toBe(`http://${host}/account`);
+    expect(headers).toMatchObject({
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+    });
   });
 });

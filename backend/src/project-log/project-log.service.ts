@@ -749,7 +749,7 @@ export class ProjectLogService {
   async answerCard(
     project: LogProject,
     card: ProjectLogEntryEntity,
-    answer: 'saved' | 'skipped',
+    answer: 'saved' | 'skipped' | 'approved' | 'declined',
     text: string,
     data: Record<string, unknown>,
     actorUserId: string | null = null,
@@ -762,6 +762,16 @@ export class ProjectLogService {
       data: { cardId: card.id, ...data },
       actorUserId,
     });
+  }
+
+  /** A card that ended without an answer (EB4.3: nobody said yes or no in time). */
+  async closeCard(
+    project: LogProject,
+    card: ProjectLogEntryEntity,
+    answer: 'expired',
+  ): Promise<void> {
+    await this.entries.update(card.id, { data: { ...card.data, answer } });
+    await this.publish(project.id, project.userId);
   }
 
   /** TEAMS-PLAN TM3: the names of the people other than the owner behind these entries (never their emails). TM6.2:

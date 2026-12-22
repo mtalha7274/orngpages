@@ -5,15 +5,17 @@ import {
   isSampleMode,
   STORE_READINESS_TEXT,
 } from '@repo/shared/app';
-import type { PublishReadiness } from '@repo/shared/publish';
+import { type PublishReadiness, SITE_BROKEN_MESSAGE } from '@repo/shared/publish';
 import { Injectable } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
 import type { DataSource } from 'typeorm';
 import { CodeStoreService } from '../code/code-store.service';
 import type { ProjectEntity } from '../database/entities';
+import { backendModeOf } from '@repo/shared/backend';
 import { sitePlaceholders } from '../code/placeholders';
 import { StoreOwnerService } from '../apps/store/store-owner.service';
 import { AppRecordsService } from '../apps/app-records.service';
+import { SupabasePublishCheckService } from '../integrations/supabase/supabase-publish-check.service';
 import { runSeoChecks } from '../seo/checks';
 import { searchSettingsOf } from '../seo/render/search-files';
 
@@ -33,6 +35,7 @@ export class PublishReadinessService {
     private readonly code: CodeStoreService,
     private readonly store: StoreOwnerService,
     private readonly records: AppRecordsService,
+    private readonly backend: SupabasePublishCheckService,
     @InjectDataSource() private readonly dataSource: DataSource,
   ) {}
 
@@ -76,9 +79,7 @@ export class PublishReadinessService {
     const warnings: { code: string; message: string }[] = [];
 
     if (!build.ok) {
-      blocking.push(
-        'Your project has a problem that stops it from loading. Ask the AI to fix it before publishing.',
-      );
+      blocking.push(SITE_BROKEN_MESSAGE);
     }
     // SHARED-DATA-PLAN SD5: a project using another's data goes live on its home's published data setup.
     const home = project.dataHomeId ? await this.dataHomeBlock(project) : null;
@@ -178,6 +179,24 @@ export class PublishReadinessService {
           "Your app uses sample data. Published as it is, it's a demo: visitors see the samples and their changes stay in their own browser. Ask the AI to make it real to set up sign-in and saved data first.",
       });
     }
-    return { blocking, warnings, ...(sampleData ? { sampleData } : {}) };
+    // EXTERNAL-BACKEND-PLAN EB4.7: an owner's own Supabase, tried as a stranger before it goes live.
+    const backend = await this.backend.check(project);
+    if (!backend && backendModeOf(await this.code.readFiles(project.id)) === 'supabase') {
+      warnings.push({
+        code: 'SUPABASE_NOT_CONNECTED',
+        message:
+          'Your pages use a Supabase project that isn’t connected here any more, so who can see its data wasn’t checked.',
+      });
+    }
+    if (backend) {
+      blocking.push(...backend.blocking);
+      warnings.push(...backend.warnings);
+    }
+    return {
+      blocking,
+      warnings,
+      ...(sampleData ? { sampleData } : {}),
+      ...(backend?.access ? { whoCanSeeWhat: backend.access } : {}),
+    };
   }
 }

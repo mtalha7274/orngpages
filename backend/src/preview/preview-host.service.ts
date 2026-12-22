@@ -10,7 +10,8 @@ import { SiteBuildService } from '../code/build/site-build.service';
 import { CodeStoreService } from '../code/code-store.service';
 import { renderCodeSite } from '../code/publish/render-code-site';
 import { AppConfigService } from '../config/app-config.service';
-import { ProjectEntity } from '../database/entities';
+import { ProjectBackendEntity, ProjectEntity } from '../database/entities';
+import { EMAIL_LINK_PATH, openedEmailLink } from '../integrations/supabase/email-link';
 import { buildCsp } from '../site-host/csp';
 import { PreviewChat, previewChatScriptTag } from '../edition/ports';
 import {
@@ -27,7 +28,7 @@ interface PreviewFile {
 
 interface PreviewSite {
   files: Map<string, PreviewFile>;
-  cspHashes: { scripts: string[]; styles: string[] };
+  cspHashes: Parameters<typeof buildCsp>[0];
 }
 
 /** Rendered previews kept in memory, keyed by project and version (a new version is a new key). */
@@ -151,6 +152,19 @@ export class PreviewHostService {
       return;
     }
 
+    // EXTERNAL-BACKEND-PLAN EB6.6: a sign-in email's link, as on the live site.
+    if (req.path === EMAIL_LINK_PATH) {
+      const backend = await this.projects.manager.findOne(ProjectBackendEntity, {
+        where: { projectId: project.id },
+        select: { id: true, ref: true },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      const origin = `${req.protocol}://${req.headers.host}`;
+      res.redirect(303, openedEmailLink(origin, backend?.ref ?? null, req.query));
+      return;
+    }
+
     const agent = AGENT_PATH_RE.exec(req.path);
     if (agent) {
       const vendor = await this.builder.vendor();
@@ -180,7 +194,7 @@ export class PreviewHostService {
     // DY3.2: the store islands bundle (the cart works here; ordering needs the published site).
     if (
       !filename &&
-      /^\/_assets\/(?:store-islands|app-runtime|app-code)\.[0-9a-f]{16}\.js$/.test(path) &&
+      /^\/_assets\/(?:store-islands|app-runtime|supabase|app-code)\.[0-9a-f]{16}\.js$/.test(path) &&
       site.files.has(path.slice(1))
     ) {
       filename = path.slice(1);

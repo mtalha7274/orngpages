@@ -1,3 +1,4 @@
+import { BACKEND_ALERT_TITLES, type BackendAlert, backendAlertText } from '@repo/shared/backend';
 import type { Notification, NotificationType } from '@repo/shared/contacts';
 import type { DbNotificationType, NotificationEntity } from '../database/entities';
 import { formRefusedText } from '../forms-api/form-refusals';
@@ -14,6 +15,7 @@ const TYPE_MAP: Record<DbNotificationType, NotificationType> = {
   NEW_ORDER: 'order',
   FORM_REFUSED: 'lead',
   GITHUB_SYNC_FAILED: 'publish',
+  BACKEND_ALERT: 'publish',
 };
 
 function titleAndBody(entity: NotificationEntity): { title: string; body: string; link: string } {
@@ -99,6 +101,14 @@ function titleAndBody(entity: NotificationEntity): { title: string; body: string
             : 'Changes are no longer reaching your GitHub repository.',
         link: entity.projectId ? `/projects/${entity.projectId}/code` : '/',
       };
+    case 'BACKEND_ALERT': {
+      const alert = payload as unknown as BackendAlert;
+      return {
+        title: BACKEND_ALERT_TITLES[alert.problem],
+        body: alert.problem === 'open' ? (alert.lines[0] ?? '') : backendAlertText(alert),
+        link: entity.projectId ? `/projects/${entity.projectId}/backend` : '/',
+      };
+    }
     default:
       return { title: 'Update', body: '', link: '/' };
   }

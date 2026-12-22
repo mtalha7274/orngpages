@@ -11,6 +11,7 @@ import { EntitlementService } from '../../plans/entitlement.service';
 import { CodeStoreService, contentSha } from '../../code/code-store.service';
 import { siteListing } from '../../code/site-listing';
 import { APP_DATA_PATH, pathRefusal } from '@repo/shared/app';
+import { backendModeOf } from '@repo/shared/backend';
 import { AppConfigService } from '../../config/app-config.service';
 import { computeLiveUrl } from '../../projects/live-url';
 import { ProjectLogService } from '../../project-log/project-log.service';
@@ -18,7 +19,7 @@ import { GetDomainStatusTool } from '../../chat/tools/get-domain-status.tool';
 import { DomainsService } from '../../domains/domains.service';
 import { domainStatus } from './domain-status';
 import { FREE_BROWSER_CHECKS_PER_HOUR, FREE_CALLS, SAVES_PER_HOUR } from './free-limits';
-import { kitReferenceTopic, KIT_TOPICS } from './instructions';
+import { type KitBackends, kitReferenceTopic, KIT_TOPICS, type KitTopic } from './instructions';
 import { McpToolError } from './mcp-error';
 import { secretsPageUrl } from '../mcp-urls';
 import { mcpPathRefusal } from './paths';
@@ -26,6 +27,23 @@ import { McpProjectAccess } from './project-access';
 import { defineTool, type McpToolDef, READ_ONLY } from './tool-kit';
 
 export const ProjectIdSchema = z.uuid().describe('A project id from list_projects.');
+/** `get_kit_reference`'s topics; the Supabase one only where the account can use it. */
+export function kitInput(supabase: boolean) {
+  const topics = supabase ? KIT_TOPICS : KIT_TOPICS.filter((topic) => topic !== 'supabase');
+  return z.object({
+    topic: z.enum(topics).optional().describe('One part; all of them when left out.'),
+  });
+}
+
+/** `get_kit_reference`'s answer, for what the account can build a backend with. */
+export function kitRun(backends?: KitBackends) {
+  return (_ctx: unknown, input: { topic?: KitTopic }) =>
+    Promise.resolve({
+      topic: input.topic ?? 'all',
+      text: kitReferenceTopic(input.topic, backends),
+    });
+}
+
 export const PathSchema = z
   .string()
   .min(1)
@@ -315,6 +333,7 @@ export class McpReadTools {
         const files = await this.code.readFiles(project.id);
         const listing = siteListing(files);
         const pageFiles = listing.pages.map((page) => page.file);
+        const backend = backendModeOf(files);
         return {
           pages: listing.pages.map((page) => ({
             path: page.path,
@@ -330,7 +349,10 @@ export class McpReadTools {
               bytes: Buffer.byteLength(content, 'utf8'),
               kind: fileKind(path, pageFiles),
               // MC11.11: app/data.json is the platform's (sample or real data).
-              readOnly: isManagedPath(path) || path === APP_DATA_PATH || pathRefusal(path) !== null,
+              readOnly:
+                isManagedPath(path) ||
+                path === APP_DATA_PATH ||
+                pathRefusal(path, backend) !== null,
             })),
         };
       },
@@ -446,12 +468,10 @@ export class McpReadTools {
       right: null,
       effects: [],
       annotations: READ_ONLY,
-      input: z.object({
-        topic: z.enum(KIT_TOPICS).optional().describe('One part; all of them when left out.'),
-      }),
+      input: kitInput(true),
       output: z.object({ topic: z.string(), text: z.string() }),
-      run: (_ctx, input) =>
-        Promise.resolve({ topic: input.topic ?? 'all', text: kitReferenceTopic(input.topic) }),
+      // The factory answers for the account's backends (`kitRun`).
+      run: kitRun(),
     });
   }
 }

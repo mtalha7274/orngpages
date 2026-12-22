@@ -21,6 +21,13 @@ export interface VendorBundles {
   appHash: string;
 }
 
+/** EXTERNAL-BACKEND-PLAN EB3.2: the Supabase client as its own file, loaded only by app pages of a site that uses it. */
+export interface SupabaseBundle {
+  js: string;
+  /** In its file name (`/_assets/supabase.<hash>.js`). */
+  hash: string;
+}
+
 /** DY3.2: where pages load the islands bundle from (a file of each deployment, served by `sites`). */
 export function islandsAssetPath(hash: string): string {
   return `_assets/store-islands.${hash}.js`;
@@ -38,14 +45,18 @@ export function siteComponentsDir(): string {
   return dir;
 }
 
-async function bundle(root: string, entry: string): Promise<string> {
+async function bundle(
+  root: string,
+  entry: string,
+  platform: 'neutral' | 'browser' = 'neutral',
+): Promise<string> {
   const result = await build({
     entryPoints: [join(root, entry)],
     absWorkingDir: root,
     bundle: true,
     write: false,
     format: 'iife',
-    platform: 'neutral',
+    platform,
     target: 'es2022',
     mainFields: ['module', 'main'],
     conditions: ['development', 'import'],
@@ -66,7 +77,12 @@ const VENDOR_ENTRIES = {
   'vendor-browser.js': 'src/kit/vendor-browser.ts',
   'preview-attach.js': 'src/kit/preview-attach.ts',
   'store-islands.js': 'src/kit/store/islands-browser.tsx',
+  'supabase-browser.js': 'src/kit/supabase-browser.ts',
 } as const;
+/** Packages that ship a separate browser build. */
+const BROWSER_ENTRIES: ReadonlySet<string> = new Set(['supabase-browser.js']);
+
+const platformOf = (file: string) => (BROWSER_ENTRIES.has(file) ? 'browser' : 'neutral');
 
 /** CODE-EXPORT-PLAN CE2.1: what the exported kit leaves to the project's own `node_modules` (pinned in its
  * `package.json`). Everything else, `@repo/shared` and `simple-icons` included, is bundled in. */
@@ -111,7 +127,7 @@ export async function writeVendorBundles(): Promise<string[]> {
   mkdirSync(join(root, 'dist/kit/export'), { recursive: true });
   const written = await Promise.all(
     Object.entries(VENDOR_ENTRIES).map(async ([file, entry]) => {
-      writeFileSync(join(root, 'dist/kit', file), await bundle(root, entry));
+      writeFileSync(join(root, 'dist/kit', file), await bundle(root, entry, platformOf(file)));
       return join(root, 'dist/kit', file);
     }),
   );
@@ -185,4 +201,22 @@ export function loadVendorBundles(interactive = false): Promise<VendorBundles> {
     cachedApp = null;
   });
   return Promise.all([cached, cachedApp]).then(([base, app]) => ({ ...base, ...app }));
+}
+
+let cachedSupabase: Promise<SupabaseBundle> | null = null;
+
+/** EB3.2: built once per process, only when a site with a Supabase backend is rendered. */
+export function loadSupabaseBundle(): Promise<SupabaseBundle> {
+  cachedSupabase ??= (async () => {
+    const root = siteComponentsDir();
+    const entry = VENDOR_ENTRIES['supabase-browser.js'];
+    const js = existsSync(join(root, entry))
+      ? await bundle(root, entry, 'browser')
+      : readFileSync(join(root, 'dist/kit/supabase-browser.js'), 'utf8');
+    return { js, hash: hash(js) };
+  })();
+  cachedSupabase.catch(() => {
+    cachedSupabase = null;
+  });
+  return cachedSupabase;
 }

@@ -4,6 +4,7 @@ import {
   MAKE_REAL_PUBLISH_OPTION,
   PUBLISH_SAFETY_CODES,
   PUBLISH_SAFETY_MESSAGES,
+  SITE_BROKEN_MESSAGE,
 } from '@repo/shared/publish';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
@@ -29,12 +30,13 @@ import {
   publishReadinessQuery,
   updateSlug,
 } from './api';
+import { BackendNotes } from './BackendNotes';
 import { ChangeAddressDialog } from './ChangeAddressDialog';
 import { changesSincePublish } from './button-state';
 import { useCanGoLive } from './can-go-live';
 
 /** `held` / `blocked` (SECURITY-FIXES-PLAN SF1.4): the scam check stopped this publish; the live version is unchanged.
- * `not-ready`: the server refused because the project doesn't load (the only thing that stops a publish).
+ * `not-ready`: the server refused because the project doesn't load (any other reason is `refused`, in the server's words).
  * `sample` (BUILDER-ENHANCEMENTS K4): an app still on sample data: set it up for real first, or publish a demo. */
 type Step =
   | 'sheet'
@@ -160,7 +162,7 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
           ? 'held'
           : code === PUBLISH_SAFETY_CODES.blocked
             ? 'blocked'
-            : code === NOT_READY_CODE
+            : code === NOT_READY_CODE && isApiError(error) && error.message === SITE_BROKEN_MESSAGE
               ? 'not-ready'
               : refused
                 ? 'refused'
@@ -422,6 +424,8 @@ export function PublishPanel({ project, autoStart, onClose, onLockChange }: Publ
           onOpenChange={setChangingAddress}
         />
       )}
+
+      <BackendNotes readiness={readiness.data} />
 
       <Button
         type="button"

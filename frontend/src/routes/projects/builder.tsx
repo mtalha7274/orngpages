@@ -28,6 +28,8 @@ const TABLET_UP_QUERY = '(min-width: 768px)';
 /** The project panel's tabs (`SitePanel`), by their first path segment: settings plus every capability's page. */
 const PANEL_TABS = new Set([
   'settings',
+  // EXTERNAL-BACKEND-PLAN EB6.1: not a capability: the project's own Supabase.
+  'backend',
   ...Object.values(CAPABILITY_UI).flatMap((ui) => (ui.path ? [ui.path] : [])),
 ]);
 

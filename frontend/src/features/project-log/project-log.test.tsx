@@ -121,6 +121,31 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     expect(screen.getByText(changesFrom('Claude'))).toBeInTheDocument();
   });
 
+  it('shows a change to the owner’s Supabase that waits, with the way to it (EXTERNAL-BACKEND-PLAN EB4.3)', async () => {
+    serve({
+      connections: claude,
+      entries: [
+        entry({
+          kind: 'CARD',
+          data: {
+            card: 'approval',
+            changeId: '7c0d2f0e-3a55-4a3e-9a55-6a4f6d1b2c02',
+            title: 'Delete the table old_bookings',
+            risks: ['It deletes 134 rows for good.'],
+            expiresAt: AT,
+            answer: null,
+          },
+        }),
+      ],
+    });
+    renderWithProviders(<ProjectLogPanel projectId="project-1" />, { session: testSession });
+    expect(await screen.findByText('Waits for your yes')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Look at it' })).toHaveAttribute(
+      'href',
+      '/projects/project-1/backend',
+    );
+  });
+
   it("shows the app's work as a card: what changed in plain words, a picture, Undo for all of it or one save (MF11.9)", async () => {
     const sent = serve({
       connections: claude,

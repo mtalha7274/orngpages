@@ -44,6 +44,7 @@ const GROUP_OF: Record<InstallServiceId, EnvGroupName> = {
   photos: 'stock',
   google: 'auth',
   github: 'github',
+  supabase: 'supabase',
 };
 
 const KEYS = new Map<string, { def: InstallKeyDef; service: InstallServiceId }>(

@@ -681,8 +681,10 @@ export class AgentRunner {
         if (!asksForFeature(request)) return;
         const candidate = mergeProjectIntent(project.intakeAnswers.intent, request);
         if (
-          blockedRequirements(candidate, await this.intent.availableCapabilities(project.userId))
-            .length
+          blockedRequirements(
+            candidate,
+            await this.intent.availableCapabilities(project.userId, project),
+          ).length
         )
           return;
         await this.requirements.assessRequest(
@@ -737,7 +739,7 @@ export class AgentRunner {
           keepRequirements,
         ))
       ) {
-        const available = await this.intent.availableCapabilities(project.userId);
+        const available = await this.intent.availableCapabilities(project.userId, project);
         requirementResults = (project.intakeAnswers.intent?.requirements ?? []).map((r) => ({
           id: r.id,
           status:
@@ -829,7 +831,7 @@ export class AgentRunner {
       const capabilityNote = appTools
         ? capabilitiesNote(
             project.capabilities ?? [],
-            await this.capabilities.available(project.userId),
+            await this.capabilities.available(project.userId, project),
           )
         : null;
       if (capabilityNote) {

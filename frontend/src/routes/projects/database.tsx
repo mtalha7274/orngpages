@@ -10,6 +10,8 @@ import { Button } from '@/components/ui/button';
 import { useDraftPrefillStore } from '@/features/agent/draft-store';
 import { DataHomeNote } from '@/features/data-link/DataHomeNote';
 import { appOverviewQuery, type DataEnv, recordsQuery } from '@/features/app/api';
+import { SupabaseDataNote } from '@/features/backend/OnSupabase';
+import { useBuiltInBackend } from '@/features/capabilities/api';
 import { CapabilityOff } from '@/features/capabilities/CapabilityOff';
 import { BackToDatabase } from '@/features/app/BackToDatabase';
 import { DataEnvSwitch } from '@/features/app/DataEnvSwitch';
@@ -34,11 +36,18 @@ const ASK_FOR_TABLES =
  */
 export function Component() {
   const project = useProject();
+  const builtIn = useBuiltInBackend(project.id);
   if (!(project.capabilities ?? []).includes('database')) {
-    return <CapabilityOff capability="database" />;
+    return (
+      <>
+        {builtIn && <SupabaseDataNote projectId={project.id} />}
+        <CapabilityOff capability="database" />
+      </>
+    );
   }
   return (
     <>
+      <SupabaseDataNote projectId={project.id} />
       <DataHomeNote projectId={project.id} kind="records" />
       <DatabaseView />
     </>

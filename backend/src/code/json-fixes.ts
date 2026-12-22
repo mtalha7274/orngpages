@@ -9,6 +9,7 @@ import {
   renameExistsFields,
   SYSTEM_FIELDS,
 } from '@repo/shared/app';
+import { backendModeOf } from '@repo/shared/backend';
 
 /**
  * BUILDER-QUALITY-PLAN BQ1.1–BQ1.2: JSON files the AI writes are read leniently and the app schema's safe mistakes
@@ -718,6 +719,8 @@ export function fixJsonFiles(
       path === APP_SCHEMA_PATH &&
       !files.has(AUTH_PATH) &&
       !isLocked(AUTH_PATH) &&
+      // EXTERNAL-BACKEND-PLAN EB3.1: visitors' accounts are Supabase's there.
+      backendModeOf(files) === 'built-in' &&
       needsAccounts(parsed.value)
     ) {
       files.set(AUTH_PATH, pretty({ version: 1 }));

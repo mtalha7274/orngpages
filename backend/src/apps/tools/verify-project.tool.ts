@@ -18,6 +18,7 @@ import {
   type ProjectRequirement,
 } from '@repo/shared/app';
 import { expression } from '../runtime/expression';
+import { BACKEND_CONFIG_PATH, backendOf, supabaseOrigin } from '@repo/shared/backend';
 import { AgentTool } from '../../chat/tools/agent-tool.decorator';
 import type {
   AgentTool as IAgentTool,
@@ -179,9 +180,22 @@ function expandDeep(value: unknown, expand: (text: string) => string): unknown {
   return value;
 }
 
-/** A call to the app's API, live streams aside (they stay open). */
-function isApi(url: string): boolean {
-  const path = new URL(url).pathname;
+/**
+ * EXTERNAL-BACKEND-PLAN EB4.8: the owner's own Supabase knows nothing of our test members, and its data is the real
+ * one: preview and live share it. So those tests are a stranger's: what shows, and what mustn't.
+ */
+export function signedOutOnly(input: z.infer<typeof Input>): string | null {
+  const steps = input.journeys.flatMap((journey) => journey.steps);
+  if (input.roles || input.fixtures || steps.some((step) => step.op === 'records')) {
+    return 'This project’s data is in the owner’s Supabase, where every actor is a signed-out visitor: leave out roles, fixtures and records steps, and check what a page shows (text, absent). Check rows with query_database. The preview uses the real data, so don’t submit forms that send or save something the owner wouldn’t want.';
+  }
+  return null;
+}
+
+/** A call to the app's API or to its Supabase, live streams aside (they stay open). */
+function isApi(url: string, backend: string | null): boolean {
+  const { origin, pathname: path } = new URL(url);
+  if (backend !== null && origin === backend) return true;
   return path.startsWith('/_api/v1/') && !path.startsWith('/_api/v1/live/');
 }
 
@@ -245,9 +259,12 @@ export class VerifyProjectTool implements IAgentTool<z.infer<typeof Input>> {
     const project = await this.projects.findOneByOrFail({ id: ctx.project.id });
     const requirements = project.intakeAnswers.intent?.requirements ?? [];
     const configFiles = await this.projects.manager.query<{ path: string; content: string }[]>(
-      `SELECT path,content FROM project_files WHERE "projectId"=$1 AND path IN ('app/auth.json','app/schema.json')`,
-      [project.id],
+      `SELECT path,content FROM project_files WHERE "projectId"=$1 AND path IN ('app/auth.json','app/schema.json',$2)`,
+      [project.id, BACKEND_CONFIG_PATH],
     );
+    const supabase = backendOf(new Map(configFiles.map((file) => [file.path, file.content])));
+    const notHere = supabase ? signedOutOnly(input) : null;
+    if (notHere) return { ok: false, error: { code: 'INVALID_INPUT', message: notHere } };
     const files = new Map(
       configFiles.map((file) => [file.path, JSON.parse(file.content) as unknown]),
     );
@@ -363,6 +380,7 @@ export class VerifyProjectTool implements IAgentTool<z.infer<typeof Input>> {
       requirements.find((r) => r.id === id) ?? umbrella;
 
     const origin = new URL(previewUrlFor(this.config, project).url).origin;
+    const backend = supabase ? supabaseOrigin(supabase.ref) : null;
     const browser = await chromium.launch();
     const contexts: BrowserContext[] = [];
     const results: JourneyResult[] = [];
@@ -412,12 +430,12 @@ export class VerifyProjectTool implements IAgentTool<z.infer<typeof Input>> {
         page.setDefaultTimeout(7000);
         page.on('pageerror', (error) => pageErrors.push(error.message));
         page.on('request', (request) => {
-          if (isApi(request.url())) inFlight[actor]!.add(request);
+          if (isApi(request.url(), backend)) inFlight[actor]!.add(request);
         });
         page.on('requestfinished', (request) => inFlight[actor]!.delete(request));
         page.on('requestfailed', (request) => inFlight[actor]!.delete(request));
         page.on('response', async (response) => {
-          if (response.status() < 400 || !isApi(response.url())) return;
+          if (response.status() < 400 || !isApi(response.url(), backend)) return;
           const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
           const message = Array.isArray(body?.message)
             ? body.message.join('; ')

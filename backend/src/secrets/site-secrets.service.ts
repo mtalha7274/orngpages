@@ -104,6 +104,34 @@ export class SiteSecretsService {
     }
   }
 
+  /**
+   * EXTERNAL-BACKEND-PLAN EB4.5: the owner's own keys, to send to the backend their functions run on. Never a managed
+   * one (Stripe's), never to a route or a tool. Each sending is recorded, without the value.
+   */
+  async forBackend(
+    projectId: string,
+    names: readonly string[] | null,
+    target: string,
+  ): Promise<{ name: string; value: string }[]> {
+    const rows = await this.secrets.find({ where: { projectId } });
+    const sent: { name: string; value: string }[] = [];
+    for (const row of rows) {
+      if (isManagedSecret(row.name) || (names && !names.includes(row.name))) continue;
+      try {
+        sent.push({ name: row.name, value: open(this.requireMaster(), projectId, row.name, row) });
+      } catch (error) {
+        if (error instanceof ServiceUnavailableException) throw error;
+        this.logger.error(`site_secret.decrypt_failed project=${projectId} name=${row.name}`);
+        // eslint-disable-next-line no-await-in-loop -- rare
+        await this.record(projectId, row.name, 'FAILED_USE', 'system', 'decrypt');
+        continue;
+      }
+      // eslint-disable-next-line no-await-in-loop -- 50 names at most
+      await this.record(projectId, row.name, 'SEND', 'system', target);
+    }
+    return sent;
+  }
+
   /** Cloud → Secrets: what's stored, by name, group and hint. Values never leave `get`. */
   async list(projectId: string): Promise<
     {

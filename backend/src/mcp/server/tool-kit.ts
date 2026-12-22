@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import type { ProjectPart, ProjectRight, ServerEvent } from '@repo/shared';
-import type { McpScope, OwnerHint } from '@repo/shared/mcp';
+import type { AccountFeature, ProjectPart, ProjectRight, ServerEvent } from '@repo/shared';
+import { MCP_SCOPES, type McpScope, type OwnerHint } from '@repo/shared/mcp';
+import { inputResponse } from '@modelcontextprotocol/server';
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
 import type { McpAuditService } from '../mcp-audit.service';
@@ -41,6 +42,33 @@ export interface McpCallContext {
   rights: ReadonlySet<ProjectRight> | null;
   /** The right the tool needs on a shared project (`McpToolDef.right`). */
   right: ProjectRight | null;
+  /** EXTERNAL-BACKEND-PLAN EB5.3: whether the app can open a page for the owner, and what they said when it asked. */
+  pages: McpPages;
+}
+
+/**
+ * URL elicitation: the app asks the owner "open this page?" and opens it in their browser. Only a 2026-07-28 app says
+ * in its call that it can; an older one gets the link in the answer, like every app that can't.
+ */
+export interface McpPages {
+  canAsk: boolean;
+  answer: 'accept' | 'decline' | 'cancel' | null;
+}
+const NO_PAGES: McpPages = { canAsk: false, answer: null };
+export const PAGE_KEY = 'page';
+
+/** Read from the SDK's request context (`ctx.mcpReq`). */
+export function pagesOf(request: {
+  envelope?: Record<string, unknown>;
+  inputResponses?: Record<string, unknown>;
+}): McpPages {
+  const can = request.envelope?.['io.modelcontextprotocol/clientCapabilities'] as
+    { elicitation?: { url?: unknown } } | undefined;
+  const said = inputResponse(request.inputResponses, PAGE_KEY);
+  return {
+    canAsk: Boolean(can?.elicitation?.url),
+    answer: said.kind === 'elicit' ? said.action : null,
+  };
 }
 
 /**
@@ -67,6 +95,10 @@ export interface McpToolDef<I extends z.ZodObject = z.ZodObject, O extends z.Zod
    */
   right: ProjectRight | null;
   annotations: McpToolHints;
+  /** EB5.2: the card an app with MCP Apps shows with the answer. */
+  card?: string;
+  /** Listed only for accounts with this feature. */
+  feature?: AccountFeature;
   input: I;
   output: O;
   limit?: McpToolLimit;
@@ -74,7 +106,7 @@ export interface McpToolDef<I extends z.ZodObject = z.ZodObject, O extends z.Zod
   effects: readonly McpEffect[];
   /** Set when the service the tool calls already sends these events to the owner (MF5.3), so they aren't sent twice. */
   effectsSentByService?: true;
-  run(ctx: McpCallContext, input: z.infer<I>): Promise<z.infer<O> | McpToolContent>;
+  run(ctx: McpCallContext, input: z.infer<I>): Promise<z.infer<O> | McpToolContent | McpOpenPage>;
 }
 
 /** A result that carries content other than JSON (a screenshot), with its structured part. */
@@ -82,6 +114,13 @@ export interface McpToolContent {
   kind: 'content';
   content: ({ type: 'image'; data: string; mimeType: string } | { type: 'text'; text: string })[];
   structured: Record<string, unknown>;
+}
+
+/** The app opens this page for the owner, then sends the same call again with what they said. */
+export interface McpOpenPage {
+  kind: 'open-page';
+  url: string;
+  message: string;
 }
 
 export function defineTool<I extends z.ZodObject, O extends z.ZodType>(
@@ -98,6 +137,8 @@ export interface CallToolResultLike {
   content: McpToolContent['content'];
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
+  /** EB5.3: not an answer yet: the app opens this page first (the server factory asks it to). */
+  openPage?: McpOpenPage;
 }
 
 function errorResult(error: McpToolError, meta?: Record<string, unknown>): CallToolResultLike {
@@ -211,6 +252,7 @@ export async function runTool(
      * call's `projectId` as sent (unchecked): work on a project shared with the account counts against its owner.
      */
     allowance?: (userId: string, projectId: string | null) => Promise<void>;
+    pages?: McpPages;
   },
 ): Promise<CallToolResultLike> {
   const started = Date.now();
@@ -220,6 +262,7 @@ export async function runTool(
     ownerId: null,
     rights: null,
     right: def.right,
+    pages: deps.pages ?? NO_PAGES,
   };
   let result: CallToolResultLike;
   let code: string | null = null;
@@ -228,8 +271,9 @@ export async function runTool(
     if (!auth.scopes.includes(def.scope)) {
       throw new McpScopeError(
         def.scope,
-        `This connection can't ${def.scope.replace(':', ' ')}.`,
-        `Connect again and allow "${def.scope}".`,
+        `This connection isn't allowed to: ${MCP_SCOPES[def.scope].label}.`,
+        // EB0 (2026-12-22): the owner grants it on the consent page, by ticking this line; nothing else turns it on.
+        `The owner connects this app again from the builder and ticks "${MCP_SCOPES[def.scope].label}".`,
       );
     }
     for (const limit of [GENERAL_LIMIT, ...(def.limit ? [def.limit] : [])]) {
@@ -267,6 +311,12 @@ export async function runTool(
     if (output && typeof output === 'object' && (output as McpToolContent).kind === 'content') {
       const rich = output as McpToolContent;
       result = { content: rich.content, structuredContent: rich.structured };
+    } else if (
+      output &&
+      typeof output === 'object' &&
+      (output as McpOpenPage).kind === 'open-page'
+    ) {
+      result = { content: [], openPage: output as McpOpenPage };
     } else {
       result = {
         content: [{ type: 'text', text: JSON.stringify(output) }],
@@ -288,7 +338,7 @@ export async function runTool(
               new McpToolError(
                 error.code,
                 error.message,
-                `The owner left "${error.scope}" off when they connected this app. Say what it's for; they can connect again from the builder and allow it.`,
+                `The owner left "${MCP_SCOPES[error.scope].label}" unticked when they connected this app. Say what it's for; they can connect again from the builder and tick it.`,
               ),
             )
           : errorResult(error, challenge ? { 'mcp/www_authenticate': [challenge] } : undefined);
@@ -314,7 +364,8 @@ export async function runTool(
     }
   }
   if (code === null) await publishEffects(deps.events, def, ctx);
-  if (deps.log && ctx.projectId && ctx.ownerId) {
+  // The app calls again with the owner's answer: the log hears of that call, not of both.
+  if (!result.openPage && deps.log && ctx.projectId && ctx.ownerId) {
     const hint = await deps.log.afterCall(
       def,
       auth,

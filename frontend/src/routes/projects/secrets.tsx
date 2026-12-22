@@ -1,4 +1,4 @@
-import { MANAGED_SECRET_GROUP, type ProjectSecret } from '@repo/shared/app';
+import { MANAGED_SECRET_GROUP, SECRET_NAME_RE, type ProjectSecret } from '@repo/shared/app';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
@@ -38,9 +38,20 @@ export function Component() {
 function SecretsView() {
   const project = useProject();
   const queryClient = useQueryClient();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const secrets = useQuery(secretsQuery(project.id));
   const [editing, setEditing] = useState<Editing>(null);
+  // EXTERNAL-BACKEND-PLAN EB4: a step on the Backend page opens the dialog on the key it asks for.
+  const asked = searchParams.get('add');
+  const adding = asked && SECRET_NAME_RE.test(asked) ? asked : null;
+  const doneAdding = () =>
+    setSearchParams(
+      (now) => {
+        now.delete('add');
+        return now;
+      },
+      { replace: true },
+    );
   const [removing, setRemoving] = useState<ProjectSecret | null>(null);
   // STORE-REMOVAL-PLAN SX2: card payments went with the store; keys a Stripe connection left still show here.
   const [view, setView] = useState<'secrets' | 'connections'>(
@@ -89,6 +100,17 @@ function SecretsView() {
             setRemoving(editing.secret);
             setEditing(null);
           }}
+        />
+      )}
+      {adding && !editing && (
+        <SecretDialog
+          key={`add-${adding}`}
+          projectId={project.id}
+          open
+          onOpenChange={(next) => !next && doneAdding()}
+          secret={own.find((secret) => secret.name === adding) ?? null}
+          name={adding}
+          groups={groups}
         />
       )}
       <ConfirmDialog

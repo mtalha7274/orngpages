@@ -6,6 +6,7 @@ import { InlineError } from '@/components/common/InlineError';
 import { SettingRow, SettingsGroup } from '@/components/common/SettingsLayout';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/lib/toast';
+import { useSupabase } from '@/features/backend/OnSupabase';
 import { DATA_EXPORT_ANCHOR, dataExportQuery, downloadDataFile } from './api';
 
 const UNIT: Record<DataExportItem['kind'], [string, string]> = {
@@ -27,6 +28,7 @@ function countText(item: DataExportItem): string {
  */
 export function DataExportSettings({ projectId }: { projectId: string }) {
   const query = useQuery(dataExportQuery(projectId));
+  const supabase = useSupabase(projectId);
   const [busy, setBusy] = useState<string | null>(null);
 
   const download = async (path: string, filename: string) => {
@@ -54,7 +56,9 @@ export function DataExportSettings({ projectId }: { projectId: string }) {
         <p className="px-4 py-3.5 text-[13px] text-muted-foreground">Loading…</p>
       ) : query.data.items.length === 0 ? (
         <p className="px-4 py-3.5 text-[13px] text-muted-foreground">
-          Nothing to download yet. Leads, orders and records show up here once you have some.
+          {supabase
+            ? 'Nothing to download here yet. Leads and your own lists show up once you have some.'
+            : 'Nothing to download yet. Leads, orders and records show up here once you have some.'}
         </p>
       ) : (
         query.data.items.map((item) => (
@@ -80,6 +84,19 @@ export function DataExportSettings({ projectId }: { projectId: string }) {
             </div>
           </SettingRow>
         ))
+      )}
+      {supabase && (
+        <SettingRow
+          label="Your app’s data"
+          description="Accounts, tables and files your app keeps are on Supabase. Download them there."
+          layout="beside"
+        >
+          <Button asChild size="xs" variant="outline">
+            <a href={supabase.dashboardUrl} target="_blank" rel="noreferrer">
+              Open Supabase
+            </a>
+          </Button>
+        </SettingRow>
       )}
     </SettingsGroup>
   );

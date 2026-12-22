@@ -16,9 +16,10 @@ import {
 } from '@repo/shared';
 import { appReferenceText } from '../../code/app-reference';
 import { kitReferenceText } from '../../code/kit-reference';
+import { supabaseGuide } from '../../integrations/supabase/supabase-guide';
 import { UI_INVENTORY } from '../../code/ui-components';
 
-export const KIT_TOPICS = ['guide', 'components', 'modules', 'rules', 'apps'] as const;
+export const KIT_TOPICS = ['guide', 'components', 'modules', 'rules', 'apps', 'supabase'] as const;
 export type KitTopic = (typeof KIT_TOPICS)[number];
 
 /**
@@ -109,14 +110,42 @@ function rules(): string {
   ].join('\n');
 }
 
-export function kitReferenceTopic(topic?: KitTopic): string {
+/** What an account may build a backend with (EXTERNAL-BACKEND-PLAN EB8). */
+export interface KitBackends {
+  supabase: boolean;
+  builtIn: boolean;
+}
+
+/** Said before the topics that describe our own backend, so they can't contradict the Supabase one. */
+export function backendNote({ supabase, builtIn }: KitBackends): string {
+  if (!supabase && builtIn) return '';
+  const own =
+    '`app/*.json` data, `app/auth.json`, `useAuth`, `useRecords` and `useUpload`, with no servers, SQL or outside clients';
+  if (!supabase) {
+    return `> New projects on this account have no saved data, visitor sign-in or uploads. What is written here about that (${own}) is only for a project that already uses it: get_project lists \`database\`, \`users\` or \`files\` in its capabilities. Forms (leads) and pages that need no saved data work everywhere.\n\n`;
+  }
+  return builtIn
+    ? `> For projects on the built-in backend. On a project connected to the owner's Supabase (get_backend says so), what is written here about data, sign-in, files and server code (${own}) doesn't apply: read the \`supabase\` topic instead.\n\n`
+    : `> New projects on this account keep data, sign-in, files and server code on the owner's Supabase: read the \`supabase\` topic. What is written here about that (${own}) is only for a project that already uses it: get_project lists \`database\`, \`users\` or \`files\` in its capabilities, and get_backend says it has no Supabase.\n\n`;
+}
+
+const BUILT_IN_ONLY: KitBackends = { supabase: false, builtIn: true };
+
+export function kitReferenceTopic(topic?: KitTopic, backends: KitBackends = BUILT_IN_ONLY): string {
+  const note = backendNote(backends);
   const parts: Record<KitTopic, () => string> = {
-    guide,
+    guide: () => note + guide(),
     components: () =>
       `Site kit (\`@orngpages/site-kit\`) components and how they are used:\n${kitReferenceText()}`,
     modules,
-    rules,
-    apps: appReferenceText,
+    rules: () => note + rules(),
+    apps: () => note + appReferenceText(),
+    supabase: () => supabaseGuide(backends.builtIn),
   };
-  return topic ? parts[topic]() : KIT_TOPICS.map((name) => parts[name]()).join('\n\n');
+  // Asked for by name: most projects have nothing to do with it.
+  return topic
+    ? parts[topic]()
+    : KIT_TOPICS.filter((name) => name !== 'supabase')
+        .map((name) => parts[name]())
+        .join('\n\n');
 }

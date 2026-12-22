@@ -13,7 +13,8 @@ import { SiteFileCacheService } from './site-file-cache.service';
 const TURNSTILE_WIDGET = /<div class="cf-turnstile" data-sitekey="[^"]*"><\/div>/g;
 
 /** DY3.2: the store islands bundle, a hashed file of each deployment that has an island. */
-const ISLANDS_PATH_RE = /^\/_assets\/(?:store-islands|app-runtime|app-code)\.[0-9a-f]{16}\.js$/;
+const ISLANDS_PATH_RE =
+  /^\/_assets\/(?:store-islands|app-runtime|supabase|app-code)\.[0-9a-f]{16}\.js$/;
 
 const FILE_BY_PATH: Record<string, string> = {
   '/': 'index.html',

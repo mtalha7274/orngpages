@@ -26,6 +26,7 @@ export default defineConfig({
     'src/intake/labels.ts',
     'src/tools/index.ts',
     'src/mcp/index.ts',
+    'src/backend/index.ts',
   ],
   format: ['esm', 'cjs'],
   dts: true,

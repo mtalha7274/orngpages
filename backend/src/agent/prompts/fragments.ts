@@ -1,3 +1,4 @@
+import { backendModeOf } from '@repo/shared/backend';
 import {
   APP_SCHEMA_PATH,
   effectiveKind,
@@ -80,6 +81,8 @@ export function usesAppData(
    * even when the requirement call failed or saw nothing (a failed call leaves no capabilities). */
   request = '',
 ): boolean {
+  // EXTERNAL-BACKEND-PLAN EB0.10: there the built-in data is only the owner's lists and leads.
+  if (backendModeOf(files) === 'supabase') return files.has(APP_SCHEMA_PATH);
   const intent = project.intakeAnswers.intent;
   return (
     effectiveKind(intent) !== 'website' ||
@@ -98,6 +101,15 @@ export function usesAppData(
     )
   );
 }
+
+/**
+ * EXTERNAL-BACKEND-PLAN EB0.10: our own chat changes such a project's pages, not its backend. Said once, so it neither
+ * tries nor builds a second one beside it.
+ */
+export const SUPABASE_PROJECT_NOTE = `This project's backend is the owner's own Supabase (sign-in, tables, files, functions). You change its pages, not its backend.
+- Pages reach it with the client in src/lib/supabase.ts (import { supabase } from '@/lib/supabase'), on pages with "render": "app" in site.json. Table and column names are in src/lib/database.types.ts: use only those.
+- Never add app/auth.json, app/actions.json or visitor data in app/schema.json, and never use useQuery, useMutation, useAuth or SignIn for what lives in Supabase.
+- You can't change tables, access rules, sign-in settings, files under supabase/ or what a function does. When a request needs that, do the page part you can, then say in one sentence that the rest is done from the owner's connected AI app (Claude, ChatGPT and others), which can change this project's Supabase.`;
 
 export function fragmentsFor(
   lane: Lane,

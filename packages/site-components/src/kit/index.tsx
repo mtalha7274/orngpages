@@ -1,5 +1,10 @@
 // `@orngpages/site-kit`: the only package (besides React) a code site can import (CODE-SITE-PLAN §2).
-import type { ServiceIcon, SiteManifest, SocialNetwork } from '@repo/shared';
+import {
+  matchAppRoute,
+  type ServiceIcon,
+  type SiteManifest,
+  type SocialNetwork,
+} from '@repo/shared';
 import type { AnchorHTMLAttributes, ReactNode } from 'react';
 import { siWhatsapp } from 'simple-icons';
 import { Icon as ServiceIconSvg } from '../primitives/Icon';
@@ -423,6 +428,8 @@ export function SiteRoot({
         year: new Date().getFullYear(),
         formEndpoint,
         basePath,
+        // EXTERNAL-BACKEND-PLAN EB3.6: an exported app's own `/bookings/:id` pages.
+        params: matchAppRoute(manifest, path)?.params ?? {},
       }}
     >
       {children}

@@ -1,5 +1,15 @@
 import { posix } from 'node:path';
 import {
+  BACKEND_CONFIG_PATH,
+  BackendConfigSchema,
+  type BackendMode,
+  backendModeOf,
+  holdsSupabaseSecret,
+  isServerSidePath,
+  SUPABASE_CLIENT_PATH,
+  SUPABASE_MODULE,
+} from '@repo/shared/backend';
+import {
   type CodeDiagnostic,
   FOLDER_KEEP_FILE,
   isCodeFilePath,
@@ -27,13 +37,13 @@ import {
   APP_SETTINGS_PATH,
   AppSchemaSchema,
   AppSettingsSchema,
-  BANNED_CODE,
+  bannedCode,
   DEFAULT_APP_SETTINGS,
   ICON_MODULE,
   importRefusal,
   runAccessTests,
 } from '@repo/shared/app';
-import { build, type Message, type Plugin } from 'esbuild';
+import { build, type Message, type Metafile, type Plugin } from 'esbuild';
 import { buildInputs } from '../scaffold';
 import { usesTailwind } from './tailwind';
 import { iconModule, LUCIDE_DIR } from './icons';
@@ -50,9 +60,9 @@ function lineOf(source: string, index: number): number {
   return source.slice(0, index).split('\n').length;
 }
 
-function checkBanned(path: string, source: string): CodeDiagnostic[] {
+function checkBanned(path: string, source: string, backend: BackendMode): CodeDiagnostic[] {
   const code = stripComments(source);
-  return BANNED_CODE.flatMap(({ pattern, message }) => {
+  return bannedCode(backend).flatMap(({ pattern, message }) => {
     const match = pattern.exec(code);
     return match ? [{ file: path, line: lineOf(code, match.index), column: null, message }] : [];
   });
@@ -132,6 +142,7 @@ function parseAppDefinition(
   files: ReadonlyMap<string, string>,
   manifest: SiteManifest | null,
   diagnostics: CodeDiagnostic[],
+  backend: BackendMode,
 ): AppDefinition | null {
   const hasSchema = files.has(APP_SCHEMA_PATH);
   const hasSettings = files.has(APP_SETTINGS_PATH);
@@ -226,7 +237,11 @@ function parseAppDefinition(
       file: 'app/auth.json',
       line: null,
       column: null,
-      message: 'Protected app pages require app/auth.json',
+      // EB3: visitors' accounts are Supabase's there, so the page decides from the session.
+      message:
+        backend === 'supabase'
+          ? `Leave "access" out of site.json in this project: sign-in is in its Supabase. The page itself checks the session (supabase.auth.getSession and onAuthStateChange) and shows sign-in when there is none; access rules on the tables protect the data`
+          : 'Protected app pages require app/auth.json',
     });
   if (
     schema &&
@@ -273,12 +288,16 @@ function parseAppDefinition(
 const EXTENSIONS = ['', '.tsx', '.ts', '.css', '/index.tsx', '/index.ts'];
 const SRC_ALIAS = '@/';
 
-function virtualFs(files: ReadonlyMap<string, string>, tailwind: boolean): Plugin {
+function virtualFs(
+  files: ReadonlyMap<string, string>,
+  tailwind: boolean,
+  backend: BackendMode,
+): Plugin {
   return {
     name: 'orngpages-site',
     setup(builder) {
       builder.onResolve({ filter: /.*/ }, (args) => {
-        if (ALLOWED.has(args.path)) {
+        if (ALLOWED.has(args.path) || (backend === 'supabase' && args.path === SUPABASE_MODULE)) {
           return { path: args.path, namespace: 'vendor' };
         }
         // BQ3.4: `lucide-react` is the icons the site imports, read from lucide's own files (bundled in the site).
@@ -291,7 +310,7 @@ function virtualFs(files: ReadonlyMap<string, string>, tailwind: boolean): Plugi
         if (args.importer.startsWith(LUCIDE_DIR) && args.path.startsWith('.')) {
           return { path: posix.join(posix.dirname(args.importer), args.path), namespace: 'file' };
         }
-        const refusal = importRefusal(args.path);
+        const refusal = importRefusal(args.path, backend);
         if (refusal) {
           return { errors: [{ text: refusal }] };
         }
@@ -341,6 +360,34 @@ function virtualFs(files: ReadonlyMap<string, string>, tailwind: boolean): Plugi
   };
 }
 
+/**
+ * EXTERNAL-BACKEND-PLAN EB3.2: the files a page reaches through its own imports, from esbuild's import graph. A static
+ * page has no JavaScript in the browser, so the Supabase client would do nothing there: it must be an app page. The
+ * Layout may use it (it is around app pages too, and shows its signed-out look on static ones).
+ */
+function staticPagesOnSupabase(metafile: Metafile, pageFiles: readonly string[]): CodeDiagnostic[] {
+  const reaches = (start: string): boolean => {
+    const seen = new Set<string>();
+    const queue = [start];
+    while (queue.length > 0) {
+      const path = queue.pop()!;
+      if (path === `vendor:${SUPABASE_MODULE}`) return true;
+      if (seen.has(path)) continue;
+      seen.add(path);
+      queue.push(...(metafile.inputs[path]?.imports.map((entry) => entry.path) ?? []));
+    }
+    return false;
+  };
+  return [...new Set(pageFiles)]
+    .filter((file) => reaches(`site:/${file}`))
+    .map((file) => ({
+      file,
+      line: null,
+      column: null,
+      message: `This page uses the Supabase client (${SUPABASE_CLIENT_PATH}), which only runs on app pages. Give its page "render": "app" in site.json`,
+    }));
+}
+
 /** C3.1: bundles a site's virtual file tree into one IIFE (`globalThis.__ORNGPAGES_SITE__`) plus its CSS. */
 export async function bundleSite(files: ReadonlyMap<string, string>): Promise<BundleResult> {
   const diagnostics: CodeDiagnostic[] = [];
@@ -355,8 +402,19 @@ export async function bundleSite(files: ReadonlyMap<string, string>): Promise<Bu
     css: '',
   });
 
+  // EB3: the owner's Supabase side (functions, changes that ran) is kept beside the site, never built into it.
+  const backend = backendModeOf(files);
+  if (files.has(BACKEND_CONFIG_PATH) && backend === 'built-in') {
+    parseJsonFile(
+      files,
+      BACKEND_CONFIG_PATH,
+      (value) => BackendConfigSchema.safeParse(value),
+      diagnostics,
+    );
+  }
   const counted = [...files.keys()].filter(
-    (path) => !isManagedPath(path) && !path.endsWith(`/${FOLDER_KEEP_FILE}`),
+    (path) =>
+      !isManagedPath(path) && !isServerSidePath(path) && !path.endsWith(`/${FOLDER_KEEP_FILE}`),
   );
   if (counted.length > MAX_SITE_FILES) {
     diagnostics.push({
@@ -383,8 +441,17 @@ export async function bundleSite(files: ReadonlyMap<string, string>): Promise<Bu
     if (content.length > MAX_FILE_BYTES) {
       diagnostics.push({ file: path, line: null, column: null, message: 'This file is too large' });
     }
-    if (!isManagedPath(path) && /\.(?:tsx?|css|json)$/.test(path)) {
-      diagnostics.push(...checkBanned(path, content));
+    if (!isManagedPath(path) && !isServerSidePath(path) && /\.(?:tsx?|css|json)$/.test(path)) {
+      diagnostics.push(...checkBanned(path, content, backend));
+    }
+    if (backend === 'supabase' && holdsSupabaseSecret(content)) {
+      diagnostics.push({
+        file: path,
+        line: null,
+        column: null,
+        message:
+          "This file holds a Supabase secret key, which gives everyone full access to the data. Take it out; functions read keys with Deno.env.get, and the owner should replace this one in Supabase's API settings",
+      });
     }
   }
   const manifest = parseJsonFile(
@@ -399,7 +466,7 @@ export async function bundleSite(files: ReadonlyMap<string, string>): Promise<Bu
     (value) => ThemeSchema.safeParse(value),
     diagnostics,
   );
-  const app = parseAppDefinition(files, manifest, diagnostics);
+  const app = parseAppDefinition(files, manifest, diagnostics, backend);
   if (!manifest || !theme || diagnostics.length > 0) {
     return empty(manifest, theme);
   }
@@ -445,6 +512,7 @@ export async function bundleSite(files: ReadonlyMap<string, string>): Promise<Bu
       stdin: { contents: entry, loader: 'ts', resolveDir: '/', sourcefile: 'entry.ts' },
       bundle: true,
       write: false,
+      metafile: backend === 'supabase',
       outdir: '/out',
       format: 'iife',
       globalName: '__ORNGPAGES_SITE__',
@@ -457,9 +525,19 @@ export async function bundleSite(files: ReadonlyMap<string, string>): Promise<Bu
       minify: false,
       logLevel: 'silent',
       // The managed scaffold, notes and folder markers aren't part of the site (docs/archive/CODE-VIEW-PLAN.md D1.5).
-      plugins: [virtualFs(buildInputs(files), tailwind)],
+      plugins: [virtualFs(buildInputs(files), tailwind, backend)],
       loader: { '.png': 'empty', '.jpg': 'empty', '.svg': 'empty' },
     });
+    if (result.metafile) {
+      const misplaced = staticPagesOnSupabase(result.metafile, [
+        ...manifest.pages.filter((page) => page.render !== 'app').map((page) => page.file),
+        ...recordPages.map(([, file]) => file),
+      ]);
+      if (misplaced.length > 0) {
+        diagnostics.push(...misplaced);
+        return empty(manifest, theme);
+      }
+    }
     const js = result.outputFiles.find((file) => file.path.endsWith('.js'))?.text ?? '';
     const css = result.outputFiles.find((file) => file.path.endsWith('.css'))?.text ?? '';
     const accessReport = app?.schema

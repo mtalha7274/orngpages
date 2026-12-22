@@ -178,7 +178,23 @@ export const SecretCardSchema = z.object({
   description: z.string(),
   answer: z.enum(['saved', 'skipped']).nullable(),
 });
-export const LogCardSchema = z.discriminatedUnion('card', [DetailsCardSchema, SecretCardSchema]);
+/**
+ * EXTERNAL-BACKEND-PLAN EB4.3: a change to the owner's Supabase that waits for their yes. Only the owner answers, on
+ * our own page (`backend/changes/:id/answer`); the change itself is read from there, so the card can't go stale.
+ */
+export const ApprovalCardSchema = z.object({
+  card: z.literal('approval'),
+  changeId: z.uuid(),
+  title: z.string(),
+  risks: z.array(z.string()),
+  expiresAt: z.string(),
+  answer: z.enum(['approved', 'declined', 'expired']).nullable(),
+});
+export const LogCardSchema = z.discriminatedUnion('card', [
+  DetailsCardSchema,
+  SecretCardSchema,
+  ApprovalCardSchema,
+]);
 export type LogCard = z.infer<typeof LogCardSchema>;
 
 /** One entry as the owner's dashboard shows it (`GET /projects/:id/log`). */

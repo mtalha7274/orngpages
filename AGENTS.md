@@ -51,6 +51,10 @@ pnpm db:migrate                                   # db:seed for demo data
   kit's hooks. The agent never writes servers, API routes, SQL or third-party backend clients;
   `packages/shared/src/app/agent-rules.ts` enforces that. Code that reads or writes `app_*` tables goes through
   `withAppScope`.
+- **Or an app's backend is its owner's own Supabase** (`app/backend.json`, `@repo/shared/backend`,
+  `backend/src/integrations/supabase`). There the same rules file lets pages use `@supabase/supabase-js` through the
+  generated `src/lib/supabase.ts`, and functions live in `supabase/functions/`. Only connected AI tools change that
+  backend, and only through the checks. Projects on the built-in backend behave exactly as before.
 - **Every model call goes through `backend/src/ai`** (`model.factory.ts` for the agent, `llm.provider.ts` for the
   rest), never elsewhere.
 - **Every AI setting has its default in the env files**: required, no code defaults. Add a new one to

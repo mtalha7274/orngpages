@@ -2,6 +2,7 @@ import { McpProcessingModule } from './mcp/worker/mcp-processing.module';
 import { AiSettingsModule } from './ai-settings/ai-settings.module';
 import { InstallKeysModule } from './install-keys/install-keys.module';
 import { GitHubProcessingModule } from './integrations/github/github-processing.module';
+import { SupabaseProcessingModule } from './integrations/supabase/supabase-processing.module';
 import { AnalyticsProcessingModule } from './analytics/analytics-processing.module';
 import { OrngBotSyncProcessingModule } from './integrations/orngbot/orngbot-sync-processing.module';
 import { RuntimeCleanupService } from './apps/runtime/runtime-cleanup.service';
@@ -85,6 +86,8 @@ export class WorkerRootModule {
         OrngBotSyncProcessingModule,
         // CODE-EXPORT-PLAN CE5.6: GitHub pushes and webhook events (idle until the GitHub App's env is set).
         GitHubProcessingModule,
+        // EXTERNAL-BACKEND-PLAN EB4.2: changes to owners' Supabase projects (idle until its env is set).
+        SupabaseProcessingModule,
         // MCP-SERVER-PLAN 4.5: screenshots outside AI tools ask for (idle unless MCP_SERVER_ENABLED and one asks).
         McpProcessingModule,
         edition.ports,

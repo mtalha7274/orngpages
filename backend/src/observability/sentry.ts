@@ -11,6 +11,8 @@ const SENSITIVE_HEADERS = [
   'stripe-signature',
   // CE5.11: GitHub's webhook signature.
   'x-hub-signature-256',
+  // EXTERNAL-BACKEND-PLAN EB6.3: Supabase's.
+  'webhook-signature',
 ];
 
 /** Mirrors `logger.module.ts`'s pino redaction list (B1.3.1) — an event bound for Sentry gets the same
@@ -43,6 +45,9 @@ function scrubEvent(event: ErrorEvent): ErrorEvent {
       'image',
       'history',
       'messages',
+      // EB6.3: a visitor's address and their sign-in link.
+      'user',
+      'email_data',
     ]) {
       if (key in data) {
         data[key] = '[redacted]';

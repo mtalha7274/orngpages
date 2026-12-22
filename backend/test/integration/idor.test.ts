@@ -45,6 +45,10 @@ const PROJECT_SCOPED_GET_ROUTES = [
   '/projects/:projectId/app/store/orders/00000000-0000-7000-8000-000000000000',
   // APP-INTENT-PLAN AD14: Cloud → Secrets.
   '/projects/:projectId/app/secrets',
+  // EXTERNAL-BACKEND-PLAN EB2.4: the Backend page.
+  '/projects/:projectId/backend',
+  '/projects/:projectId/backend/changes',
+  '/projects/:projectId/backend/overview',
 ];
 
 describe('IDOR: cross-user access to project-scoped routes (B14.1.2)', () => {

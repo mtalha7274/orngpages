@@ -161,7 +161,7 @@ describe('single-owner install', () => {
     }
     expect(hosted).toEqual(hosted.map(([path]) => [path, 404]));
     const features = (await get('features').expect(200)).body as { id: string }[];
-    expect(features.map((feature) => feature.id)).toEqual(['builderChat', 'mcp']);
+    expect(features.map((feature) => feature.id)).toEqual(['builderChat', 'mcp', 'supabase']);
   });
 
   it('has no hosted routes: billing, credits, OrngBot, templates', async () => {
@@ -229,6 +229,7 @@ describe('single-owner install', () => {
       'photos',
       'google',
       'github',
+      'supabase',
     ]);
   });
 });

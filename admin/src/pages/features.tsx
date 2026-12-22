@@ -322,6 +322,9 @@ function switchConfig(row: AdminFeatureRow, enabled: boolean): ActionConfig {
       chat && !enabled
         ? 'Owners build with their own AI instead: AI chat runs still waiting are cancelled (nothing was charged for them).'
         : null,
+      row.id === 'builtInBackend' && !enabled
+        ? 'New projects then need Supabase for a database, sign-in or files, so switch Supabase backend on first. Projects already using ours keep it.'
+        : null,
       kept > 0
         ? `${count(kept)} account${kept === 1 ? '' : 's'} on its "${enabled ? 'off' : 'on'}" list ${kept === 1 ? 'keeps' : 'keep'} ${enabled ? 'it off' : 'it'}.`
         : null,

@@ -28,7 +28,14 @@ export interface InstallServiceDef {
   testable: boolean;
 }
 
-export const INSTALL_SERVICE_IDS = ['ai', 'email', 'photos', 'google', 'github'] as const;
+export const INSTALL_SERVICE_IDS = [
+  'ai',
+  'email',
+  'photos',
+  'google',
+  'github',
+  'supabase',
+] as const;
 export type InstallServiceId = (typeof INSTALL_SERVICE_IDS)[number];
 
 export const INSTALL_SERVICES: readonly InstallServiceDef[] = [
@@ -102,6 +109,18 @@ export const INSTALL_SERVICES: readonly InstallServiceDef[] = [
       },
     ],
     testable: true,
+  },
+  {
+    id: 'supabase',
+    label: 'Supabase',
+    what: 'Owners connect their own Supabase project as a backend for their apps.',
+    getUrl: 'https://supabase.com/dashboard/org/_/apps',
+    getLabel: 'Supabase OAuth apps',
+    keys: [
+      { name: 'SUPABASE_OAUTH_CLIENT_ID', label: 'Client ID', secret: false },
+      { name: 'SUPABASE_OAUTH_CLIENT_SECRET', label: 'Client secret', secret: true },
+    ],
+    testable: false,
   },
 ];
 

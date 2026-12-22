@@ -81,14 +81,21 @@ export class SiteSecretEntity {
   }
 }
 
-export const SITE_SECRET_ACTIONS = ['ADD', 'REPLACE', 'DELETE', 'FAILED_USE', 'ROTATE'] as const;
+export const SITE_SECRET_ACTIONS = [
+  'ADD',
+  'REPLACE',
+  'DELETE',
+  'FAILED_USE',
+  'ROTATE',
+  'SEND',
+] as const;
 export type SiteSecretAction = (typeof SITE_SECRET_ACTIONS)[number];
 
 /** DY4.1: who did what to a site's secrets, and when a stored one failed to work. Never the value. */
 @Entity('site_secret_events')
 @Check(
   'site_secret_events_action',
-  `"action" IN ('ADD', 'REPLACE', 'DELETE', 'FAILED_USE', 'ROTATE')`,
+  `"action" IN ('ADD', 'REPLACE', 'DELETE', 'FAILED_USE', 'ROTATE', 'SEND')`,
 )
 @Index('IDX_site_secret_events_project', ['projectId', 'createdAt'])
 export class SiteSecretEventEntity {
@@ -108,7 +115,7 @@ export class SiteSecretEventEntity {
   @Column({ type: 'text' })
   action!: SiteSecretAction;
 
-  /** `owner:<userId>`, `admin`, or `system` (rotation, a failed use). */
+  /** `owner:<userId>`, `admin`, or `system` (rotation, a failed use, sending). */
   @Column({ type: 'text' })
   actor!: string;
 

@@ -1,4 +1,5 @@
 import { EMBED_FRAME_ORIGINS } from '@repo/shared/app';
+import { SUPABASE_REF_RE, supabaseOrigin } from '@repo/shared/backend';
 import type { CloneOrigins } from './clone-origins';
 
 /** A CSP source with a path only matches the exact URL unless it ends in `/`; the assets base is a folder. */
@@ -31,21 +32,33 @@ export function buildCsp(
     origins?: CloneOrigins;
     /** OPEN-SOURCE-PLAN OS0.7: another server's OrngBot popup: its script, its calls and its logo come from there. */
     widget?: string[];
+    /** EXTERNAL-BACKEND-PLAN EB3.4: the site's own Supabase project (its ref), when it has one. */
+    supabase?: string;
   },
   assetsPublicBaseUrl: string,
   options: { frameAncestors?: string; scriptSelf?: boolean } = {},
 ): string {
   const origins = cspHashes.origins;
   const widget = extra(cspHashes.widget);
-  const connect = `${extra(origins?.connect)}${widget}`;
+  // Only a real project address, never text from a file. Pages call it (also live updates over wss) and show its files.
+  const supabase =
+    cspHashes.supabase && SUPABASE_REF_RE.test(cspHashes.supabase)
+      ? supabaseOrigin(cspHashes.supabase)
+      : null;
+  const backend = supabase ? ` ${supabase}` : '';
+  const connect = `${extra(origins?.connect)}${widget}${
+    supabase ? `${backend} ${supabase.replace(/^https:/, 'wss:')}` : ''
+  }`;
   const directives = [
     `default-src 'self'`,
     `script-src ${options.scriptSelf || cspHashes.self ? `'self' ` : ''}${cspHashes.scripts.join(' ')} https://challenges.cloudflare.com${widget}`,
     `style-src 'self' 'unsafe-inline' https://fonts.googleapis.com`,
     `font-src https://fonts.gstatic.com${extra(origins?.font)}`,
     // AI-KEYS-PLAN: `blob:` for a photo the visitor just picked, previewed before it's sent (URL.createObjectURL).
-    `img-src 'self' data: blob: ${asFolder(assetsPublicBaseUrl)} https://images.pexels.com${extra(origins?.img)}${widget}`,
-    ...(origins?.img.length ? [`media-src 'self'${extra(origins.img)}`] : []),
+    `img-src 'self' data: blob: ${asFolder(assetsPublicBaseUrl)} https://images.pexels.com${extra(origins?.img)}${widget}${backend}`,
+    ...(origins?.img.length || supabase
+      ? [`media-src 'self'${extra(origins?.img)}${backend}`]
+      : []),
     ...(connect ? [`connect-src 'self'${connect}`] : []),
     // BUILDER-ENHANCEMENTS EN8: the kit's embeds (maps, video, booking, Instagram); Turnstile's human check.
     // SECURITY-FIXES-PLAN SF8.5: a page with the OrngBot popup also frames the widget host (its human check).

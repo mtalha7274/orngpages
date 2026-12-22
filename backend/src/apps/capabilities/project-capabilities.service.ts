@@ -1,14 +1,17 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { SUPABASE_CAPABILITIES } from '@repo/shared/backend';
 import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
 import {
+  BUILT_IN_BACKEND,
   CAPABILITIES,
   type CapabilityId,
   RETIRED_CAPABILITIES,
   withRequirements,
 } from '@repo/shared/app';
 import { AppConfigService } from '../../config/app-config.service';
+import { BUILT_IN_BACKEND_OFF, BuiltInBackendPolicy } from '../../platform/built-in-backend.policy';
 import { ProjectEntity } from '../../database/entities';
 import { OrngBotIntegrationService } from '../../integrations/orngbot/orngbot-integration.service';
 import { FeatureIntentService } from '../feature-intent.service';
@@ -38,6 +41,23 @@ export class CapabilityUnavailableError extends BadRequestException {
   }
 }
 
+export class CapabilityOnSupabaseError extends BadRequestException {
+  constructor() {
+    super({
+      code: 'CAPABILITY_UNAVAILABLE',
+      message:
+        "This project keeps its accounts and files in the owner's Supabase, so Users and File storage stay off here.",
+    });
+  }
+}
+
+/** EXTERNAL-BACKEND-PLAN EB8: our own database, sign-in and files are switched off for this account's new projects. */
+export class BuiltInBackendOffError extends BadRequestException {
+  constructor() {
+    super(BUILT_IN_BACKEND_OFF);
+  }
+}
+
 /** SHARED-DATA-PLAN: capabilities that are the data itself, which a linked project shares with its home. */
 const DATA_CAPABILITIES: ReadonlySet<CapabilityId> = new Set(['database', 'users', 'files']);
 
@@ -49,14 +69,20 @@ export class ProjectCapabilitiesService {
     private readonly intent: FeatureIntentService,
     private readonly orngbot: OrngBotIntegrationService,
     private readonly config: AppConfigService,
+    private readonly builtIn: BuiltInBackendPolicy,
   ) {}
 
   /** The account's platform features, in capability terms (apps flag, interactive apps, store entitlement). */
-  async available(userId: string): Promise<CapabilityId[]> {
-    const platform = await this.intent.availableCapabilities(userId);
+  async available(
+    userId: string,
+    project?: { capabilities?: readonly CapabilityId[] | null; dataHomeId?: string | null },
+  ): Promise<CapabilityId[]> {
+    const platform = await this.intent.availableCapabilities(userId, project);
     // Leads need nothing beyond the site's own forms: every account has them. So do Analytics and SEO (AS0.4).
     const ids: CapabilityId[] = ['leads', 'analytics', 'seo'];
-    if (platform.includes('data')) ids.push('database', 'secrets');
+    if (platform.includes('data')) ids.push('database');
+    // EB8: functions on the owner's Supabase read them too, so they stay when our own database is off.
+    if (this.config.get('core').INTERACTIVE_APPS_ENABLED) ids.push('secrets');
     if (platform.includes('accounts')) ids.push('users');
     if (platform.includes('files')) ids.push('files');
     // STORE-RETURN-PLAN: the store is back on every account that can build it (ordering pauses without a plan). The
@@ -129,7 +155,21 @@ export class ProjectCapabilitiesService {
         added: [...(own?.added ?? []), ...data.filter((id) => enabled.includes(id))],
       };
     }
+    if (
+      wanted.some((id) => SUPABASE_CAPABILITIES.has(id)) &&
+      (await this.usesSupabase(projectId))
+    ) {
+      throw new CapabilityOnSupabaseError();
+    }
     return this.enableOwn(projectId, userId, wanted);
+  }
+
+  private async usesSupabase(projectId: string): Promise<boolean> {
+    const rows = await this.projects.query<unknown[]>(
+      `SELECT 1 FROM project_backends WHERE "projectId" = $1`,
+      [projectId],
+    );
+    return rows.length > 0;
   }
 
   private async enableOwn(
@@ -137,15 +177,23 @@ export class ProjectCapabilitiesService {
     userId: string,
     wanted: readonly CapabilityId[],
   ): Promise<{ enabled: CapabilityId[]; added: CapabilityId[] }> {
-    const available = await this.available(userId);
-    const before =
-      (
-        await this.projects.findOne({
-          where: { id: projectId },
-          select: { id: true, capabilities: true },
-        })
-      )?.capabilities ?? [];
+    const project = await this.projects.findOne({
+      where: { id: projectId },
+      select: { id: true, capabilities: true, dataHomeId: true },
+    });
+    const before = project?.capabilities ?? [];
+    const available = await this.available(userId, project ?? undefined);
     const missing = wanted.find((id) => !available.includes(id) && !before.includes(id));
+    if (
+      missing &&
+      BUILT_IN_BACKEND.has(missing) &&
+      !(await this.builtIn.allows({
+        userId,
+        capabilities: before,
+        dataHomeId: project?.dataHomeId,
+      }))
+    )
+      throw new BuiltInBackendOffError();
     if (missing) throw new CapabilityUnavailableError(missing);
     const enabled = withRequirements([...before, ...wanted]);
     const added = enabled.filter((id) => !before.includes(id));

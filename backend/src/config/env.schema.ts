@@ -549,6 +549,27 @@ export const envGroups = {
       z.string().min(16, 'must be at least 16 characters').optional(),
     ),
   }),
+  /**
+   * EXTERNAL-BACKEND-PLAN EB2.5: owners' own Supabase projects, through one Supabase OAuth app. Optional: with either
+   * value unset nobody can connect and nothing calls Supabase.
+   */
+  supabase: z.object({
+    /** Kill switch: false stops every call to Supabase; live sites keep working (they talk to it directly). */
+    SUPABASE_BACKEND_ENABLED: z.stringbool().default(true),
+    SUPABASE_OAUTH_CLIENT_ID: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.uuid('must be the OAuth app’s client id').optional(),
+    ),
+    SUPABASE_OAUTH_CLIENT_SECRET: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.string().min(8).optional(),
+    ),
+    /** EB6.3: where Supabase reaches this api for sign-in emails, when `API_URL` isn't a public https address. */
+    SUPABASE_EMAILS_URL: z.preprocess(
+      (value) => (value === '' ? undefined : value),
+      z.url({ protocol: /^https$/ }).optional(),
+    ),
+  }),
   observability: z.object({
     SENTRY_DSN: z.url().optional(),
     /** B14.2.3: bearer token guarding `/metrics`; unset leaves it open (fine locally, not in production). */

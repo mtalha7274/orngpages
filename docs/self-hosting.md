@@ -16,7 +16,7 @@ account (yours), no plans, no credits and no billing. The files are in [`self-ho
   box; [another DNS host](#another-dns-host) needs one line changed).
 - Optional, any time later, on the dashboard's Keys page: an [OpenRouter](https://openrouter.ai/settings/keys) key
   for the AI, a [Resend](https://resend.com) key for email, a [Pexels](https://www.pexels.com/api/) key for stock
-  photos, a Google sign-in client and a GitHub App. Each feature stays off, and says so, until its key is set.
+  photos, a Google sign-in client, a GitHub App and a Supabase OAuth app. Each feature stays off, and says so, until its key is set.
 
 ## Install
 
@@ -101,6 +101,38 @@ The builder also has its own AI chat, which builds and changes sites on model ca
 It's off by default. To use it, add an AI key on the Keys page, then turn on **Builder AI chat** in the admin's
 Features (`https://admin.app.example.com`). The admin refuses to turn it on without a key. Once on, the builder shows
 two tabs, Your AI and AI chat.
+
+## Your own backend on Supabase
+
+A project can keep its app's data, sign-in, uploaded files and server functions in your own
+[Supabase](https://supabase.com) account instead of the built-in database. Your connected AI builds it there: tables
+with access rules, functions for payments or nightly jobs, sign-in by email or Google. Each change is checked first, and
+one that could lose data or open it up waits for your yes on the project's Backend page. It's off until you set it up:
+
+1. On Supabase, open your organization's settings, then OAuth Apps, and publish an app. Its callback address is
+   `https://app.example.com/connect/supabase/callback` (your own dashboard's). Give it these permissions:
+
+   | Permission | Access |
+   |---|---|
+   | Organizations, Analytics | Read |
+   | Projects, Database, Auth, Edge Functions, Secrets | Read and write |
+
+2. Save its client ID and secret on the Keys page, under Supabase.
+3. Turn on **Supabase backend** in the admin's Features.
+4. Open a project's Backend page and press **Connect Supabase**, or ask your connected AI to.
+
+Good to know:
+
+- Visitors' browsers read and save the app's data on Supabase directly, not through this server.
+- Sign-in emails go out from here, in the site's name, once email is set up on the Keys page and the dashboard has a
+  public `https://` address. Without those, Supabase's own sender sends them: only 2 an hour, in Supabase's name.
+  An email service you set up on Supabase yourself is left alone. If your dashboard isn't on the internet, publish only
+  the path `/api/v1/integrations/supabase/emails/` at a public `https://` address and put that address in `.env` as
+  `SUPABASE_EMAILS_URL`.
+- Supabase pauses a free project after about a week without visitors. The Backend page wakes it up again, and you get
+  an email when a published site's project was paused.
+- Disconnecting never touches the Supabase project or its data.
+- `SUPABASE_BACKEND_ENABLED=false` in `.env` stops all calls to Supabase. Published sites keep working.
 
 ## The Chatbot
 
