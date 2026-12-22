@@ -152,29 +152,36 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
     expect(card.data.answer).toBe('expired');
   });
 
-  it('runs once when Supabase’s answer is lost, and the job finishes one it never heard about', async () => {
+  it('never sends a change again when Supabase’s answer is lost, and the job finishes one that ran late', async () => {
+    // Supabase runs the same key again, so a lost answer is settled by its history, never by a second send.
     world.database.loseNextAnswer = true;
-    const retried = await change(NOTES_TABLE);
-    expect(retried.change.status).toBe('applied');
+    const lost = await change(NOTES_TABLE);
+    expect(lost.change.status).toBe('applied');
+    expect(world.database.sent).toBe(1);
     expect(world.database.migrations).toHaveLength(1);
 
-    // Both answers lost: we can't tell yet.
-    let lose = 2;
-    world.fake.before = async (call) => {
-      if (call.method !== 'POST' || !call.path.endsWith('/migrations') || lose === 0) return;
-      lose -= 1;
+    // The answer lost while it was still running: we can't tell yet, and nothing is sent again.
+    const sent: { query: string; name: string; key: string }[] = [];
+    world.fake.before = (call) => {
+      if (call.method !== 'POST' || !call.path.endsWith('/migrations') || sent.length > 0) return;
       const { query, name } = call.body as { query: string; name: string };
-      await world.database.migrate(query, name, call.headers.get('idempotency-key')!);
+      sent.push({ query, name, key: call.headers.get('idempotency-key')! });
       world.fake.next.push(new Response('{}', { status: 502 }));
     };
     const unsure = await change('alter table public.notes add column at date', 'add_date');
     expect(unsure.change.status).toBe('running');
+    expect(world.database.sent).toBe(1);
+    // It finishes after all.
+    const [first] = sent;
+    expect(sent).toHaveLength(1);
+    await world.database.migrate(first!.query, first!.name, first!.key);
     await world.age(10);
     await changes.settle();
     const row = await world.db
       .getRepository(BackendChangeEntity)
       .findOneByOrFail({ name: 'add_date' });
     expect(row).toMatchObject({ status: 'applied', saved: true });
+    expect(world.database.sent).toBe(2);
     expect(
       [...(await world.files()).keys()].filter((path) => path.endsWith('_add_date.sql')),
     ).toHaveLength(1);

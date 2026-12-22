@@ -45,6 +45,8 @@ export class FakeSupabaseDatabase {
   readonly migrations: { version: string; name: string; query: string; key: string }[] = [];
   /** The answer gets lost after the change ran. */
   loseNextAnswer = false;
+  /** Changes run, counting each time one was sent again. */
+  sent = 0;
 
   private constructor(
     private readonly admin: string,
@@ -89,12 +91,17 @@ export class FakeSupabaseDatabase {
     }
   }
 
-  /** Runs a change like Supabase: all of it or nothing, once per key. */
+  /**
+   * Runs a change like Supabase: all of it or nothing, every time it's sent. The key only names its history entry: the
+   * same key again replaces that entry (EB1.2, 2026-12-22).
+   */
   async migrate(query: string, name: string, key: string): Promise<void> {
-    if (this.migrations.some((row) => row.key === key)) return;
     // Many statements in one call are one transaction.
     await this.client.query(query);
-    const version = String(20_261_221_000_001 + this.migrations.length);
+    this.sent += 1;
+    const version = String(20_261_221_000_000 + this.sent);
+    const same = this.migrations.findIndex((row) => row.key === key);
+    if (same !== -1) this.migrations.splice(same, 1);
     this.migrations.push({ version, name, query, key });
   }
 

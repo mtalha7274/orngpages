@@ -265,7 +265,10 @@ export class SupabaseApi {
 
   // --- Database ---------------------------------------------------------------------------------------------------
 
-  /** Runs one change and records it in Supabase's own migration history. The same key again doesn't run it twice. */
+  /**
+   * Runs one change, all of it or nothing, and records it in Supabase's own migration history. The key names its
+   * history entry (the same key again replaces it); it doesn't stop the SQL running again, so never send it twice.
+   */
   async migrate(
     ref: string,
     input: { query: string; name: string; rollback?: string; idempotencyKey: string },
