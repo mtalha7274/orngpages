@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { APP_SCHEMA_PATH } from '@repo/shared/app';
 import {
   BACKEND_ERROR,
   type BackendConnectResult,
@@ -513,6 +514,7 @@ export class SupabaseBackendService {
     if (saved.affected && backend.status === 'ready') {
       await this.followOnSite(backend);
       if (before !== 'ready') await this.openSecretsPage(backend.projectId);
+      if (before !== 'ready') await this.dropEmptyDatabase(backend.projectId);
       if (before !== 'ready') await this.sendSecrets(backend);
     }
     return backend;
@@ -523,6 +525,23 @@ export class SupabaseBackendService {
     await this.projects.query(
       `UPDATE projects SET capabilities = array_append(capabilities, 'secrets')
         WHERE id = $1 AND NOT 'secrets' = ANY(capabilities)`,
+      [projectId],
+    );
+  }
+
+  /**
+   * Our own Database, turned on but never given a table, goes once Supabase is the project's database: an empty tab
+   * beside it says data could go in two places (found in the first real run, 2026-12-21). One with tables stays for
+   * the lists the owner edits (EB0.8).
+   */
+  private async dropEmptyDatabase(projectId: string): Promise<void> {
+    const [schema] = await this.projects.query<{ content: string }[]>(
+      `SELECT content FROM project_files WHERE "projectId" = $1 AND path = $2`,
+      [projectId, APP_SCHEMA_PATH],
+    );
+    if (schema && hasCollections(schema.content)) return;
+    await this.projects.query(
+      `UPDATE projects SET capabilities = array_remove(capabilities, 'database') WHERE id = $1`,
       [projectId],
     );
   }
@@ -696,4 +715,18 @@ function belongsTo(project: SupabaseProject, connection: SupabaseConnectionEntit
 function ignoreUnlessRevoked(error: unknown): null {
   if (error instanceof SupabaseApiError && error.kind === 'revoked') throw error;
   return null;
+}
+
+/** Whether an `app/schema.json` holds any table. Unreadable counts as yes: nothing is taken away on a guess. */
+export function hasCollections(content: string): boolean {
+  try {
+    const parsed = JSON.parse(content) as { collections?: unknown };
+    return !(
+      parsed.collections &&
+      typeof parsed.collections === 'object' &&
+      Object.keys(parsed.collections).length === 0
+    );
+  } catch {
+    return true;
+  }
 }
