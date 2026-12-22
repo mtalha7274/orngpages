@@ -62,6 +62,12 @@ describe('activity in the log (MCP-FIRST-PLAN MF4 5.5)', () => {
       versionId: 'v1',
     });
     expect(activityStep('publish_project', 'Publish', {}, at).label).toBe('Published');
+    expect(activityStep('deploy_function', 'Deploy', { status: 'applied' }, at).label).toBe(
+      'Deployed a function',
+    );
+    expect(
+      activityStep('deploy_function', 'Deploy', { status: 'applied', removed: true }, at).label,
+    ).toBe('Removed a function');
     expect(activityStep('run_check', 'Run the check', {}, at).label).toBe('Checked');
     expect(activityStep('new_tool', 'Do a thing', null, at).label).toBe('Do a thing');
   });

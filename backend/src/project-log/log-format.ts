@@ -71,6 +71,7 @@ export function activityStep(tool: string, title: string, output: unknown, at: D
   const label = FILE_TOOLS.has(tool)
     ? `Changed ${paths?.length ?? 1} ${paths?.length === 1 ? 'file' : 'files'}`
     : ((tool === 'enable_capability' ? turnedOn(result) : notDone(tool, result)) ??
+      (tool === 'deploy_function' && result.removed === true ? 'Removed a function' : null) ??
       STEP_LABELS[tool] ??
       title);
   return {

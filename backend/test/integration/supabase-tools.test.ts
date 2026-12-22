@@ -306,6 +306,17 @@ describe('the Supabase tools (EB4)', () => {
     expect(asked).toContain(`log_attributes['function_id'] = 'id-hello'`);
     const unknown = await call('get_backend_logs', { function: `x' or 1=1 --` });
     expect(unknown).toMatchObject({ isError: true, body: { error: { code: 'BAD_INPUT' } } });
+
+    // Taken down again; without remove, it says who calls it.
+    const noAccess = await call('deploy_function', { name: 'hello', summary: 'Says hello' });
+    expect(noAccess).toMatchObject({ isError: true, body: { error: { code: 'BAD_INPUT' } } });
+    const removed = await call('deploy_function', {
+      name: 'hello',
+      summary: 'Not needed any more',
+      remove: true,
+    });
+    expect(removed.body).toMatchObject({ status: 'applied', removed: true });
+    expect(world.remote.functions).toEqual([]);
   });
 
   it('sets up sign-in: confirmed emails, this project’s own addresses, Google as a step', async () => {

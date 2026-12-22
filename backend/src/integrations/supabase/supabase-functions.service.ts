@@ -39,6 +39,16 @@ export interface NewDeploy {
   schedule: string | null;
 }
 
+export interface FunctionRemoval {
+  name: string;
+  summary: string;
+}
+
+/** What a removal keeps: no files, no access, and the timer goes with it. */
+interface RemovalFacts {
+  removed: true;
+}
+
 /** What a deploy keeps: enough to run it on a later yes, and to tell what's live from what's in the files. */
 interface DeployFacts {
   access: FunctionAccess;
@@ -150,7 +160,40 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
         sha256: createHash('sha256')
           .update(JSON.stringify([facts.access, facts.schedule, facts.codeSha]))
           .digest('hex'),
-        risks: deployRisks(input.name, facts, (last?.payload as unknown as DeployFacts) ?? null),
+        risks: deployRisks(input.name, facts, deployOf(last)),
+        payload: { ...facts },
+        repeat: 'again',
+      },
+      writer,
+    );
+  }
+
+  /**
+   * EB1.3 (2026-12-22): takes a function off the connected Supabase, its timer with it. Nothing is lost that a deploy
+   * can't bring back, so it runs at once. Its folder stays unless the AI deletes it.
+   */
+  async remove(
+    project: ProjectEntity,
+    input: FunctionRemoval,
+    writer: LogWriter,
+  ): Promise<BackendChangeEntity> {
+    const backend = await this.changes.ready(project.id);
+    const live = await this.connections.use(backend.connectionId, (api) =>
+      api.functions(backend.ref),
+    );
+    if (!live.some((row) => row.slug === input.name)) {
+      throw new ChangeRefused(`No function called ${input.name} is live on Supabase.`);
+    }
+    const facts: RemovalFacts = { removed: true };
+    return this.changes.submit(
+      project,
+      backend,
+      {
+        kind: 'function',
+        name: input.name,
+        summary: input.summary,
+        sha256: createHash('sha256').update('removed').digest('hex'),
+        risks: [],
         payload: { ...facts },
         repeat: 'again',
       },
@@ -161,8 +204,14 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
   // --- Running it ------------------------------------------------------------------------------------------------------
 
   async run(change: BackendChangeEntity, backend: ReadyBackend, api: SupabaseApi): Promise<void> {
-    const facts = change.payload as unknown as DeployFacts;
     const { ref } = backend;
+    if ((change.payload as Partial<RemovalFacts>).removed) {
+      // The timer first: one left behind would call a function that isn't there every few minutes.
+      await this.setTimer(api, ref, change.name, null);
+      await api.deleteFunction(ref, change.name);
+      return;
+    }
+    const facts = change.payload as unknown as DeployFacts;
     const there = await this.secrets.sendMissing(change.projectId, ref, api, facts.secrets);
     const missing = facts.secrets.filter((name) => !there.includes(name));
     if (missing.length > 0) {
@@ -185,6 +234,11 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
     { ref }: ReadyBackend,
     api: SupabaseApi,
   ): Promise<boolean> {
+    if ((change.payload as Partial<RemovalFacts>).removed) {
+      if ((await api.functions(ref)).some((row) => row.slug === change.name)) return false;
+      await this.setTimer(api, ref, change.name, null);
+      return true;
+    }
     const { before, schedule } = change.payload as unknown as DeployFacts;
     if (before === undefined) return false;
     if (versionOf(await api.functions(ref), change.name) <= before) return false;
@@ -209,9 +263,9 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
     );
     const content = configToml(
       ref,
-      deployed.map((row) => {
-        const { access, schedule } = row.payload as unknown as DeployFacts;
-        return { name: row.name, access, schedule };
+      deployed.flatMap((row) => {
+        const facts = deployOf(row);
+        return facts ? [{ name: row.name, access: facts.access, schedule: facts.schedule }] : [];
       }),
     );
     if (files.get(SUPABASE_CONFIG_PATH) === content) return true;
@@ -292,7 +346,7 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
     return Promise.all(
       names.map(async (name): Promise<FunctionState> => {
         const row = deployed.get(name);
-        const facts = row ? (row.payload as unknown as DeployFacts) : null;
+        const facts = deployOf(row);
         const isLive = live.some((entry) => entry.slug === name);
         return {
           name,
@@ -319,6 +373,12 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
     return now.files.length > 0 && codeShaOf(now.files) === facts.codeSha ? 'live' : 'changed';
   }
 }
+
+/** The deploy a row describes; null for a removal (or none). */
+const deployOf = (row: BackendChangeEntity | undefined | null): DeployFacts | null =>
+  row && !(row.payload as Partial<RemovalFacts>).removed
+    ? (row.payload as unknown as DeployFacts)
+    : null;
 
 const versionOf = (live: SupabaseFunction[], name: string) =>
   live.find((row) => row.slug === name)?.version ?? 0;

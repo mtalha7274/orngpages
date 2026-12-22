@@ -144,6 +144,7 @@ export function supabaseGuide(builtIn = true): string {
     ...fence('ts', SAMPLE_SCHEDULED),
     '- access "public": anyone on the internet can call it, so check what comes in and never let it send emails or spend money unasked.',
     '- `ctx.supabaseAdmin` skips the access rules. Use it only where nobody is signed in, and check yourself who may do what.',
+    '- A function that isn’t needed any more: `remove: true` takes it off Supabase, its timer too; then delete its folder. Deleting the folder alone leaves it live.',
     '',
     '## Keys and what only the owner can do',
     "- Functions read keys with `Deno.env.get('STRIPE_SECRET_KEY')`. The owner saves them on the Secrets page; you see names, never values. Never ask for a key, and never write one in a file.",
