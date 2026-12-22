@@ -1,7 +1,7 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AppRequestError, appRequest, useAction, useMutation } from './app-client';
+import { AppAccess, AppRequestError, appRequest, useAction, useMutation } from './app-client';
 import { KitContext, type KitContextValue } from './context';
 
 /** WRITE CHECK (2026-11-11): a refused save carries the server's words; the builder's preview shows them. */
@@ -102,5 +102,36 @@ describe('useMutation and useAction errors', () => {
       await result.current.run({ bookId: 'x' }).catch(() => undefined);
     });
     expect(toast()).toHaveTextContent("Couldn't save: Action not available.");
+  });
+});
+
+describe('AppAccess', () => {
+  it('asks who is signed in only on a page that needs it (EB1.5)', async () => {
+    const fetch = answer(200, { user: null });
+    vi.stubGlobal('fetch', fetch);
+    const view = render(
+      <LiveKit>
+        <AppAccess access="public">
+          <p>Open to all</p>
+        </AppAccess>
+      </LiveKit>,
+    );
+    await act(async () => {});
+    expect(view.getByText('Open to all')).toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalled();
+    view.unmount();
+
+    render(
+      <LiveKit>
+        <AppAccess access="signed-in">
+          <p>Members only</p>
+        </AppAccess>
+      </LiveKit>,
+    );
+    await act(async () => {});
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/_api/v1/auth/me'),
+      expect.anything(),
+    );
   });
 });
