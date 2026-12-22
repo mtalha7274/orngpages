@@ -168,11 +168,14 @@ function open() {
 
 /** EXTERNAL-BACKEND-PLAN EB6.1: the Backend page in every state. */
 describe('the Backend page', () => {
-  it('offers to connect, with what it costs', async () => {
+  it('offers to connect, with what it costs and who approves it', async () => {
     serve(available);
     open();
     expect(await screen.findByRole('button', { name: 'Connect Supabase' })).toBeInTheDocument();
     expect(screen.getByText(/pauses a free project after a quiet week/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/owner or administrator of your Supabase organization/),
+    ).toBeInTheDocument();
   });
 
   it('says why a project can’t use it, and that only the owner can', async () => {

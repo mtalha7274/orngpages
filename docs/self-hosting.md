@@ -117,6 +117,9 @@ one that could lose data or open it up waits for your yes on the project's Backe
    | Organizations, Analytics | Read |
    | Projects, Database, Auth, Edge Functions, Secrets | Read and write |
 
+   Connecting takes an Owner or Administrator of the Supabase organization: Supabase lets no other role approve
+   Auth, Projects and Secrets write.
+
 2. Save its client ID and secret on the Keys page, under Supabase.
 3. Turn on **Supabase backend** in the admin's Features.
 4. Open a project's Backend page and press **Connect Supabase**, or ask your connected AI to.
