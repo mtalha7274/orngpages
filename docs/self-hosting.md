@@ -125,7 +125,7 @@ Good to know:
 
 - Visitors' browsers read and save the app's data on Supabase directly, not through this server.
 - Sign-in emails go out from here, in the site's name, once email is set up on the Keys page and the dashboard has a
-  public `https://` address. Without those, Supabase's own sender only reaches members of your Supabase organization.
+  public `https://` address. Without those, Supabase's own sender sends them: only 2 an hour, in Supabase's name.
   An email service you set up on Supabase yourself is left alone. If your dashboard isn't on the internet, publish only
   the path `/api/v1/integrations/supabase/emails/` at a public `https://` address and put that address in `.env` as
   `SUPABASE_EMAILS_URL`.
