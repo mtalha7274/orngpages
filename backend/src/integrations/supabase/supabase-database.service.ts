@@ -223,17 +223,18 @@ export class SupabaseDatabaseService implements ChangeRunner, OnModuleInit {
       query: withOpenTablesCheck(sql, openTables(catalog)),
       name: change.name,
       ...(change.rollback ? { rollback: change.rollback } : {}),
-      // Supabase runs a key once, so a second try after a lost answer can't run it twice.
+      // Names its one entry in Supabase's history. It doesn't stop the SQL running again (EB1.2, 2026-12-22).
       idempotencyKey: change.id,
     };
     try {
-      await api.migrate(backend.ref, request).catch((error: unknown) => {
-        if (error instanceof SupabaseApiError && error.kind === 'uncertain') {
-          return api.migrate(backend.ref, request);
-        }
-        throw error;
-      });
+      await api.migrate(backend.ref, request);
     } catch (error) {
+      // A lost answer is never sent again: Supabase would run it twice. Its history says whether it ran; if it
+      // doesn't yet, the job asks again later.
+      if (error instanceof SupabaseApiError && error.kind === 'uncertain') {
+        if (await this.ran(change, backend, api).catch(() => false)) return;
+        throw error;
+      }
       const open = error instanceof SupabaseApiError ? openTablesFrom(error.message) : null;
       if (open) {
         throw new ChangeFailed(
