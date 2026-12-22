@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { AccountFeature, ProjectPart, ProjectRight, ServerEvent } from '@repo/shared';
-import type { McpScope, OwnerHint } from '@repo/shared/mcp';
+import { MCP_SCOPES, type McpScope, type OwnerHint } from '@repo/shared/mcp';
 import { inputResponse } from '@modelcontextprotocol/server';
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
@@ -271,8 +271,9 @@ export async function runTool(
     if (!auth.scopes.includes(def.scope)) {
       throw new McpScopeError(
         def.scope,
-        `This connection can't ${def.scope.replace(':', ' ')}.`,
-        `Connect again and allow "${def.scope}".`,
+        `This connection isn't allowed to: ${MCP_SCOPES[def.scope].label}.`,
+        // EB0 (2026-12-22): the owner grants it on the consent page, by ticking this line; nothing else turns it on.
+        `The owner connects this app again from the builder and ticks "${MCP_SCOPES[def.scope].label}".`,
       );
     }
     for (const limit of [GENERAL_LIMIT, ...(def.limit ? [def.limit] : [])]) {
@@ -337,7 +338,7 @@ export async function runTool(
               new McpToolError(
                 error.code,
                 error.message,
-                `The owner left "${error.scope}" off when they connected this app. Say what it's for; they can connect again from the builder and allow it.`,
+                `The owner left "${MCP_SCOPES[error.scope].label}" unticked when they connected this app. Say what it's for; they can connect again from the builder and tick it.`,
               ),
             )
           : errorResult(error, challenge ? { 'mcp/www_authenticate': [challenge] } : undefined);
