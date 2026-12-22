@@ -949,8 +949,20 @@ export function AppAccess({
   access: string[] | 'signed-in' | 'public';
   children: ReactNode;
 }) {
-  const auth = useAuth();
+  // A public page doesn't ask who's signed in: on a site without our sign-in (its own Supabase, or no Users) every
+  // page load asked and got a 404 (EB1.5, 2026-12-22).
   if (access === 'public') return children;
+  return <SignedInOnly access={access}>{children}</SignedInOnly>;
+}
+
+function SignedInOnly({
+  access,
+  children,
+}: {
+  access: string[] | 'signed-in';
+  children: ReactNode;
+}) {
+  const auth = useAuth();
   // CL2.2: a quiet placeholder while the first check runs (later pages know the answer already).
   if (auth.loading)
     return (
