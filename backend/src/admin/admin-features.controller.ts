@@ -119,7 +119,8 @@ export class AdminFeaturesController {
   ): Promise<AdminFeatureRow> {
     const feature = parseFeature(id);
     const user = await this.dataSource.getRepository(UserEntity).findOne({
-      where: { email: body.email.trim().toLowerCase() },
+      // An email can have an account on each product; features are the builder's (2026-12-22: the other one was picked).
+      where: { email: body.email.trim().toLowerCase(), product: 'pages' },
       select: { id: true, features: true, featuresOff: true },
     });
     if (!user) {
@@ -170,7 +171,7 @@ export class AdminFeaturesController {
     feature: AccountFeature,
   ): Promise<AdminFeatureAccount[]> {
     return this.dataSource.query<AdminFeatureAccount[]>(
-      `SELECT id, email, name FROM users WHERE "${column}" @> ARRAY[$1]::text[] ORDER BY email LIMIT ${LIST_MAX}`,
+      `SELECT id, email, name FROM users WHERE product = 'pages' AND "${column}" @> ARRAY[$1]::text[] ORDER BY email LIMIT ${LIST_MAX}`,
       [feature],
     );
   }
