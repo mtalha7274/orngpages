@@ -26,7 +26,8 @@ const HOMES = {
   files: {
     title: 'Files are on your Supabase',
     description: 'What people upload in your app is kept there, under Storage.',
-    path: '/storage/buckets',
+    // Supabase answers /storage/buckets with a permanent redirect here (checked 2026-12-22).
+    path: '/storage/files',
   },
 } as const;
 
