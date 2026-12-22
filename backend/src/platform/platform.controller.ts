@@ -24,10 +24,11 @@ export class PlatformController {
   @Header('Cache-Control', 'public, max-age=60')
   async status(): Promise<PublicPlatformStatus> {
     // `mcp`: connecting your own AI is on for everyone (the landing page with both, you 2026-12-07).
-    const [builderChat, mcpEveryone, signupOpen] = await Promise.all([
+    const [builderChat, mcpEveryone, signupOpen, builtInBackend] = await Promise.all([
       this.policy.siteWide(),
       this.settings.get('feature.mcp.everyone'),
       this.gate.isOpen(),
+      this.settings.get('feature.builtInBackend.everyone'),
     ]);
     const auth = this.config.get('auth');
     return {
@@ -35,6 +36,7 @@ export class PlatformController {
       mcp: this.config.get('core').MCP_SERVER_ENABLED && mcpEveryone,
       singleOwner: this.gate.singleOwner,
       signupOpen,
+      builtInBackend,
       // OS2.2.3: the sign-in page's Google button on a self-hosted install.
       ...(this.gate.singleOwner
         ? {

@@ -1,3 +1,4 @@
+import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { uuidv7 } from 'uuidv7';
 import Redis from 'ioredis';
@@ -137,6 +138,22 @@ describe('the builder AI chat switch (MCP-FIRST-PLAN MF1)', () => {
     });
     const setting = (await admin.list()).find((row) => row.id === 'builderChat');
     expect(setting).toMatchObject({ everyone: false, updatedAt: null, on: [], off: [] });
+  });
+
+  it('tells signed-out pages whether our own database is on for everyone (EXTERNAL-BACKEND-PLAN EB0.25)', async () => {
+    const status = async () =>
+      (await request(testApp.app.getHttpServer()).get('/api/v1/platform/status').expect(200))
+        .body as { builtInBackend: boolean };
+    expect((await status()).builtInBackend).toBe(true);
+    await admin.setEveryone(
+      'builtInBackend',
+      { enabled: false, reason: 'test' },
+      {} as never,
+      null,
+    );
+    expect((await status()).builtInBackend).toBe(false);
+    await admin.setEveryone('builtInBackend', { enabled: true, reason: 'test' }, {} as never, null);
+    expect((await status()).builtInBackend).toBe(true);
   });
 
   it("can't be turned on for everyone without an AI key (YA6.2)", async () => {
