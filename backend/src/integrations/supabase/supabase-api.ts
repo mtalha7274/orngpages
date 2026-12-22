@@ -474,6 +474,10 @@ export class SupabaseApi {
         refreshed = true;
         continue;
       }
+      if (response.status === 401) {
+        // eslint-disable-next-line no-await-in-loop -- once, after the last try
+        throw await this.refusedWith(token, text);
+      }
       if (response.status === 429 && attempt < MAX_LIMIT_TRIES) {
         const ms = limitWaitMs(response.headers, attempt);
         if (ms <= MAX_LIMIT_WAIT_MS) {
@@ -484,6 +488,25 @@ export class SupabaseApi {
       }
       throw errorFor(response.status, text, Boolean(options.write));
     }
+  }
+
+  /**
+   * A fresh token refused again. Supabase also answers 401 for some settings it won't take ("Custom SMTP required to
+   * configure … RATE_LIMIT_EMAIL_SENT", EB1.4, 2026-12-22), so the approval has ended only if a plain read is refused
+   * too. Otherwise it's that request Supabase said no to, in its own words.
+   */
+  private async refusedWith(token: string, text: string): Promise<SupabaseApiError> {
+    let probe: Response;
+    try {
+      probe = await this.send('GET', '/v1/organizations', token, {});
+      await readBody(probe);
+    } catch {
+      return new SupabaseApiError('busy', 'Supabase isn’t answering.');
+    }
+    if (probe.ok) {
+      return new SupabaseApiError('refused', messageOf(text) || 'Supabase refused this.', 401);
+    }
+    return errorFor(probe.status, '', false);
   }
 
   private send(

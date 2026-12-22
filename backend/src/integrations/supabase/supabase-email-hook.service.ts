@@ -125,7 +125,8 @@ export class SupabaseEmailHookService {
     // A kind we don't know (a new notice): nothing to send, and sign-in goes on.
     if (mails.length === 0) return {};
 
-    // Supabase calls again when we were slow: the same id is the same email.
+    // The same id is the same email. Supabase itself doesn't call again: it gives up after 5 seconds, and it retries
+    // only a real 429 or 503, with a new id each time (EB1.4, 2026-12-22). We answer refusals inside a 200.
     const handled = `supabase:email:${backendId}:${request.id.slice(0, 100)}`;
     if ((await this.redis.set(handled, '1', 'EX', HANDLED_SECONDS, 'NX')) !== 'OK') return {};
     const answer = await this.send(backend, hook, mails);
