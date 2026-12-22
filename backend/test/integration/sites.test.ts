@@ -14,6 +14,7 @@ import {
   DeploymentEntity,
   ENTITIES,
   NotificationEntity,
+  ProjectBackendEntity,
   ProjectEntity,
 } from '../../src/database/entities';
 import { DeploymentsService } from '../../src/publishing/deployments.service';
@@ -151,6 +152,25 @@ describe('published sites (sites host)', () => {
       .set('Host', `nobody.${rootDomain}`);
     expect(unknown.status).toBe(404);
     expect(unknown.headers['content-security-policy']).toMatch(/^default-src 'none'/);
+  });
+
+  it('passes a sign-in email’s link on to the site’s own Supabase (EXTERNAL-BACKEND-PLAN EB6.6)', async () => {
+    const path = '/_auth/open?token=hash_of_token&type=signup&to=%2Faccount';
+    // `siteOrigin` is on the dashboard's scheme.
+    const { protocol } = new URL(testApp.app.get(AppConfigService).get('core').APP_URL);
+    expect((await get(siteA, path).expect(303)).headers.location).toBe(`${protocol}//${host}/`);
+
+    const backends = dataSource.getRepository(ProjectBackendEntity);
+    const { id } = await backends.save(
+      backends.create({ projectId: project.id, ref: 'abcdefghijklmnopqrst', name: 'Notes' }),
+    );
+    const { headers } = await get(siteA, path).expect(303);
+    const to = new URL(headers.location!);
+    expect(to.host).toBe('abcdefghijklmnopqrst.supabase.co');
+    expect(to.searchParams.get('redirect_to')).toBe(`${protocol}//${host}/account`);
+    expect(headers['cache-control']).toBe('no-store');
+    await request(siteA.getHttpServer()).get(path).set('Host', `nobody.${rootDomain}`).expect(404);
+    await backends.delete({ id });
   });
 
   it('serializes concurrent publishes: one live deployment at the end (B10.7.2)', async () => {

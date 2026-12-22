@@ -37,6 +37,14 @@ describe('Supabase’s sign-in emails, sent by us (EB6.3)', () => {
     expect(ways(mailsOf(forgot)[0]!, ['email-code'], REF, forgot).url).toContain('type=recovery');
   });
 
+  it('links to the visitor’s own site when we serve it, not to Supabase (EB6.6)', () => {
+    const signup = hook('signup', { redirect_to: 'https://notes.orng.site/account?tab=list' });
+    const { url } = ways(mailsOf(signup)[0]!, ['password'], REF, signup, 'https://notes.orng.site');
+    expect(url).toBe(
+      `https://notes.orng.site/_auth/open?token=hash_of_token&type=signup&to=${encodeURIComponent('/account?tab=list')}`,
+    );
+  });
+
   it('asks both addresses about a change of address, each with its own token', () => {
     const both = hook(
       'email_change',

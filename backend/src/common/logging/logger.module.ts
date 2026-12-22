@@ -77,6 +77,19 @@ export function redactRequest(req: LoggedRequest): LoggedRequest {
   };
 }
 
+interface LoggedResponse {
+  headers?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** The answer as it's logged: a redirect's address can carry the same secrets (a sign-in email's link, EB6.6). */
+export function redactResponse(res: LoggedResponse): LoggedResponse {
+  const location = res.headers?.location;
+  return typeof location === 'string' && HAS_URL_SECRET.test(location)
+    ? { ...res, headers: { ...res.headers, location: redactUrlSecrets(location) } }
+    : res;
+}
+
 @Module({
   imports: [
     AppConfigModule.forRoot({ requiredGroups: [] }),
@@ -90,6 +103,7 @@ export function redactRequest(req: LoggedRequest): LoggedRequest {
             // Tokens in URLs stay out of logs, along with the params and query that repeat them.
             serializers: {
               req: redactRequest,
+              res: redactResponse,
             },
             genReqId: (req) =>
               (req as { headers: Record<string, string> }).headers['x-request-id'] || randomUUID(),

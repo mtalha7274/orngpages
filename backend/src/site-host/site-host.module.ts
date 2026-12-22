@@ -1,6 +1,11 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { DeploymentEntity, DomainConnectionEntity, ProjectEntity } from '../database/entities';
+import {
+  DeploymentEntity,
+  DomainConnectionEntity,
+  ProjectBackendEntity,
+  ProjectEntity,
+} from '../database/entities';
 import { RedisModule } from '../redis/redis.module';
 import { DeploymentManifestCacheService } from './deployment-manifest-cache.service';
 import { FormIngestionController } from './form-ingestion.controller';
@@ -8,6 +13,7 @@ import { AnalyticsCollectionModule } from '../analytics/analytics-collection.mod
 import { FormIngestionModule } from './form-ingestion.module';
 import { HostResolutionModule } from './host-resolution.module';
 import { SiteFileCacheService } from './site-file-cache.service';
+import { SiteEmailLinkController } from './site-email-link.controller';
 import { SiteServingController } from './site-serving.controller';
 import { SiteStatsController } from './site-stats.controller';
 import { TlsAskController } from './tls-ask.controller';
@@ -22,7 +28,12 @@ import { WellKnownController } from './well-known.controller';
  */
 @Module({
   imports: [
-    TypeOrmModule.forFeature([ProjectEntity, DeploymentEntity, DomainConnectionEntity]),
+    TypeOrmModule.forFeature([
+      ProjectEntity,
+      DeploymentEntity,
+      DomainConnectionEntity,
+      ProjectBackendEntity,
+    ]),
     RedisModule,
     HostResolutionModule,
     FormIngestionModule,
@@ -31,6 +42,7 @@ import { WellKnownController } from './well-known.controller';
   controllers: [
     FormIngestionController,
     SiteStatsController,
+    SiteEmailLinkController,
     WellKnownController,
     TlsAskController,
     SiteServingController,

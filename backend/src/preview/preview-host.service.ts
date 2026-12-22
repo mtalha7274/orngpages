@@ -10,7 +10,8 @@ import { SiteBuildService } from '../code/build/site-build.service';
 import { CodeStoreService } from '../code/code-store.service';
 import { renderCodeSite } from '../code/publish/render-code-site';
 import { AppConfigService } from '../config/app-config.service';
-import { ProjectEntity } from '../database/entities';
+import { ProjectBackendEntity, ProjectEntity } from '../database/entities';
+import { EMAIL_LINK_PATH, openedEmailLink } from '../integrations/supabase/email-link';
 import { buildCsp } from '../site-host/csp';
 import { PreviewChat, previewChatScriptTag } from '../edition/ports';
 import {
@@ -148,6 +149,19 @@ export class PreviewHostService {
         'text/html; charset=utf-8',
         messagePage('This preview has expired', 'Reload the builder to get a fresh one.'),
       );
+      return;
+    }
+
+    // EXTERNAL-BACKEND-PLAN EB6.6: a sign-in email's link, as on the live site.
+    if (req.path === EMAIL_LINK_PATH) {
+      const backend = await this.projects.manager.findOne(ProjectBackendEntity, {
+        where: { projectId: project.id },
+        select: { id: true, ref: true },
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      const origin = `${req.protocol}://${req.headers.host}`;
+      res.redirect(303, openedEmailLink(origin, backend?.ref ?? null, req.query));
       return;
     }
 
