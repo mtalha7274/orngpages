@@ -392,7 +392,7 @@ export class McpBackendTools {
       name: 'deploy_function',
       title: 'Deploy a function',
       description:
-        "Put one server function live on the connected Supabase, from its saved files in supabase/functions/<name>/. The first time it takes calls without sign-in, skips the access rules or uses a saved key, it waits for the owner's yes.",
+        "Put one server function live on the connected Supabase from its saved files in supabase/functions/<name>/, or take it off with remove. The first time it takes calls without sign-in, skips the access rules or uses a saved key, it waits for the owner's yes.",
       scope: 'projects:write',
       right: 'code',
       effects: ['backend', 'code'],
@@ -405,20 +405,38 @@ export class McpBackendTools {
         summary: Summary,
         access: z
           .enum(FUNCTION_ACCESSES)
+          .optional()
           .describe(
-            'Who calls it: signed-in visitors, the public, another service (webhook), or a timer (schedule).',
+            'Who calls it: signed-in visitors, the public, another service (webhook), or a timer (schedule). Needed unless remove is true.',
           ),
         schedule: z
           .string()
           .max(60)
           .optional()
           .describe('With access schedule: five cron fields in UTC, like "0 18 * * *".'),
+        remove: z
+          .boolean()
+          .optional()
+          .describe('true: take the live function off Supabase, its timer too. Its files stay.'),
       }),
       output: ChangeOutput,
       run: async (ctx, input) => {
         const project = await this.access.resolve(ctx, input.projectId);
-        const change = await this.use(ctx, project, () =>
-          this.functions.deploy(
+        const writer = mcpWriter(ctx.auth, project.userId);
+        const change = await this.use(ctx, project, async () => {
+          if (input.remove) {
+            return this.functions.remove(
+              project,
+              { name: input.name, summary: input.summary },
+              writer,
+            );
+          }
+          if (!input.access) {
+            throw new ChangeRefused(
+              'Say who calls it (access): signed-in, public, webhook or schedule.',
+            );
+          }
+          return this.functions.deploy(
             project,
             {
               name: input.name,
@@ -426,12 +444,14 @@ export class McpBackendTools {
               access: input.access,
               schedule: input.schedule ?? null,
             },
-            mcpWriter(ctx.auth, project.userId),
-          ),
-        );
+            writer,
+          );
+        });
         return {
           ...this.answer(change, project),
-          url: SupabaseFunctionsService.url(change.ref, change.name),
+          ...(input.remove
+            ? { removed: true }
+            : { url: SupabaseFunctionsService.url(change.ref, change.name) }),
         };
       },
     });

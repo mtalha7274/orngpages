@@ -162,6 +162,28 @@ describe('Supabase: functions and keys (EB4.4, EB4.5)', () => {
     expect((await world.database.client.query('select * from cron.job')).rows).toEqual([]);
   });
 
+  it('takes a function and its timer off Supabase, and can put it back', async () => {
+    await world.write({ 'supabase/functions/send-reminder/index.ts': REMINDER });
+    const daily = { name: 'send-reminder', access: 'schedule' as const, schedule: '0 18 * * *' };
+    expect((await deploy(daily)).status).toBe('applied');
+    const remove = (name: string) =>
+      world
+        .get(SupabaseFunctionsService)
+        .remove(world.project, { name, summary: 'No more reminders' }, world.writer);
+
+    const change = await remove('send-reminder');
+    expect(change).toMatchObject({ status: 'applied', saved: true, risks: [] });
+    expect(world.remote.functions).toEqual([]);
+    expect((await world.database.client.query('select * from cron.job')).rows).toEqual([]);
+    expect((await world.files()).get('supabase/config.toml')).not.toContain('send-reminder');
+    // Its files stay, so it can go back up.
+    expect(await states()).toMatchObject([{ name: 'send-reminder', state: 'not-deployed' }]);
+    await expect(remove('send-reminder')).rejects.toThrow(/No function called send-reminder/);
+    expect((await deploy(daily)).status).toBe('applied');
+    expect(await states()).toMatchObject([{ name: 'send-reminder', state: 'live' }]);
+    expect((await world.database.client.query('select * from cron.job')).rows).toHaveLength(1);
+  });
+
   it('asks again only for what is new', async () => {
     await world.write({ 'supabase/functions/hello/index.ts': HELLO });
     expect((await deploy({ name: 'hello', access: 'public' })).risks).toEqual([

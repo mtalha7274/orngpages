@@ -249,6 +249,13 @@ export class FakeSupabase {
     const match = /^\/v1\/projects\/([a-z]{20})(\/.*)?$/.exec(call.path);
     const project = match && visible.find((row) => row.ref === match[1]);
     if (!match || !project) return json(404, { message: 'Project not found' });
+    const removed = call.method === 'DELETE' ? /^\/functions\/([^/]+)$/.exec(match[2] ?? '') : null;
+    if (removed) {
+      const at = project.functions.findIndex((row) => row.slug === removed[1]);
+      if (at === -1) return json(404, { message: 'Function not found' });
+      project.functions.splice(at, 1);
+      return json(200, undefined);
+    }
     switch (`${call.method} ${match[2] ?? ''}`) {
       case 'GET ':
         return json(200, publicProject(project));
