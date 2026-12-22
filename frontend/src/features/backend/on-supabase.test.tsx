@@ -153,6 +153,24 @@ describe('without our own backend (EB8)', () => {
     );
   });
 
+  it('offers Supabase next to our own database when that is on too (EB7.5)', async () => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId/capabilities', () =>
+        HttpResponse.json({
+          enabled: ['leads'],
+          available: ['leads', 'database', 'users', 'files', 'chatbot', 'secrets'],
+        }),
+      ),
+      http.get('*/api/v1/projects/:projectId/backend', () =>
+        HttpResponse.json({ ...NO_BACKEND, available: true, canManage: true }),
+      ),
+    );
+    show(<CapabilityPalette open onOpenChange={() => {}} />);
+    expect(await screen.findByRole('button', { name: /^Database/ })).toBeVisible();
+    await userEvent.click(await screen.findByRole('button', { name: /^Supabase/ }));
+    expect(await screen.findByText('The Backend page')).toBeVisible();
+  });
+
   it('points an old link to the Backend page, with nothing to turn on', async () => {
     serve(true);
     show(<DatabasePage />);
