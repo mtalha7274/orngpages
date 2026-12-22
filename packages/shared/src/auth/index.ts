@@ -325,5 +325,10 @@ export const PublicPlatformStatusSchema = z.object({
   /** OS2.4: the owner's sign-up needs the install's setup code (true only while a single-owner install has no owner
    * and a code is set). */
   setupCode: z.boolean().optional(),
+  /**
+   * EXTERNAL-BACKEND-PLAN EB0.25: our own database, sign-in and files are on for everyone (the `builtInBackend`
+   * feature). Off, the hosted pricing pages offer the owner's Supabase instead. Absent from older answers.
+   */
+  builtInBackend: z.boolean().default(true),
 });
 export type PublicPlatformStatus = z.infer<typeof PublicPlatformStatusSchema>;

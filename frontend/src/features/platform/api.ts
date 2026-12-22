@@ -29,6 +29,15 @@ export function useSetupCodeNeeded(): boolean {
   return data?.setupCode ?? false;
 }
 
+/**
+ * EXTERNAL-BACKEND-PLAN EB0.25: our own database, sign-in and files are on for everyone. True while loading, so a page
+ * never drops what we still offer.
+ */
+export function useBuiltInBackendForEveryone(): boolean {
+  const { data } = useQuery(platformStatusQuery());
+  return data?.builtInBackend ?? true;
+}
+
 /** OS1.1: a self-hosted single-owner install (no plans, credits or legal pages of ours). */
 export function useSingleOwner(): boolean {
   const { data } = useQuery(platformStatusQuery());

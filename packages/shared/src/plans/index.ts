@@ -124,11 +124,12 @@ const GB = 1024 * MB;
  * adds stop at them, while visitors' writes and new sign-ups go on up to the safety ceilings (`APP_SAFETY_CEILING`).
  * Storage counts visitors' uploads and the owner's own photos; new uploads stop at it.
  * Pro's 150,000 records and 25,000 users keep every Pro owner from before the pools (up to 5 projects of 25,000
- * records) inside them.
+ * records) inside them. EXTERNAL-BACKEND-PLAN EB0.26 (you, 2026-12-22): storage raised to 1 GB, 10, 50 and 100 GB, in
+ * line with Wix and Hostinger, as it comes to hold mostly the sites' own photos and files.
  */
 export const LIVE_APP_ALLOWANCE: Record<PlanId, AppAllowance> = {
-  starter: { records: 10_000, accounts: 2_500, storageBytes: 5 * GB },
-  pro: { records: 150_000, accounts: 25_000, storageBytes: 25 * GB },
+  starter: { records: 10_000, accounts: 2_500, storageBytes: 10 * GB },
+  pro: { records: 150_000, accounts: 25_000, storageBytes: 50 * GB },
   business: { records: 300_000, accounts: 50_000, storageBytes: 100 * GB },
   custom: { records: 300_000, accounts: 50_000, storageBytes: 100 * GB },
 };
@@ -137,7 +138,7 @@ export const LIVE_APP_ALLOWANCE: Record<PlanId, AppAllowance> = {
 export const FREE_LIVE_APP_ALLOWANCE: AppAllowance = {
   records: 1_000,
   accounts: 100,
-  storageBytes: 500 * MB,
+  storageBytes: 1 * GB,
 };
 
 /**
