@@ -251,7 +251,7 @@ function emailWarnings({ signIn }: BackendOverview, possible: boolean): PublishW
     ? [
         {
           code: 'SUPABASE_EMAILS',
-          message: `Visitors won’t get their sign-in emails: Supabase’s own only reach members of your Supabase organization. ${
+          message: `Visitors may not get their sign-in emails: Supabase’s own sender sends only 2 an hour, in Supabase’s name. ${
             possible ? 'Ask your AI to set up sign-in again, or add' : 'Add'
           } your email service on Supabase (Authentication, then Emails).`,
         },

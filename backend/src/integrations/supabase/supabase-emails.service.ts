@@ -22,8 +22,9 @@ const SIGNATURE_AGE_SECONDS = 5 * 60;
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 
 /**
- * EXTERNAL-BACKEND-PLAN EB6.3: Supabase's own emails only reach the members of the owner's Supabase organization, so we
- * send the app's: Supabase calls our address for each one. Only where nobody set up emails: an owner's own hook or mail
+ * EXTERNAL-BACKEND-PLAN EB6.3: Supabase's own sender is for trying things out (2 emails an hour, in Supabase's name;
+ * it does reach addresses outside the organization, 2026-12-22), so we send the app's: Supabase calls our address
+ * for each one. Only where nobody set up emails: an owner's own hook or mail
  * server stays. Its secret is made from our master key, so there's nothing to store.
  */
 @Injectable()
