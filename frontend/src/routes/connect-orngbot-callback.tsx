@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { refreshCapabilities } from '@/features/capabilities/api';
+import { integrationPath } from '@/features/integrations/paths';
 import { finishChatbotConnect } from '@/features/chatbot/api';
 import { isApiError } from '@/lib/api/errors';
 import { toast } from '@/lib/toast';
@@ -59,7 +60,7 @@ export function Component() {
             ? `${ASSISTANT_PRODUCT_NAME} is connected`
             : `${ASSISTANT_PRODUCT_NAME} wasn’t connected`,
         );
-        await navigate(`/projects/${result.projectId}/chatbot`, { replace: true });
+        await navigate(integrationPath(result.projectId, 'chatbot'), { replace: true });
       } catch (caught) {
         setError(
           isApiError(caught)

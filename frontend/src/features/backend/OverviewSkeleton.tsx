@@ -59,7 +59,7 @@ const NOON = '2026-12-23T12:00:00.000Z';
 const NAMES = ['w-20', 'w-28', 'w-16'];
 const WHO = ['w-36', 'w-44', 'w-40'];
 
-/** The Supabase tab's sections before Supabase has answered: the same titles, cards and rows, with the words to come. */
+/** The Supabase page's sections before Supabase has answered: the same titles, cards and rows, with the words to come. */
 export function OverviewSkeleton({ projectId }: { projectId: string }) {
   const { tables, functions, signIn } = readShape(projectId);
   const rows = [

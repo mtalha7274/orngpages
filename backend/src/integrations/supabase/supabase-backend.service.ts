@@ -139,7 +139,7 @@ export class SupabaseBackendService {
     return this.backends.findOne({ where: { projectId } });
   }
 
-  // --- The Supabase tab ---------------------------------------------------------------------------------------------
+  // --- The Supabase page ---------------------------------------------------------------------------------------------
 
   async state(
     project: ProjectEntity,

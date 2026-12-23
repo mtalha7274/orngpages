@@ -1,9 +1,11 @@
+import { integrationPath } from '@/features/integrations/paths';
 import {
   BUILT_IN_BACKEND,
   CAPABILITIES,
   type CapabilityId,
   offeredCapabilities,
 } from '@repo/shared/app';
+import { ASSISTANT_PRODUCT_NAME } from '@repo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Check, CornerDownLeft, Loader2, Search } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
@@ -11,6 +13,7 @@ import { useMemo, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useBuilderChat } from '@/features/auth/hooks';
+import { can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { isApiError } from '@/lib/api/errors';
 import { toast } from '@/lib/toast';
@@ -22,7 +25,7 @@ import { capabilitiesQuery, useEnableCapability } from './api';
 import { CAPABILITY_ICONS } from './capability-icons';
 import { CAPABILITY_UI } from './capability-ui';
 
-/** EB6.7: Supabase is a tab under Settings, not a capability; searching for what it does says so. */
+/** EB6.7: Supabase is an integration, not a capability; searching for what it does says so. */
 const SUPABASE_WORDS = ['supabase', 'functions', 'server'];
 const BUILT_IN_WORDS = SUPABASE_WORDS.concat(
   [...BUILT_IN_BACKEND].flatMap((id) => CAPABILITIES[id].keywords.concat(CAPABILITIES[id].label)),
@@ -80,6 +83,8 @@ export function CapabilityPalette({
     canConnect &&
     search.trim() !== '' &&
     found(builtInOff ? BUILT_IN_WORDS : SUPABASE_WORDS, search);
+  // EB6.17: so is the chatbot, the owner's to connect.
+  const onChatbotPage = can(project, 'owner') && search.trim() !== '' && matches('chatbot', search);
   const current = items[Math.min(active, items.length - 1)];
 
   const close = () => {
@@ -95,12 +100,6 @@ export function CapabilityPalette({
       return;
     }
     if (available && !available.includes(id)) return;
-    // ORNGBOT-CONNECT-PLAN OC2.4: Chatbot turns on by connecting OrngBot, so it opens its page on the Connect button.
-    if (id === 'chatbot') {
-      close();
-      void navigate(`/projects/${project.id}/chatbot`);
-      return;
-    }
     enable.mutate(id, {
       onSuccess: () => {
         toast(`${CAPABILITIES[id].label} is on`);
@@ -145,7 +144,7 @@ export function CapabilityPalette({
             onKeyDown={onKeyDown}
             placeholder={
               builtInOff
-                ? 'Add a capability, like leads or a chatbot…'
+                ? 'Add a capability, like leads or AI…'
                 : 'Add a capability, like a database or sign-in…'
             }
             aria-label="Search capabilities"
@@ -162,16 +161,29 @@ export function CapabilityPalette({
             <li className="animate-rise px-3 py-3 text-[13px] text-pretty text-muted-foreground motion-reduce:animate-none">
               A database, sign-in, files and server code are on the{' '}
               <Link
-                to={`/projects/${project.id}/backend`}
+                to={integrationPath(project.id, 'supabase')}
                 onClick={close}
                 className="text-foreground underline underline-offset-2"
               >
-                Supabase tab
+                Supabase page
               </Link>
-              , under Settings.
+              , under Integrations.
             </li>
           )}
-          {items.length === 0 && !onSupabaseTab && (
+          {onChatbotPage && (
+            <li className="animate-rise px-3 py-3 text-[13px] text-pretty text-muted-foreground motion-reduce:animate-none">
+              A chatbot that answers your visitors is on the{' '}
+              <Link
+                to={integrationPath(project.id, 'chatbot')}
+                onClick={close}
+                className="text-foreground underline underline-offset-2"
+              >
+                {ASSISTANT_PRODUCT_NAME} page
+              </Link>
+              , under Integrations.
+            </li>
+          )}
+          {items.length === 0 && !onSupabaseTab && !onChatbotPage && (
             <li className="px-3 py-8 text-center text-[13px] text-muted-foreground">
               Nothing matches “{search.trim()}”.
               {builderChat && ' Ask the AI in the chat: it can tell you what’s possible.'}
@@ -224,8 +236,8 @@ export function CapabilityPalette({
                     <span className="block text-[13px] font-medium">{info.label}</span>
                     <span className="block truncate text-xs text-muted-foreground">
                       {unavailable
-                        ? // Chatbot (OC2.4) and AI (AK6.4) need the server's switch, not anything on the account.
-                          id === 'chatbot' || id === 'ai'
+                        ? // AI (AK6.4) needs the server's switch, not anything on the account.
+                          id === 'ai'
                           ? 'Not set up on this server yet.'
                           : 'Not available on this account yet.'
                         : onSupabase(id)
@@ -244,7 +256,7 @@ export function CapabilityPalette({
                       !unavailable &&
                       selected && (
                         <>
-                          {onSupabase(id) ? 'Open' : id === 'chatbot' ? 'Connect' : 'Turn on'}{' '}
+                          {onSupabase(id) ? 'Open' : 'Turn on'}{' '}
                           <CornerDownLeft aria-hidden className="size-3.5" />
                         </>
                       )

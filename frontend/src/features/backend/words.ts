@@ -1,4 +1,5 @@
-import type { BackendFunction } from '@repo/shared/backend';
+import type { BackendFunction, BackendStatus } from '@repo/shared/backend';
+import type { StatusTone } from '@/components/common/StatusPill';
 
 /**
  * The region to start with: Supabase recommends the one nearest to whoever asks, which is our server, so the owner's
@@ -68,4 +69,15 @@ export const FUNCTION_STATE_WORDS: Record<
   changed: { label: 'Changed since', tone: 'warning' },
   'not-deployed': { label: 'Not live yet', tone: 'warning' },
   'no-file': { label: 'Not in this project', tone: 'neutral' },
+};
+
+/** How a connected Supabase is doing, on its page and in the list of integrations. */
+export const BACKEND_STATUS_WORDS: Record<BackendStatus, { label: string; tone: StatusTone }> = {
+  starting: { label: 'Starting', tone: 'info' },
+  ready: { label: 'Working', tone: 'success' },
+  paused: { label: 'Paused', tone: 'warning' },
+  revoked: { label: 'Reconnect needed', tone: 'warning' },
+  unreachable: { label: 'Not answering', tone: 'warning' },
+  gone: { label: 'Gone', tone: 'danger' },
+  failed: { label: 'Didn’t start', tone: 'danger' },
 };

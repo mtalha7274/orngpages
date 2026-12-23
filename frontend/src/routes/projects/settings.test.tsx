@@ -14,6 +14,7 @@ function setup(
   transfer: ProjectTransfer | null = null,
   domainReady = true,
   overrides: Partial<Project> = {},
+  hash = '',
 ) {
   const project = buildProject({ status: 'PUBLISHED', liveContentVersion: 1, ...overrides });
   const client = createTestQueryClient();
@@ -28,13 +29,18 @@ function setup(
   renderWithProviders(
     <Routes>
       <Route path="/projects/:projectId/settings" element={<Component />} />
+      <Route path="/projects/:projectId/integrations/github" element={<p>GitHub’s page</p>} />
     </Routes>,
-    { route: `/projects/${project.id}/settings`, queryClient: client },
+    { route: `/projects/${project.id}/settings${hash}`, queryClient: client },
   );
   return { project, client };
 }
 
 describe('project settings', () => {
+  it('sends links to the old GitHub section to its page under Integrations (EB6.17)', async () => {
+    setup(null, true, {}, '#github');
+    expect(await screen.findByText('GitHub’s page')).toBeInTheDocument();
+  });
   it('shows no address before the first publish (2026-12-13)', () => {
     setup(null, true, { status: 'DRAFT', liveContentVersion: null });
     expect(screen.getByText('Not live yet')).toBeInTheDocument();

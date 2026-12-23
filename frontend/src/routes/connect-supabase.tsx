@@ -1,3 +1,4 @@
+import { integrationPath } from '@/features/integrations/paths';
 import type { Project } from '@repo/shared';
 import type { ProjectBackendState } from '@repo/shared/backend';
 import { useQuery } from '@tanstack/react-query';
@@ -87,7 +88,7 @@ function Step({ project, state }: { project: Project; state: ProjectBackendState
         title="Your backend needs a look"
         action={
           <Button asChild>
-            <Link to={`/projects/${project.id}/backend`}>Open the Supabase tab</Link>
+            <Link to={integrationPath(project.id, 'supabase')}>Open the Supabase page</Link>
           </Button>
         }
       >
@@ -154,7 +155,7 @@ function Ready({ project, name }: { project: Project; name: string }) {
       </div>
       <TellAi words={TELL_AI} />
       <Button asChild variant="outline" size="sm">
-        <Link to={`/projects/${project.id}/backend`}>See the Supabase tab</Link>
+        <Link to={integrationPath(project.id, 'supabase')}>See the Supabase page</Link>
       </Button>
     </>
   );

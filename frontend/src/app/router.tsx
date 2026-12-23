@@ -8,6 +8,8 @@ import {
   requireAuthMiddleware,
   requireGuestMiddleware,
 } from '@/features/auth/guards';
+import { IntegrationLayout } from '@/features/integrations/IntegrationLayout';
+import { integrationPath } from '@/features/integrations/paths';
 import { supabaseCallbackLoader } from '@/features/backend/connect';
 import {
   newProjectLoader,
@@ -238,10 +240,10 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                               lazy: () => import('@/routes/projects/analytics'),
                             },
                             {
-                              // ORNGBOT-CONNECT-PLAN OC2.4: connect the owner's OrngBot and show its chat on the site.
+                              // The chatbot is under Integrations since 2026-12-23 (EB6.17); old links still open it.
                               path: 'chatbot/:view?',
-                              handle: title('Chatbot'),
-                              lazy: () => import('@/routes/projects/chatbot'),
+                              loader: ({ params }) =>
+                                redirect(integrationPath(params.projectId!, 'chatbot')),
                             },
                             {
                               // AI-KEYS-PLAN AK7: AI inside the app and its keys.
@@ -268,10 +270,42 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                               ],
                             },
                             {
-                              // EXTERNAL-BACKEND-PLAN EB6.1: the owner's own Supabase.
+                              // EXTERNAL-BACKEND-PLAN EB6.17: the owner's own accounts: Supabase and GitHub.
+                              path: 'integrations',
+                              children: [
+                                {
+                                  index: true,
+                                  handle: title('Integrations'),
+                                  lazy: () => import('@/routes/projects/integrations'),
+                                },
+                                {
+                                  Component: IntegrationLayout,
+                                  children: [
+                                    {
+                                      path: 'supabase',
+                                      handle: title('Supabase'),
+                                      lazy: () => import('@/routes/projects/integrations-supabase'),
+                                    },
+                                    {
+                                      path: 'github',
+                                      handle: title('GitHub'),
+                                      lazy: () => import('@/routes/projects/integrations-github'),
+                                    },
+                                    {
+                                      // ORNGBOT-CONNECT-PLAN OC2.4: the owner's chatbot, and its chat on the site.
+                                      path: 'chatbot',
+                                      handle: title(ASSISTANT_PRODUCT_NAME),
+                                      lazy: () => import('@/routes/projects/integrations-chatbot'),
+                                    },
+                                  ],
+                                },
+                              ],
+                            },
+                            {
+                              // Links sent until 2026-12-23 (emails, connected AIs).
                               path: 'backend',
-                              handle: title('Backend'),
-                              lazy: () => import('@/routes/projects/backend'),
+                              loader: ({ params }) =>
+                                redirect(integrationPath(params.projectId!, 'supabase')),
                             },
                             {
                               path: 'secrets',

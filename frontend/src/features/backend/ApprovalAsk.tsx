@@ -1,10 +1,11 @@
+import { integrationPath } from '@/features/integrations/paths';
 import { ShieldQuestion } from 'lucide-react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/button';
 
 /**
  * EXTERNAL-BACKEND-PLAN EB4.3: at the bottom of the log while a change to the owner's Supabase waits for them. The
- * yes itself is given on the Supabase tab, beside the exact change.
+ * yes itself is given on the Supabase page, beside the exact change.
  */
 export function ApprovalAsk({ projectId, title }: { projectId: string; title: string }) {
   return (
@@ -15,7 +16,7 @@ export function ApprovalAsk({ projectId, title }: { projectId: string; title: st
         <span className="text-xs text-muted-foreground">Waits for your yes</span>
       </p>
       <Button asChild size="sm">
-        <Link to={`/projects/${encodeURIComponent(projectId)}/backend`}>Look at it</Link>
+        <Link to={integrationPath(projectId, 'supabase')}>Look at it</Link>
       </Button>
     </div>
   );

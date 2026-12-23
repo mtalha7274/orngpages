@@ -189,7 +189,11 @@ export class NotificationsProcessor extends WorkerHost {
         // Deleted meanwhile: nothing left to fix.
         if (!site) return;
         subject = BACKEND_ALERT_TITLES[alert.problem];
-        rendered = backendAlertTemplate(alert, site.name, `${APP_URL}/projects/${site.id}/backend`);
+        rendered = backendAlertTemplate(
+          alert,
+          site.name,
+          `${APP_URL}/projects/${site.id}/integrations/supabase`,
+        );
         break;
       }
       case 'PUBLISH_FAILED':

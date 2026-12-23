@@ -9,6 +9,7 @@ import type {
   GitHubReturnTo,
 } from '@repo/shared';
 import { queryOptions } from '@tanstack/react-query';
+import { integrationPath } from '@/features/integrations/paths';
 import { apiRequest } from '@/lib/api/http';
 
 const base = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/github`;
@@ -74,10 +75,12 @@ export function connectingReturnTo(): GitHubReturnTo {
   }
 }
 
-/** GC2.3: the page the card lives on. Settings opens at its GitHub section; the Code view reopens the card. */
+/** GC2.3: the page the card lives on: GitHub's under Integrations (`settings`, where it was until 2026-12-23), or the
+ * Code view, which reopens the card. */
 export function githubReturnPath(projectId: string, returnTo: GitHubReturnTo): string {
-  const id = encodeURIComponent(projectId);
-  return returnTo === 'settings' ? `/projects/${id}/settings#github` : `/projects/${id}/code`;
+  return returnTo === 'settings'
+    ? integrationPath(projectId, 'github')
+    : `/projects/${encodeURIComponent(projectId)}/code`;
 }
 
 export function connectGitHub(body: GitHubConnectRequest): Promise<GitHubConnectDto> {

@@ -11,7 +11,7 @@ import { apiRequest } from '@/lib/api/http';
 import { queryKeys } from '@/lib/api/query-keys';
 
 /**
- * ORNGBOT-CONNECT-PLAN OC2.4: the project's Chatbot tab (`/projects/:id/chatbot`). The owner connects their OrngBot
+ * ORNGBOT-CONNECT-PLAN OC2.4: a project's Integrations → chatbot page (`/projects/:id/integrations/chatbot`). The owner connects their OrngBot
  * account by signing in there ("Connect with OrngBot"); the bot itself is managed in OrngBot.
  */
 const path = (projectId: string) => `/projects/${encodeURIComponent(projectId)}/chatbot`;

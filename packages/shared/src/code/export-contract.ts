@@ -177,7 +177,7 @@ export interface GitHubErrorDetails {
   files?: string[];
 }
 
-/** GC2.3: where the connect flow started, so the callback returns there. */
+/** GC2.3: where the connect flow started, so the callback returns there. `settings` is GitHub's page under Integrations. */
 export type GitHubReturnTo = 'code' | 'settings';
 
 /** `GET /projects/:projectId/github`. */

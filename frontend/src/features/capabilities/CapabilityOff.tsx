@@ -1,3 +1,4 @@
+import { integrationPath } from '@/features/integrations/paths';
 import { BUILT_IN_BACKEND, CAPABILITIES, type CapabilityId } from '@repo/shared/app';
 import { Link } from 'react-router';
 import { FullPageSpinner } from '@/components/common/FullPageSpinner';
@@ -41,7 +42,7 @@ export function CapabilityOff({ capability }: { capability: CapabilityId }) {
         action={
           canConnect && (
             <Button asChild size="sm">
-              <Link to={`/projects/${project.id}/backend`}>Connect Supabase</Link>
+              <Link to={integrationPath(project.id, 'supabase')}>Connect Supabase</Link>
             </Button>
           )
         }

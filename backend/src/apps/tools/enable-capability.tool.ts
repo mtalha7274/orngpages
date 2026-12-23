@@ -39,7 +39,7 @@ export class EnableCapabilityTool implements IAgentTool<EnableCapabilityInput> {
   readonly kind = 'mutate' as const;
   readonly input = Input;
   readonly description =
-    "Turn on project capabilities the request needs, before building with them: leads (an inbox for the site's form submissions; turn it on whenever the site has or gets a <LeadForm>), database (tables, actions, live updates), users (visitor sign-in, private pages and data; turns on database), files (visitor uploads; turns on users), secrets (encrypted API keys), store (products, cart, checkout), chatbot (a chat popup answering visitors from the site's pages; only when the owner asks for a chatbot), ai (AI features inside the app: tasks in app/ai.json called with useAI, and keys for the owner's other tools). Only what the requested features need; a brochure site needs at most leads. Already-on capabilities are fine to repeat.";
+    "Turn on project capabilities the request needs, before building with them: leads (an inbox for the site's form submissions; turn it on whenever the site has or gets a <LeadForm>), database (tables, actions, live updates), users (visitor sign-in, private pages and data; turns on database), files (visitor uploads; turns on users), secrets (encrypted API keys), store (products, cart, checkout), ai (AI features inside the app: tasks in app/ai.json called with useAI, and keys for the owner's other tools). Only what the requested features need; a brochure site needs at most leads. A chatbot isn't one of these: the owner connects their own under Integrations. Already-on capabilities are fine to repeat.";
 
   constructor(private readonly capabilities: ProjectCapabilitiesService) {}
 
@@ -87,7 +87,7 @@ export class EnableCapabilityTool implements IAgentTool<EnableCapabilityInput> {
           error: {
             code: BUILT_IN_BACKEND_OFF.code,
             message: BUILT_IN_BACKEND_OFF.message,
-            hint: "Tell the owner plainly that this part is built on their own Supabase: they connect it on the project's Supabase tab and build it with their own connected AI. Build everything else, and don't fake it with static pages.",
+            hint: "Tell the owner plainly that this part is built on their own Supabase: they connect it under the project's Integrations and build it with their own connected AI. Build everything else, and don't fake it with static pages.",
           },
         };
       }

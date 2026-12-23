@@ -86,7 +86,7 @@ describe('the daily check of owners’ backends (EB6.2)', () => {
     const { body } = await world.api().get('/notifications').expect(200);
     expect(body.items[0]).toMatchObject({
       title: 'Your app’s data is open to anyone',
-      link: `/projects/${world.project.id}/backend`,
+      link: `/projects/${world.project.id}/integrations/supabase`,
     });
   });
 

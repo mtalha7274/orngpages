@@ -106,7 +106,7 @@ function titleAndBody(entity: NotificationEntity): { title: string; body: string
       return {
         title: BACKEND_ALERT_TITLES[alert.problem],
         body: alert.problem === 'open' ? (alert.lines[0] ?? '') : backendAlertText(alert),
-        link: entity.projectId ? `/projects/${entity.projectId}/backend` : '/',
+        link: entity.projectId ? `/projects/${entity.projectId}/integrations/supabase` : '/',
       };
     }
     default:

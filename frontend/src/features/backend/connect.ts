@@ -1,3 +1,4 @@
+import { integrationPath } from '@/features/integrations/paths';
 import type {
   BackendConnectResult,
   BackendConnectStart,
@@ -60,10 +61,12 @@ function leftFrom(): string | null {
   }
 }
 
-/** The project's Supabase tab, or the page the owner's AI sent them to. */
+/** The project's Supabase page, or the page the owner's AI sent them to. */
 export function backendPage(projectId: string, returnTo: BackendReturnTo): string {
   const id = encodeURIComponent(projectId);
-  return returnTo === 'ai' ? `/connect/supabase?project=${id}` : `/projects/${id}/backend`;
+  return returnTo === 'ai'
+    ? `/connect/supabase?project=${id}`
+    : integrationPath(projectId, 'supabase');
 }
 
 export const pageAfter = ({ projectId, returnTo }: BackendConnectResult): string =>

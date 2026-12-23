@@ -109,7 +109,7 @@ A project can keep its app's data, sign-in, uploaded files and server functions 
 with access rules, functions for payments or nightly jobs, sign-in by email or Google. You approve
 your Supabase account once; the AI makes the Supabase project and works on its own from there. Each change is checked
 first, and only one that deletes data you already have, or opens it to everyone, waits for your yes on the project's
-Supabase tab. It's off until you set it up:
+Supabase page. It's off until you set it up:
 
 1. On Supabase, open your organization's settings, then OAuth Apps, and publish an app. Its callback address is
    `https://app.example.com/connect/supabase/callback` (your own dashboard's). Give it these permissions:
@@ -124,7 +124,7 @@ Supabase tab. It's off until you set it up:
 
 2. Save its client ID and secret on the Keys page, under Supabase.
 3. Turn on **Supabase backend** in the admin's Features.
-4. Open a project's Supabase tab and press **Connect Supabase**, or ask your connected AI to.
+4. Open a project's **Integrations**, then Supabase, and press **Connect Supabase**, or ask your connected AI to.
 
 Good to know:
 
@@ -134,14 +134,14 @@ Good to know:
   An email service you set up on Supabase yourself is left alone. If your dashboard isn't on the internet, publish only
   the path `/api/v1/integrations/supabase/emails/` at a public `https://` address and put that address in `.env` as
   `SUPABASE_EMAILS_URL`.
-- Supabase pauses a free project after about a week without visitors. The Supabase tab wakes it up again, and you get
+- Supabase pauses a free project after about a week without visitors. The Supabase page wakes it up again, and you get
   an email when a published site's project was paused.
 - Disconnecting never touches the Supabase project or its data.
 - `SUPABASE_BACKEND_ENABLED=false` in `.env` stops all calls to Supabase. Published sites keep working.
 
 ## The Chatbot
 
-A project's Chatbot tab puts a [Kybot](https://kybot.dev) chat popup on the site, answering visitors from the site's
+Under a project's **Integrations**, the Chatbot puts a [Kybot](https://kybot.dev) chat popup on the site, answering visitors from the site's
 own pages. It connects to the live Kybot at [kybot.dev](https://kybot.dev): press **Connect with Kybot**, sign in or
 sign up there, and approve. The bot is yours on Kybot, with its own plans and credits; this server only keeps
 the key you approved, sends the published pages to the bot's memory, copies its leads into the project's Leads and

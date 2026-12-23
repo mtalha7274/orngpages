@@ -10,7 +10,7 @@ import { queryKeys } from '@/lib/api/query-keys';
 import { apiUrl, buildProject } from '@/test/fixtures';
 import { server } from '@/test/msw/server';
 import { createTestQueryClient, renderWithProviders } from '@/test/render';
-import { Component } from './chatbot';
+import { Component } from './integrations-chatbot';
 
 const CONNECTED: ProjectChatbot = {
   available: true,
@@ -47,9 +47,9 @@ function setup(chatbot: ProjectChatbot) {
   queryClient.setQueryData(chatbotKey(project.id), chatbot);
   renderWithProviders(
     <Routes>
-      <Route path="/projects/:projectId/chatbot" element={<Component />} />
+      <Route path="/projects/:projectId/integrations/chatbot" element={<Component />} />
     </Routes>,
-    { route: `/projects/${project.id}/chatbot`, queryClient },
+    { route: `/projects/${project.id}/integrations/chatbot`, queryClient },
   );
   return project;
 }
