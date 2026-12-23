@@ -27,7 +27,7 @@ export const projectHandlers = [
   }),
   // SHARED-DATA-PLAN SD6: every project uses its own data unless a test says otherwise.
   http.get('*/api/v1/projects/:projectId/data-home', () =>
-    HttpResponse.json({ home: null, linked: [], candidates: [], blocked: null }),
+    HttpResponse.json({ home: null, linked: [], candidates: [], blocked: null, offered: true }),
   ),
   // CAPABILITIES-PLAN CB4: the ⌘K picker.
   http.get('*/api/v1/projects/:projectId/capabilities', ({ params }) => {

@@ -513,6 +513,9 @@ describe('the Supabase tools (EB4)', () => {
       await switchOff();
       const client = await connectAi();
       expect(client.getInstructions()).toContain('New projects have no other database');
+      expect((await client.listTools()).tools.map((tool) => tool.name)).not.toContain(
+        'use_project_data',
+      );
       for (const capability of ['database', 'users', 'files']) {
         expect(
           // oxlint-disable-next-line no-await-in-loop -- one at a time: each is its own refusal
