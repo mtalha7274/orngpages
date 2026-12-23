@@ -74,7 +74,8 @@ export class CfAccessVerifier {
     }
   }
 
-  /** Express middleware for the admin API prefix: 403 without a valid Access token. */
+  /** Express middleware for the admin API prefix: 403 without a valid Access token (the admin asks to reload on this
+   * code: its sign-in at Cloudflare ended). */
   middleware() {
     return async (req: Request, res: Response, next: NextFunction) => {
       const header = req.headers[CF_ACCESS_HEADER];
@@ -82,7 +83,7 @@ export class CfAccessVerifier {
         next();
         return;
       }
-      res.status(403).json({ code: 'FORBIDDEN', message: 'Cloudflare Access required.' });
+      res.status(403).json({ code: 'ACCESS_REQUIRED', message: 'Cloudflare Access required.' });
     };
   }
 

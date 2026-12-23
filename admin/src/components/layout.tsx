@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { isActive, type NavItem, navFor, PRODUCTS, useProduct } from '@/lib/product-nav';
 import { ProductSwitcher } from './product-switcher';
-import { cx } from './ui';
+import { cx, ErrorBox } from './ui';
 
 export { BlobMark } from './product-switcher';
 
@@ -109,10 +109,12 @@ export function Layout({
   me,
   meta,
   onSignOut,
+  signOutError,
 }: {
   me: AdminMe;
   meta: AdminMeta;
   onSignOut: () => void;
+  signOutError: Error | null;
 }) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -174,6 +176,11 @@ export function Layout({
           </nav>
           {/* Keyed by path: one quiet rise per page, nothing per card. */}
           <main key={pathname} className="mx-auto max-w-7xl animate-page px-4 py-8 md:px-10">
+            {signOutError && (
+              <div className="mb-4 transition-opacity duration-200 motion-reduce:transition-none starting:opacity-0">
+                <ErrorBox error={signOutError} />
+              </div>
+            )}
             <Outlet />
           </main>
         </div>

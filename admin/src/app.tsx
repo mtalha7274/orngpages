@@ -1,12 +1,13 @@
 import type { AdminMe, AdminMeta } from '@repo/shared/admin';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { EDITION } from '@edition';
 import { EditionPagesContext } from '@/components/entity-link';
 import { Layout } from '@/components/layout';
+import { SignInEnded } from '@/components/sign-in-ended';
 import { ErrorBox, Spinner } from '@/components/ui';
-import { api, ApiError, SIGNED_OUT_EVENT } from '@/lib/api';
+import { ACCESS_ENDED_EVENT, api, ApiError, SIGNED_OUT_EVENT } from '@/lib/api';
 import { MetaContext } from '@/lib/meta';
 import { AuditPage } from '@/pages/audit';
 import { AiSettingsPage } from '@/pages/ai-settings';
@@ -19,7 +20,23 @@ import { UsagePage } from '@/pages/usage';
 
 const ME_KEY = ['me'];
 
+/** The admin, under a line that says so when the sign-in in front of it ended: whatever was open stays as it was. */
 function Shell() {
+  const [accessEnded, setAccessEnded] = useState(false);
+  useEffect(() => {
+    const ended = () => setAccessEnded(true);
+    window.addEventListener(ACCESS_ENDED_EVENT, ended);
+    return () => window.removeEventListener(ACCESS_ENDED_EVENT, ended);
+  }, []);
+  return (
+    <>
+      {accessEnded && <SignInEnded />}
+      <SignedIn />
+    </>
+  );
+}
+
+function SignedIn() {
   const queryClient = useQueryClient();
   const me = useQuery({
     queryKey: ME_KEY,
@@ -35,12 +52,23 @@ function Shell() {
       }
     },
     retry: false,
+    // Coming back to a tab left open is when a sign-in has ended: say it then, not at the next click.
+    refetchOnWindowFocus: true,
   });
   const meta = useQuery({
     queryKey: ['meta'],
     queryFn: () => api<AdminMeta>('/meta'),
     enabled: Boolean(me.data),
     staleTime: Number.POSITIVE_INFINITY,
+  });
+
+  // Only a sign-out the server confirmed shows the sign-in page: otherwise the session is still open.
+  const signOut = useMutation({
+    mutationFn: () => api('/logout', { method: 'POST' }),
+    onSuccess: () => {
+      queryClient.clear();
+      queryClient.setQueryData(ME_KEY, null);
+    },
   });
 
   useEffect(() => {
@@ -56,24 +84,23 @@ function Shell() {
   }, [queryClient]);
 
   if (me.isPending) return <Spinner />;
-  if (me.isError) return <ErrorBox error={me.error} />;
+  // A later check that fails doesn't take the open page away.
+  if (me.data === undefined) return <ErrorBox error={me.error} />;
   if (!me.data) {
     return <Login onSignedIn={(signedIn) => queryClient.setQueryData(ME_KEY, signedIn)} />;
   }
   if (meta.isPending) return <Spinner />;
   if (meta.isError) return <ErrorBox error={meta.error} />;
 
-  const signOut = () => {
-    void api('/logout', { method: 'POST' }).finally(() => {
-      queryClient.clear();
-      queryClient.setQueryData(ME_KEY, null);
-    });
-  };
-
   return (
     <MetaContext value={meta.data}>
       <EditionPagesContext value={EDITION.pages}>
-        <Layout me={me.data} meta={meta.data} onSignOut={signOut} />
+        <Layout
+          me={me.data}
+          meta={meta.data}
+          onSignOut={() => signOut.mutate()}
+          signOutError={signOut.error}
+        />
       </EditionPagesContext>
     </MetaContext>
   );

@@ -16,8 +16,18 @@ export class ApiError extends Error {
 
 export const SIGNED_OUT_EVENT = 'admin:signed-out';
 
-const UNREACHABLE =
-  'Couldn’t reach the server. Your sign-in may have expired: reload the page and try again.';
+/** The sign-in in front of the admin (Cloudflare Access) ended: only loading the page again brings it back. */
+export const ACCESS_ENDED_EVENT = 'admin:access-ended';
+
+/** The API's answer when a request arrives without Access' token (`backend/src/admin/cf-access.ts`). */
+const ACCESS_REQUIRED = 'ACCESS_REQUIRED';
+
+const UNREACHABLE = 'Couldn’t reach the server. Check your connection and try again.';
+
+function accessEnded(): ApiError {
+  window.dispatchEvent(new Event(ACCESS_ENDED_EVENT));
+  return new ApiError(0, 'Your sign-in expired. Reload the page.', ACCESS_REQUIRED, null);
+}
 
 type QueryValue = string | number | boolean | null | undefined;
 
@@ -38,6 +48,9 @@ async function send(
 ): Promise<Response> {
   const response = await fetch(`${BASE}${path}${buildQuery(init.query)}`, {
     method: init.method ?? 'GET',
+    // The API never redirects. Cloudflare Access does, to its own site, once its sign-in expires: following it would
+    // fail with nothing to tell it from a lost connection.
+    redirect: 'manual',
     // `include`: in prod the API may be its own origin (api.<domain>); it's the same site, so the cookie goes.
     credentials: 'include',
     headers: {
@@ -47,9 +60,9 @@ async function send(
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
   }).catch(() => {
-    // Cloudflare Access answers an expired sign-in with a redirect to its own site, which the browser refuses here.
     throw new ApiError(0, UNREACHABLE, null, null);
   });
+  if (response.type === 'opaqueredirect') throw accessEnded();
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as {
       message?: string | string[];
@@ -68,6 +81,7 @@ async function send(
           .map(([field, errors]) => `${field}: ${errors.join(', ')}`)
           .join('; ')}`
       : base;
+    if (response.status === 403 && source?.code === ACCESS_REQUIRED) throw accessEnded();
     // `/me` answers the "am I signed in?" question itself; any other 401 means the session just ended.
     if (response.status === 401 && path !== '/login' && path !== '/me') {
       window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
