@@ -418,6 +418,14 @@ function PastChange({ change }: { change: BackendChange }) {
           {formatRelativeTime(change.appliedAt ?? change.createdAt)}
           {change.error && ` · ${change.error}`}
         </span>
+        {/* It ran without a question, so what it can do is said here (EB6.11). */}
+        {change.status === 'applied' &&
+          !change.asked &&
+          change.risks.map((risk) => (
+            <span key={risk} className="text-xs text-pretty text-muted-foreground">
+              {risk}
+            </span>
+          ))}
       </div>
       {state && <StatusPill tone={state.tone}>{state.label}</StatusPill>}
     </div>

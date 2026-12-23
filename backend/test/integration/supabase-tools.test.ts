@@ -1,6 +1,7 @@
 import type { Client } from '@modelcontextprotocol/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ProjectEntity, ProjectLogEntryEntity, UserEntity } from '../../src/database/entities';
+import { SupabaseBackendService } from '../../src/integrations/supabase/supabase-backend.service';
 import { SupabaseSignInService } from '../../src/integrations/supabase/supabase-sign-in.service';
 import { BACKEND_CARD_URI } from '../../src/mcp/server/cards';
 import { callTool, mcpClient } from '../mcp/mcp-client';
@@ -85,9 +86,61 @@ describe('the Supabase tools (EB4)', () => {
     });
   });
 
+  it('makes the Supabase project itself once the account is approved (EB6.12)', async () => {
+    const other = await world.addProject('Bella Hair');
+    const create = (args: Record<string, unknown> = {}) =>
+      call('create_backend', { projectId: other.id, near: 'emea', ...args });
+    // Approved with the first project, so nobody is sent anywhere.
+    expect((await call('get_backend', { projectId: other.id, connect: true })).body).toMatchObject({
+      status: 'not-connected',
+      approved: true,
+      message: expect.stringContaining('create_backend'),
+    });
+    world.get(SupabaseBackendService).aiWaitMs = 0;
+    expect((await create()).body).toMatchObject({ status: 'starting', name: 'Bella Hair' });
+    const made = [...world.fake.projects.values()].find((row) => row.name === 'Bella Hair')!;
+    expect(
+      world.fake.calls.find((row) => row.path === '/v1/projects' && row.method === 'POST')!.body,
+    ).toMatchObject({
+      region_selection: { type: 'smartGroup', code: 'emea' },
+    });
+    // Asked again, it's the same one; and it's there once Supabase is done.
+    expect((await create()).body.status).toBe('starting');
+    Object.assign(made, { status: 'ACTIVE_HEALTHY', healthy: true });
+    expect((await create()).body).toMatchObject({ status: 'ready' });
+    expect(world.fake.count('POST', '/v1/projects')).toBe(1);
+    // Supabase's free plan holds two.
+    const third = await world.addProject('Third');
+    const full = await create({ projectId: third.id });
+    expect(full).toMatchObject({ isError: true });
+    expect(JSON.stringify(full.body)).toContain('allows 2 active projects');
+  });
+
+  it('makes nothing the owner would pay for before they agreed, or without an approval (EB6.12)', async () => {
+    world.get(SupabaseBackendService).aiWaitMs = 0;
+    world.fake.organizations[0]!.plan = 'pro';
+    const other = await world.addProject('Bella Hair');
+    const create = (args: Record<string, unknown> = {}) =>
+      call('create_backend', { projectId: other.id, near: 'americas', ...args });
+    expect((await create()).body).toMatchObject({
+      status: 'needs-agreement',
+      message: expect.stringContaining('ownerAgreedToCost'),
+    });
+    expect(world.fake.count('POST', '/v1/projects')).toBe(0);
+    expect((await create({ ownerAgreedToCost: true })).body.status).toBe('starting');
+
+    await world.db.query(`UPDATE supabase_connections SET status = 'revoked'`);
+    const third = await world.addProject('Third');
+    expect((await create({ projectId: third.id })).body).toMatchObject({
+      status: 'needs-approval',
+      connectUrl: expect.stringContaining(`/connect/supabase?project=${third.id}`),
+    });
+  });
+
   it('opens the owner’s page from the AI app when it can, and only when they want to connect (EB5.3)', async () => {
     const other = await world.addProject('Plain');
     const url = expect.stringContaining(`/connect/supabase?project=${other.id}`);
+    await world.db.query(`UPDATE supabase_connections SET status = 'revoked'`);
     const pages: { url: string; message: string }[] = [];
     let says: 'accept' | 'decline' = 'accept';
     const able = await connectAi(BASE_SCOPES, (page) => {
@@ -111,6 +164,7 @@ describe('the Supabase tools (EB4)', () => {
       message: expect.stringContaining('didn’t want to'),
     });
     // Connected already: nothing to open.
+    await world.db.query(`UPDATE supabase_connections SET status = 'ok'`);
     expect((await call('get_backend', { connect: true }, able)).body).toMatchObject({
       status: 'ready',
     });
@@ -118,6 +172,7 @@ describe('the Supabase tools (EB4)', () => {
     await able.close();
 
     // An app that can't gets the link.
+    await world.db.query(`UPDATE supabase_connections SET status = 'revoked'`);
     const plain = await call('get_backend', { projectId: other.id, connect: true });
     expect(plain.body).toMatchObject({ status: 'not-connected', connectUrl: url });
   });
@@ -171,6 +226,9 @@ describe('the Supabase tools (EB4)', () => {
     expect(JSON.stringify(open.body)).toContain('row level security');
 
     await addNotes();
+    await world.database.client.query(
+      `insert into notes (user_id, body) values (gen_random_uuid(), 'Mine')`,
+    );
     const drop = {
       name: 'drop_notes',
       summary: 'Removes the notes',
@@ -469,7 +527,7 @@ describe('the Supabase tools (EB4)', () => {
             error: {
               code: 'NOT_AVAILABLE',
               reason: 'BUILT_IN_BACKEND_OFF',
-              hint: expect.stringContaining('get_backend'),
+              hint: expect.stringContaining('create_backend'),
             },
           },
         });

@@ -138,6 +138,33 @@ describe('changes that never run', () => {
       `create function public.f() returns int language sql security definer as 'select 1'`,
       /search_path/,
     ],
+    [
+      'a definer any visitor could call, that never looks at who',
+      `create function public.f() returns int language sql security definer set search_path = '' as 'select 1'`,
+      /never looks at who is calling.*revoke execute on function public\.f\(\) from/s,
+    ],
+    [
+      'the same, closed for strangers only',
+      `create function public.f(a uuid) returns int language sql security definer set search_path = '' as 'select 1'; revoke execute on function public.f(uuid) from public, anon`,
+      /never looks at who is calling/,
+    ],
+    [
+      'the same, with another one of its name closed',
+      `create function public.f(a uuid) returns int language sql security definer set search_path = '' as 'select 1'; revoke execute on function public.f(int) from public, anon, authenticated`,
+      /never looks at who is calling/,
+    ],
+    [
+      'the same, closed before it’s made',
+      `revoke execute on function public.f() from public, anon, authenticated; drop function public.f(); create function public.f() returns int language sql security definer set search_path = '' as 'select 1'`,
+      /never looks at who is calling/,
+    ],
+    [
+      'the same, closed and given back',
+      `create function public.f() returns int language sql security definer set search_path = '' as 'select 1'; revoke execute on function public.f() from public, anon, authenticated; grant execute on function public.f() to authenticated`,
+      /never looks at who is calling/,
+    ],
+    ['who a rule is for, on its own', 'alter policy p on public.notes to anon', /whole rule again/],
+    ['truncate that spreads', 'truncate public.notes cascade', /CASCADE/],
     ['definer switched on later', `alter function public.f() security definer`, /whole function/],
     [
       'dynamic SQL',
@@ -303,7 +330,7 @@ describe('what a function body reaches', () => {
   });
 });
 
-describe('changes the owner decides', () => {
+describe('changes the owner hears about (whether they are asked depends on the data: supabase-changes.test.ts)', () => {
   it.each([
     [
       'a table gone',
@@ -389,9 +416,44 @@ describe('changes the owner decides', () => {
       /^open: Anyone, signed in or not, can see all files/,
     ],
     [
-      'full rights',
-      `create function public.f() returns int language sql security definer set search_path = '' as 'select 1'`,
-      /^full-rights: .*Anyone can call it/,
+      'full rights, for the visitor asking',
+      `create function public.f() returns bigint language sql stable security definer set search_path = '' as 'select count(*) from public.notes where user_id = auth.uid()'`,
+      /^full-rights: .*Visitors can call it; it looks at who they are/,
+    ],
+    [
+      'full rights, checked in plpgsql',
+      `create function public.f() returns void language plpgsql security definer set search_path = '' as $$ begin if (select auth.uid()) is null then raise exception 'no'; end if; end $$`,
+      /^full-rights: .*it looks at who they are/,
+    ],
+    [
+      'full rights, closed',
+      `create function public.f(a uuid, b integer[]) returns int language sql security definer set search_path = '' as 'select 1'; revoke execute on function public.f(uuid, int[]) from public, anon, authenticated; grant execute on function public.f(uuid, int[]) to service_role`,
+      /^full-rights: .*Visitors can’t call it/,
+    ],
+    [
+      'a table dropped and made again',
+      `drop table public.notes; ${NOTES} ${OWN}`,
+      /^data-loss: Deletes the table notes/,
+    ],
+    [
+      'a column dropped and added again',
+      'alter table public.notes add column body text, drop column body',
+      /^data-loss: Deletes the column body/,
+    ],
+    [
+      'a new table that took an old one’s name',
+      `${NOTES} ${OWN} alter table public.notes rename to n2; alter table public.old rename to notes; drop table public.notes`,
+      /^data-loss: Deletes the table notes/,
+    ],
+    [
+      'a function that writes, on a schedule',
+      `create function public.tidy() returns void language sql as 'delete from public.notes'; select cron.schedule('x', '0 0 * * *', 'select public.tidy()')`,
+      /^data-loss: On a schedule \(x\), runs the function tidy/,
+    ],
+    [
+      'a table that may be there already',
+      `create table if not exists public.notes (id int); alter table public.notes enable row level security; grant all on public.notes to service_role; drop table public.notes`,
+      /^data-loss: Deletes the table notes/,
     ],
     [
       'full rights on sign-up',
@@ -407,5 +469,27 @@ describe('changes the owner decides', () => {
     const found = await risks(sql);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatch(risk);
+  });
+
+  it('knows which bucket, which rights and which grants', async () => {
+    const files = await checkDatabaseChange(
+      `create policy p on storage.objects for select using (bucket_id = 'p' and true); create policy q on storage.objects for select using (bucket_id = 'p' or true); update storage.buckets set public = true where id = 'x'`,
+    );
+    expect(files.risks.map((risk) => risk.bucket)).toEqual(['p', '*', 'x']);
+    const { risks: found, grants } = await checkDatabaseChange(
+      `create policy p on public.notes for all to authenticated using (true); grant select, update on public.notes to anon`,
+    );
+    expect(found.map((risk) => risk.opens)).toEqual([
+      { rights: ['select'], to: 'signed-in' },
+      { rights: ['update', 'delete'], to: 'signed-in' },
+    ]);
+    expect(grants).toEqual([{ table: 'public.notes', role: 'anon', rights: ['select', 'update'] }]);
+  });
+
+  it('doesn’t let an older function with full rights be opened unread', async () => {
+    const sql = 'grant execute on function public.f() to authenticated';
+    expect((await checkDatabaseChange(sql)).refusals).toEqual([]);
+    const { refusals } = await checkDatabaseChange(sql, { fullRightsFunctions: ['public.f'] });
+    expect(refusals.join()).toMatch(/write the whole function again/);
   });
 });

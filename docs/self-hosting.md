@@ -106,8 +106,10 @@ two tabs, Your AI and AI chat.
 
 A project can keep its app's data, sign-in, uploaded files and server functions in your own
 [Supabase](https://supabase.com) account instead of the built-in database. Your connected AI builds it there: tables
-with access rules, functions for payments or nightly jobs, sign-in by email or Google. Each change is checked first, and
-one that could lose data or open it up waits for your yes on the project's Supabase tab. It's off until you set it up:
+with access rules, functions for payments or nightly jobs, sign-in by email or Google. You approve
+your Supabase account once; the AI makes the Supabase project and works on its own from there. Each change is checked
+first, and only one that deletes data you already have, or opens it to everyone, waits for your yes on the project's
+Supabase tab. It's off until you set it up:
 
 1. On Supabase, open your organization's settings, then OAuth Apps, and publish an app. Its callback address is
    `https://app.example.com/connect/supabase/callback` (your own dashboard's). Give it these permissions:

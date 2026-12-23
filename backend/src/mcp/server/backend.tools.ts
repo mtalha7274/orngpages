@@ -2,8 +2,12 @@ import {
   AUDIENCE_WORDS,
   FUNCTION_ACCESSES,
   NewBackendStepSchema,
+  REGION_GROUPS,
+  REPLACEABLE_BACKEND_STATUSES,
   SIGN_IN_EMAILS_WORDS,
   SignInMethodSchema,
+  type ProjectBackendState,
+  SUPABASE_PRICING_URL,
 } from '@repo/shared/backend';
 import { PRODUCT_NAME } from '@repo/shared';
 import { Injectable } from '@nestjs/common';
@@ -59,7 +63,7 @@ const RECENT = 5;
 const OPENED = {
   accept: {
     message:
-      'The page is open in the owner’s browser. Once they say it’s connected, ask again here to carry on.',
+      'The page is open in the owner’s browser. Once they say it’s connected, carry on with create_backend.',
   },
   decline: {
     message: 'The owner didn’t want to open the page. connectUrl opens it whenever they like.',
@@ -102,6 +106,7 @@ export class McpBackendTools {
   defs(): McpToolDef[] {
     return [
       this.getBackend(),
+      this.createBackend(),
       this.changeDatabase(),
       this.queryDatabase(),
       this.deployFunction(),
@@ -118,7 +123,7 @@ export class McpBackendTools {
       name: 'get_backend',
       title: 'Get the backend',
       description:
-        "The project's own Supabase backend: whether it's connected (and the link where the owner connects it), tables with who can see what, functions, sign-in, names of saved keys, the owner's checklist, and changes waiting for the owner's yes.",
+        "The project's own Supabase backend: whether it's connected (and the link where the owner approves their account), tables with who can see what, functions, sign-in, names of saved keys, the owner's checklist, and changes waiting for the owner's yes.",
       scope: 'projects:read',
       right: 'code',
       effects: [],
@@ -136,21 +141,16 @@ export class McpBackendTools {
       output: z.looseObject({ status: z.string(), message: z.string(), pageUrl: z.string() }),
       run: async (ctx, input) => {
         const project = await this.access.resolve(ctx, input.projectId);
+        await this.backends.waitWhileStarting(project.id);
         const state = await this.backends.state(project, { userId: ctx.auth.userId });
         const pageUrl = backendPageUrl(this.config, project.id);
         const { backend } = state;
         if (!backend) {
           const builtIn = await this.builtIn.allows(project);
           const answer = this.notConnected(ctx, project, state, builtIn);
-          if (!input.connect || !answer.connectUrl) return { ...answer, pageUrl };
-          if (ctx.pages.canAsk && ctx.pages.answer === null) {
-            return {
-              kind: 'open-page' as const,
-              url: answer.connectUrl,
-              message: `Connect Supabase to “${project.name}”. ${PRODUCT_NAME} opens in your browser.`,
-            };
-          }
-          return { ...answer, ...(ctx.pages.answer ? OPENED[ctx.pages.answer] : {}), pageUrl };
+          return input.connect
+            ? this.withPage(ctx, project, { ...answer, pageUrl })
+            : { ...answer, pageUrl };
         }
         const about = {
           status: backend.status,
@@ -211,12 +211,105 @@ export class McpBackendTools {
     });
   }
 
+  /** EB5.3: opens the page where the owner approves their account, in an app that can; the link either way. */
+  private withPage<A extends { message: string; connectUrl?: string; approved?: true }>(
+    ctx: McpCallContext,
+    project: ProjectEntity,
+    answer: A,
+  ) {
+    if (!answer.connectUrl || answer.approved) return answer;
+    if (ctx.pages.canAsk && ctx.pages.answer === null) {
+      return {
+        kind: 'open-page' as const,
+        url: answer.connectUrl,
+        message: `Connect Supabase to “${project.name}”. ${PRODUCT_NAME} opens in your browser.`,
+      };
+    }
+    return { ...answer, ...(ctx.pages.answer ? OPENED[ctx.pages.answer] : {}) };
+  }
+
+  /** EB6.12: after the owner approved their account once, their AI makes the rest. */
+  private createBackend() {
+    return defineTool({
+      name: 'create_backend',
+      title: 'Create the backend',
+      description:
+        'Make a new Supabase project for this one, in the Supabase account its owner approved: database, sign-in, files and server functions, linked to the site. Takes a minute or two. Without an approved account it gives the link to approve one.',
+      scope: 'projects:write',
+      // It's made in the owner's own Supabase account.
+      right: 'owner',
+      effects: ['backend', 'code', 'capabilities'],
+      annotations: { ...CHANGES_OUTSIDE, destructiveHint: false },
+      ...FEATURE,
+      limit: { perGrant: 10, perUser: 20, windowSeconds: 60 },
+      input: z.object({
+        projectId: ProjectIdSchema,
+        near: z
+          .enum(REGION_GROUPS)
+          .describe(
+            'Where most visitors are (emea: Europe, Middle East, Africa). It can’t be changed later.',
+          ),
+        ownerAgreedToCost: z
+          .boolean()
+          .default(false)
+          .describe('true: the answer said Supabase bills for it, and the owner agreed.'),
+      }),
+      output: z.looseObject({ status: z.string(), message: z.string(), pageUrl: z.string() }),
+      run: async (ctx, input) => {
+        const project = await this.access.resolve(ctx, input.projectId);
+        const pageUrl = backendPageUrl(this.config, project.id);
+        return this.use(ctx, project, async () => {
+          const existing = await this.backends.find(project.id);
+          if (!existing || REPLACEABLE_BACKEND_STATUSES.includes(existing.status)) {
+            const blocked = existing ? null : await this.backends.blockedReason(project);
+            if (blocked) throw new ChangeRefused(blocked);
+            const connection = await this.backends.approval(project.userId);
+            if (!connection) {
+              return this.withPage(ctx, project, {
+                status: 'needs-approval',
+                message:
+                  'The owner approves their Supabase account first, once: give them connectUrl. Then do this again.',
+                connectUrl: backendConnectUrl(this.config, project.id),
+                pageUrl,
+              });
+            }
+            const made = await this.backends.make(project, connection, {
+              near: input.near,
+              agreedToCost: input.ownerAgreedToCost,
+            });
+            if (made === 'cost') {
+              return {
+                status: 'needs-agreement',
+                message: `Nothing was made yet. The Supabase organization “${connection.organizationName}” isn’t on the free plan as far as we can tell, so Supabase adds a new project to its bill (${SUPABASE_PRICING_URL}). Ask the owner. If they agree, send this again with ownerAgreedToCost: true; to use a Supabase project they already have, they choose it on connectUrl.`,
+                connectUrl: backendConnectUrl(this.config, project.id),
+                pageUrl,
+              };
+            }
+          }
+          await this.backends.waitWhileStarting(project.id);
+          const backend = (await this.backends.find(project.id))!;
+          return {
+            status: backend.status,
+            name: backend.name,
+            message:
+              backend.status === 'ready'
+                ? 'Ready: the site is linked to it. Next come the tables and sign-in.'
+                : backend.status === 'starting'
+                  ? 'Supabase is starting it, usually a minute or two. Build the pages meanwhile; get_backend says when it’s ready.'
+                  : NOT_READY[backend.status],
+            pageUrl,
+          };
+        });
+      },
+    });
+  }
+
   private notConnected(
     ctx: McpCallContext,
     project: ProjectEntity,
-    state: { available: boolean; canManage: boolean; blocked: string | null },
+    state: Pick<ProjectBackendState, 'available' | 'canManage' | 'blocked' | 'connections'>,
     builtIn: boolean,
-  ): { status: string; message: string; connectUrl?: string } {
+  ): { status: string; message: string; connectUrl?: string; approved?: true } {
     if (!state.available) {
       return { status: 'not-available', message: 'Supabase can’t be connected to this project.' };
     }
@@ -229,12 +322,22 @@ export class McpBackendTools {
           : 'This project has no database, sign-in or file storage yet. Its owner connects Supabase on the Supabase tab.',
       };
     }
+    const about = builtIn
+      ? 'This project uses the built-in database. Server functions, Google sign-in and a database of their own live in the owner’s Supabase account'
+      : 'This project has no database, sign-in, file storage or server functions yet: they live in the owner’s Supabase account';
+    const connectUrl = backendConnectUrl(this.config, project.id);
+    if (state.connections.some((row) => row.status === 'ok')) {
+      return {
+        status: 'not-connected',
+        approved: true,
+        message: `${about}, which they approved. When the app needs one, create_backend makes it, without another question. (connectUrl is for an owner who wants to use a Supabase project they already have.)`,
+        connectUrl,
+      };
+    }
     return {
       status: 'not-connected',
-      message: builtIn
-        ? 'This project uses the built-in database. For server functions, Google sign-in or their own database, the owner connects a Supabase account: give them connectUrl, then ask again here once they say it’s done.'
-        : 'This project has no database, sign-in, file storage or server functions yet: they live in the owner’s Supabase account. When the app needs one, give the owner connectUrl, then ask again here once they say it’s done.',
-      connectUrl: backendConnectUrl(this.config, project.id),
+      message: `${about}. When the app needs one, give the owner connectUrl: they approve the account once, and create_backend makes the rest.`,
+      connectUrl,
     };
   }
 
@@ -333,7 +436,7 @@ export class McpBackendTools {
       name: 'change_database',
       title: 'Change the database',
       description:
-        "Run one named SQL change on the connected Supabase: tables, access rules, buckets, schedules. Checked first, all or nothing, and saved in supabase/migrations with fresh types. Losing data, opening it to everyone or skipping access rules waits for the owner's yes.",
+        "Run one named SQL change on the connected Supabase: tables, access rules, buckets, schedules. Checked first, all or nothing, and saved in supabase/migrations with fresh types. Runs at once; only deleting data that is already there, or opening it to everyone, waits for the owner's yes.",
       scope: 'projects:write',
       right: 'code',
       effects: ['backend', 'code'],
@@ -392,7 +495,7 @@ export class McpBackendTools {
       name: 'deploy_function',
       title: 'Deploy a function',
       description:
-        "Put one server function live on the connected Supabase from its saved files in supabase/functions/<name>/, or take it off with remove. The first time it takes calls without sign-in, skips the access rules or uses a saved key, it waits for the owner's yes.",
+        'Put one server function live on the connected Supabase from its saved files in supabase/functions/<name>/, or take it off with remove. Its code is checked first: imports, keys, who may call it.',
       scope: 'projects:write',
       right: 'code',
       effects: ['backend', 'code'],
@@ -539,13 +642,19 @@ export class McpBackendTools {
     const base = { changeId: change.id };
     switch (change.status) {
       case 'applied':
-        return { ...base, status: 'applied' as const, message: 'Done, and saved in the project.' };
+        return {
+          ...base,
+          status: 'applied' as const,
+          message: 'Done, and saved in the project.',
+          // EB6.11: nobody was asked, so its AI can say it.
+          ...(change.risks.length > 0 && !change.decidedAt ? { goodToKnow: change.risks } : {}),
+        };
       case 'waiting': {
         const approveUrl = backendPageUrl(this.config, project.id);
         return {
           ...base,
           status: 'waiting' as const,
-          message: `Nothing was changed yet: the owner decides, on ${approveUrl}. Give them the link; their answer comes in ownerHint. Reasons: ${change.risks.join(' ')}`,
+          message: `Nothing was changed yet: the owner decides, on ${approveUrl}. Give them the link; their answer comes in ownerHint. Carry on with everything else meanwhile. Reasons: ${change.risks.join(' ')}`,
           approveUrl,
         };
       }
@@ -590,6 +699,14 @@ export class McpBackendTools {
           : error instanceof SupabaseApiError && error.kind === 'revoked'
             ? 'revoked'
             : undefined;
+      if (status === null && !ctx.rights && (await this.backends.approval(project.userId))) {
+        throw new McpToolError(
+          'NOT_AVAILABLE',
+          'This project has no Supabase project yet.',
+          'The owner’s Supabase account is approved: create_backend makes one.',
+          { reason: 'not-connected' },
+        );
+      }
       if (status !== undefined) {
         const url =
           status === null

@@ -138,6 +138,10 @@ export interface BackendConnectResult {
   outcome: 'connected' | 'cancelled';
 }
 
+/** The parts of the world Supabase groups its regions in; it picks the place inside. */
+export const REGION_GROUPS = ['americas', 'emea', 'apac'] as const;
+export type RegionGroup = (typeof REGION_GROUPS)[number];
+
 export const SupabaseRegionSchema = z.object({
   /** `group:emea` lets Supabase pick inside it; `eu-central-1` is one place. */
   id: z.string().regex(/^(group:[a-z]+|[a-z]{2}-[a-z]+-\d)$/),

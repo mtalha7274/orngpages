@@ -60,6 +60,17 @@ describe('Supabase: the gate on a real database (EB4.1)', () => {
     expect(check).toEqual({
       refusals: [],
       risks: [],
+      renames: false,
+      droppedPolicies: [],
+      grants: [
+        {
+          table: 'public.bookings',
+          role: 'authenticated',
+          rights: ['select', 'insert', 'update', 'delete'],
+        },
+        { table: 'public.services', role: 'anon', rights: ['select'] },
+        { table: 'public.services', role: 'authenticated', rights: ['select'] },
+      ],
       createdTables: ['bookings', 'services', 'payments'],
     });
     await run(BOOKINGS);
