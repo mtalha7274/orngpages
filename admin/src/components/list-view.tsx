@@ -1,5 +1,5 @@
 import type { AdminPage } from '@repo/shared/admin';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Download, Search } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useSearchParams } from 'react-router';
@@ -82,20 +82,13 @@ export function ListView<T>({
     queryFn: () => api<AdminPage<T>>(path, { query }),
     placeholderData: keepPreviousData,
   });
-  const [exporting, setExporting] = useState(false);
+  const csv = useMutation({ mutationFn: () => downloadCsv(path, { ...state, ...fixed }) });
 
   const csvButton = (
     <>
       {actions}
-      <Button
-        size="sm"
-        disabled={exporting}
-        onClick={() => {
-          setExporting(true);
-          void downloadCsv(path, { ...state, ...fixed }).finally(() => setExporting(false));
-        }}
-      >
-        <Download className="size-3.5" aria-hidden /> {exporting ? 'Exporting…' : 'Export CSV'}
+      <Button size="sm" disabled={csv.isPending} onClick={() => csv.mutate()}>
+        <Download className="size-3.5" aria-hidden /> {csv.isPending ? 'Exporting…' : 'Export CSV'}
       </Button>
     </>
   );
@@ -151,6 +144,11 @@ export function ListView<T>({
             />
           ))}
           {!title && <div className="ml-auto flex gap-1.5 self-center">{csvButton}</div>}
+        </div>
+      )}
+      {csv.isError && (
+        <div className="px-5 pt-4 transition-opacity duration-200 motion-reduce:transition-none starting:opacity-0">
+          <ErrorBox error={csv.error} />
         </div>
       )}
       {list.isPending ? (
