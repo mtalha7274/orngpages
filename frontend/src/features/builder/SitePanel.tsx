@@ -44,7 +44,7 @@ function PanelIcon({ src }: { src: string }) {
 
 /**
  * Project settings, the owner's Supabase (always there where it can be connected, never a capability to add:
- * EXTERNAL-BACKEND-PLAN EB6.6) and the capabilities that are on (CAPABILITIES-PLAN CB4) beside the chat; tabs run
+ * EXTERNAL-BACKEND-PLAN EB6.7) and the capabilities that are on (CAPABILITIES-PLAN CB4) beside the chat; tabs run
  * across the top on phones. Database, Users, Secrets and the rest appear once they're turned on, by the owner from "Add capability"
  * (⌘K) or by the AI when a request needs one.
  */

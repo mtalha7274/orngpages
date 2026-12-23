@@ -51,7 +51,7 @@ describe('project panel', () => {
     expect(within(panel).getByRole('button', { name: /Add capability/ })).toBeInTheDocument();
   });
 
-  it('keeps Supabase right under Settings, connected or not (EB6.6)', async () => {
+  it('keeps Supabase right under Settings, connected or not (EB6.7)', async () => {
     server.use(
       http.get('*/api/v1/projects/:projectId/backend', () =>
         HttpResponse.json({ ...NO_BACKEND, available: true, canManage: true }),
