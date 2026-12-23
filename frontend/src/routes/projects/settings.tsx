@@ -8,9 +8,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
-import { ConfirmDialog } from '@/components/common/ConfirmDialog';
 import { CopyButton } from '@/components/common/CopyButton';
+import { FormField, fieldAria } from '@/components/common/FormField';
 import { InlineError } from '@/components/common/InlineError';
+import { ResponsiveDialog } from '@/components/common/ResponsiveDialog';
 import { StatusPill } from '@/components/common/StatusPill';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -319,21 +320,121 @@ function PendingTransfer({
   );
 }
 
-function Ownership({ projectId }: { projectId: string }) {
+/** Handing the project to another account, in a popup: what moves and what they lose is read before it's sent. */
+function TransferDialog({
+  projectId,
+  open,
+  onOpenChange,
+}: {
+  projectId: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const client = useQueryClient();
+  const [email, setEmail] = useState('');
+  // TEAMS-PLAN TM6 (§8): only where projects can be shared (the edition's Team rows).
+  const teams = Boolean(edition().ProjectTeam);
+  const [keepMe, setKeepMe] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const send = useMutation({
+    meta: { suppressErrorToast: true },
+    mutationFn: () => sendTransfer(projectId, email.trim(), teams && keepMe),
+    onSuccess: (transfer) => {
+      // The row says who it waits for as the popup closes, not a moment later.
+      client.setQueryData(settingsQuery(projectId).queryKey, (old) => old && { ...old, transfer });
+      void client.invalidateQueries({ queryKey: settingsKey(projectId) });
+      change(false);
+    },
+    onError: (error) => setProblem(message(error)),
+  });
+  const change = (next: boolean) => {
+    onOpenChange(next);
+    if (next) return;
+    setEmail('');
+    setKeepMe(false);
+    setProblem(null);
+  };
+  return (
+    <ResponsiveDialog
+      open={open}
+      onOpenChange={(next) => !send.isPending && change(next)}
+      title="Transfer ownership"
+      description={TRANSFER_DISCLOSURE}
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={send.isPending}
+            onClick={() => change(false)}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" form="transfer-form" disabled={send.isPending}>
+            {send.isPending && <LoaderCircle aria-hidden className="animate-spin" />}
+            Send invitation
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="transfer-form"
+        noValidate
+        className="flex flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!CreateProjectTransferSchema.safeParse({ email: email.trim() }).success) {
+            setProblem('Enter a valid email.');
+            return;
+          }
+          setProblem(null);
+          send.mutate();
+        }}
+      >
+        <FormField
+          id="recipient-email"
+          label="New owner’s email"
+          error={problem ? { message: problem } : undefined}
+        >
+          <Input
+            type="email"
+            // oxlint-disable-next-line jsx-a11y/no-autofocus -- the first field in the popup
+            autoFocus
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            {...fieldAria('recipient-email', problem ? { message: problem } : undefined)}
+          />
+        </FormField>
+        {teams && (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={keepMe}
+              onChange={(event) => setKeepMe(event.target.checked)}
+              className="size-4 accent-primary"
+            />
+            Keep me on the team as a developer
+          </label>
+        )}
+        <p className="text-xs text-muted-foreground">
+          They can create an account before accepting. Invitations expire after seven days.
+          {teams && ' They can untick keeping you on when they accept.'}
+        </p>
+      </form>
+    </ResponsiveDialog>
+  );
+}
+
+/** Who owns the project, who else works on it (`team`, the edition's), and handing it over. */
+function Ownership({ projectId, team }: { projectId: string; team: ReactNode }) {
   const client = useQueryClient();
   const query = useQuery(settingsQuery(projectId));
   const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState('');
-  // TEAMS-PLAN TM6 (§8): only where projects can be shared (the edition's Team section).
-  const teams = Boolean(edition().ProjectTeam);
-  const [keepMe, setKeepMe] = useState(false);
-  const [confirm, setConfirm] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const actions = useMutation({
+  const pending = useMutation({
     meta: { suppressErrorToast: true },
-    mutationFn: async (action: 'send' | 'resend' | 'cancel') => {
-      if (action === 'send') await sendTransfer(projectId, email.trim(), teams && keepMe);
-      else if (action === 'resend') await resendTransfer(projectId);
+    mutationFn: async (action: 'resend' | 'cancel') => {
+      if (action === 'resend') await resendTransfer(projectId);
       else await cancelTransfer(projectId);
     },
     onSuccess: async () => {
@@ -342,107 +443,39 @@ function Ownership({ projectId }: { projectId: string }) {
     },
     onError: (error) => setProblem(message(error)),
   });
-  const close = () => {
-    setOpen(false);
-    setEmail('');
-    setKeepMe(false);
-    setProblem(null);
-  };
-
-  let body: ReactNode;
-  if (query.isPending) {
-    body = <p className="px-4 py-3.5 text-[13px] text-muted-foreground">Loading owner…</p>;
-  } else if (query.isError) {
-    body = (
-      <div className="px-4 py-3.5">
-        <InlineError message="Owner details didn't load." onRetry={() => void query.refetch()} />
-      </div>
-    );
-  } else {
-    const { owner, transfer } = query.data;
-    body = (
-      <>
+  const transfer = query.data?.transfer ?? null;
+  return (
+    <SettingsGroup id="ownership" title="Ownership">
+      {query.isPending ? (
+        <p className="px-4 py-3.5 text-[13px] text-muted-foreground">Loading owner…</p>
+      ) : query.isError ? (
+        <div className="px-4 py-3.5">
+          <InlineError message="Owner details didn't load." onRetry={() => void query.refetch()} />
+        </div>
+      ) : (
         <SettingRow label="Owner" layout="beside">
           <div className="min-w-0 text-right text-[13px]">
-            <p className="truncate font-medium">{owner.name || 'Project owner'}</p>
-            <p className="truncate text-xs text-muted-foreground">{owner.email}</p>
+            <p className="truncate font-medium">{query.data.owner.name || 'Project owner'}</p>
+            <p className="truncate text-xs text-muted-foreground">{query.data.owner.email}</p>
           </div>
         </SettingRow>
+      )}
+      {team}
+      {query.data && (
         <SettingRow
           label="Transfer ownership"
           description="Hand this project to another account, for example a client you built it for."
-          layout={transfer || open ? 'stacked' : 'responsive'}
+          layout={transfer ? 'stacked' : 'responsive'}
         >
           {transfer ? (
             <PendingTransfer
               transfer={transfer}
-              busy={actions.isPending}
-              onCancel={() => actions.mutate('cancel')}
-              onResend={() => actions.mutate('resend')}
+              busy={pending.isPending}
+              onCancel={() => pending.mutate('cancel')}
+              onResend={() => pending.mutate('resend')}
             />
-          ) : open ? (
-            <form
-              className="flex animate-in flex-col gap-2.5 duration-200 fade-in slide-in-from-top-1"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const parsed = CreateProjectTransferSchema.safeParse({ email: email.trim() });
-                if (!parsed.success) {
-                  setProblem('Enter a valid recipient email.');
-                  return;
-                }
-                setProblem(null);
-                setConfirm(true);
-              }}
-            >
-              <label htmlFor="recipient-email" className="sr-only">
-                New owner’s email
-              </label>
-              <div className="flex flex-col gap-2 @md:flex-row">
-                <Input
-                  id="recipient-email"
-                  type="email"
-                  required
-                  placeholder="New owner’s email"
-                  className={cn(SETTINGS_PILL_FIELD, '@md:flex-1')}
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                />
-                <div className="flex gap-1.5">
-                  <Button type="button" size="sm" variant="ghost" onClick={close}>
-                    Cancel
-                  </Button>
-                  <Button type="submit" size="sm">
-                    Transfer ownership
-                  </Button>
-                </div>
-              </div>
-              {teams && (
-                <label className="flex items-center gap-2 text-[13px]">
-                  <input
-                    type="checkbox"
-                    checked={keepMe}
-                    onChange={(event) => setKeepMe(event.target.checked)}
-                    className="size-4 accent-primary"
-                  />
-                  Keep me on the team as a developer
-                </label>
-              )}
-              <p className="text-xs text-muted-foreground">
-                They can create an account before accepting. Invitations expire after seven days.
-                {teams && ' They can untick keeping you on when they accept.'}
-              </p>
-            </form>
           ) : (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setOpen(true);
-                // The field appears on this click: put the cursor in it, as the button promised.
-                requestAnimationFrame(() => document.getElementById('recipient-email')?.focus());
-              }}
-            >
+            <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
               Transfer
             </Button>
           )}
@@ -451,30 +484,9 @@ function Ownership({ projectId }: { projectId: string }) {
               {problem}
             </p>
           )}
+          <TransferDialog projectId={projectId} open={open} onOpenChange={setOpen} />
         </SettingRow>
-      </>
-    );
-  }
-
-  return (
-    <SettingsGroup id="ownership" title="Ownership">
-      {body}
-      <ConfirmDialog
-        open={confirm}
-        onOpenChange={setConfirm}
-        title="Transfer project ownership?"
-        confirmLabel="Send invitation"
-        description={
-          <>
-            <span className="mb-3 block">Invite {email.trim()} to become the project owner?</span>
-            {TRANSFER_DISCLOSURE}
-          </>
-        }
-        onConfirm={async () => {
-          await actions.mutateAsync('send');
-          close();
-        }}
-      />
+      )}
     </SettingsGroup>
   );
 }
@@ -483,6 +495,11 @@ export function Component() {
   const project = useProject();
   const { ProjectTeam } = edition();
   const owner = can(project, 'owner');
+  const team = ProjectTeam && (
+    <Suspense fallback={null}>
+      <ProjectTeam project={project} />
+    </Suspense>
+  );
   const { hash } = useLocation();
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ behavior: 'smooth' });
@@ -511,13 +528,9 @@ export function Component() {
         {owner && <DataHomeSettings key={`data:${project.id}`} projectId={project.id} />}
         {/* CODE-EXPORT-PLAN CE6.1 */}
         {can(project, 'customers') && <DataExportSettings projectId={project.id} />}
-        {/* The Team (hosted): members and invites for the owner, Leave for a member. */}
-        {ProjectTeam && (
-          <Suspense fallback={null}>
-            <ProjectTeam project={project} />
-          </Suspense>
-        )}
-        {owner && <Ownership key={project.id} projectId={project.id} />}
+        {/* The Team (hosted): members and invites, rows of the owner's Ownership card (you, 2026-12-23); a member gets
+            a section of its own, with Leave. */}
+        {owner ? <Ownership key={project.id} projectId={project.id} team={team} /> : team}
         {project.status === 'PUBLISHED' && can(project, 'publish') && (
           <SettingsGroup id="publishing" title="Publishing">
             <SettingRow
