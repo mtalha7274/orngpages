@@ -6,6 +6,7 @@ import { useAuthStore } from '@/features/auth/auth-store';
 import { NEW_PROJECT_PROMPT } from '@/features/mcp/prompts';
 import { holdPromptForSignup } from '@/features/onboarding/start-from-prompt';
 import { queryKeys } from '@/lib/api/query-keys';
+import { deferred } from '@/test/deferred';
 import { server } from '@/test/msw/server';
 import { testSession } from '@/test/fixtures';
 import { getMockDb } from '@/test/msw/db';
@@ -147,7 +148,7 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     cleanup();
 
     // Approved there.
-    const answered = Promise.withResolvers<void>();
+    const answered = deferred();
     const sent: unknown[] = [];
     server.use(
       http.post('*/api/v1/integrations/supabase/callback', async ({ request }) => {
