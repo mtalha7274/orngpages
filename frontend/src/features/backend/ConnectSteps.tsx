@@ -45,6 +45,15 @@ export function ConnectIntro({ project, returnTo }: StepProps) {
         Connect Supabase
       </Button>
       {error && <Problem error={error} />}
+      <SupabaseCosts />
+    </Card>
+  );
+}
+
+/** Who can approve, and what it costs: said wherever the approval starts. */
+export function SupabaseCosts() {
+  return (
+    <>
       <p className="text-xs text-pretty text-muted-foreground">
         {/* EB1.1: Auth, Projects and Secrets write need that role; Supabase sends nobody else back. */}
         An owner or administrator of your Supabase organization approves it.
@@ -62,7 +71,7 @@ export function ConnectIntro({ project, returnTo }: StepProps) {
           <ArrowUpRight aria-hidden className="inline size-3" />
         </a>
       </p>
-    </Card>
+    </>
   );
 }
 
@@ -295,7 +304,7 @@ export function Starting({ name }: { name: string }) {
   );
 }
 
-function Progress({
+export function Progress({
   done,
   later,
   children,

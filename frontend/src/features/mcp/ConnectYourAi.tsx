@@ -28,7 +28,6 @@ import { cn } from '@/lib/utils';
 import { useMcpConnections } from './api';
 import { AppLogo } from './AppLogo';
 import { CopyBlock, HostSteps } from './HostSteps';
-import { NEW_PROJECT_PROMPT } from './prompts';
 
 /** The app this account picked last (MF3.2: the next project opens on the same app). Kept in this browser. */
 function storageKey(userId: string): string {
@@ -183,7 +182,15 @@ function Picker({ onPick, hint }: { onPick: (id: McpHostId) => void; hint: boole
   );
 }
 
-function HostFlow({ host, onPick }: { host: McpHost; onPick: (id: McpHostId) => void }) {
+function HostFlow({
+  host,
+  allProjects,
+  onPick,
+}: {
+  host: McpHost;
+  allProjects: boolean;
+  onPick: (id: McpHostId) => void;
+}) {
   return (
     <>
       {host.limits && (
@@ -205,7 +212,7 @@ function HostFlow({ host, onPick }: { host: McpHost; onPick: (id: McpHostId) => 
         </div>
       )}
       <div className="mt-4">
-        <HostSteps host={host} />
+        <HostSteps host={host} allProjects={allProjects} />
       </div>
       <div className="mt-4 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <output className="flex items-center gap-1.5">
@@ -234,14 +241,11 @@ function all(names: readonly string[]): string {
 function Connected({
   connections,
   projectName,
-  prompt,
   onAnother,
 }: {
   connections: readonly McpConnectionDto[];
-  /** Absent on the account's setup page: the words then ask the AI to make the first project. */
+  /** Absent on the account's setup page, whose last step has the words to paste. */
   projectName?: string;
-  /** The words to paste instead (the setup page with a request waiting). */
-  prompt?: string;
   onAnother: () => void;
 }) {
   const names = [...new Set(connections.map((connection) => connection.appName))];
@@ -283,16 +287,11 @@ function Connected({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <p className="mt-3 text-sm text-muted-foreground">Paste this into your AI to start:</p>
-      <CopyBlock
-        text={prompt ?? (projectName ? mcpReadyPrompt(projectName) : NEW_PROJECT_PROMPT)}
-        label="Copy the message"
-        mono={false}
-      />
-      {!projectName && (
-        <p className="mt-2.5 text-xs text-muted-foreground">
-          It makes your project, and the project opens here by itself.
-        </p>
+      {projectName && (
+        <>
+          <p className="mt-3 text-sm text-muted-foreground">Paste this into your AI to start:</p>
+          <CopyBlock text={mcpReadyPrompt(projectName)} label="Copy the message" mono={false} />
+        </>
       )}
     </>
   );
@@ -307,14 +306,11 @@ function Connected({
 export function ConnectYourAi({
   projectId,
   projectName,
-  prompt,
   another = false,
 }: {
-  /** Absent on the account's setup page (`/onboarding/connect`): any connected app counts. */
+  /** Absent on the account's setup page (`/onboarding/connect`), which has its own title: any connected app counts. */
   projectId?: string;
   projectName?: string;
-  /** The words to paste once connected, instead of the usual ones. */
-  prompt?: string;
   /** MF3.9: opened to connect one more app: the apps connected now don't count, the card waits for a new one. */
   another?: boolean;
 }) {
@@ -367,7 +363,6 @@ export function ConnectYourAi({
       <Connected
         connections={connected}
         projectName={projectName}
-        prompt={prompt}
         onAnother={() => {
           setEarlier(connectionIds(connections.data));
           setSlide('back');
@@ -376,9 +371,9 @@ export function ConnectYourAi({
       />
     );
   } else if (host) {
-    body = <HostFlow host={host} onPick={pick} />;
+    body = <HostFlow host={host} allProjects={projectId === undefined} onPick={pick} />;
   } else {
-    body = <Picker onPick={pick} hint={!another} />;
+    body = <Picker onPick={pick} hint={!another && projectId !== undefined} />;
   }
   return (
     <section className={cn('overflow-hidden px-4 pb-4', another ? 'pt-4' : 'pt-5')}>
@@ -408,7 +403,7 @@ export function ConnectYourAi({
               <AppLogo host={host} className="mr-1" />
               <h2 className="font-heading text-base font-semibold">Connect {host.name}</h2>
             </div>
-          ) : (
+          ) : projectId === undefined ? null : (
             <h2 className={cn('font-heading font-semibold', another ? 'text-sm' : 'text-base')}>
               {another ? 'Connect another AI' : 'Connect your AI'}
             </h2>

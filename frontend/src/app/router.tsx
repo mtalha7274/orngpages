@@ -161,6 +161,17 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                       handle: title('Connect your AI'),
                       lazy: () => import('@/routes/projects/connect-ai'),
                     },
+                    {
+                      // Then your own Supabase, or later (EXTERNAL-BACKEND-PLAN EB6.8).
+                      path: 'supabase',
+                      handle: title('Connect Supabase'),
+                      lazy: () => import('@/routes/onboarding-supabase'),
+                    },
+                    {
+                      path: 'start',
+                      handle: title('Start building'),
+                      lazy: () => import('@/routes/onboarding-start'),
+                    },
                     ...hosted.onboarding(queryClient),
                   ],
                 },

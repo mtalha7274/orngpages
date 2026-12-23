@@ -1,8 +1,9 @@
 import type { AuthSession } from '@repo/shared';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/auth-store';
+import { NEW_PROJECT_PROMPT } from '@/features/mcp/prompts';
 import { markMcpSetupSeen } from '@/features/mcp/setup-seen';
 import { holdPromptForSignup } from '@/features/onboarding/start-from-prompt';
 import { server } from '@/test/msw/server';
@@ -21,20 +22,117 @@ function signIn(features: AuthSession['user']['features'], builderChat = true) {
   useAuthStore.getState().setSession(session);
 }
 
-describe('after sign-up: connect your AI, or skip (you, 2026-12-07)', () => {
+const CLAUDE = {
+  id: '01a269b4-0000-7000-8000-000000000001',
+  appName: 'Claude',
+  redirectHost: 'claude.ai',
+  scopes: [{ id: 'projects:write', label: 'Edit your projects' }],
+  allProjects: true,
+  projects: [],
+  createdAt: '2026-12-23T10:00:00.000Z',
+  lastUsedAt: null,
+};
+const ACME = {
+  id: '01a269b4-0000-7000-8000-000000000002',
+  organizationName: 'Acme',
+  organizationSlug: 'acme',
+  status: 'ok',
+};
+
+const withAi = () =>
+  server.use(
+    http.get('*/api/v1/mcp-connections', () => HttpResponse.json({ connections: [CLAUDE] })),
+  );
+const withSupabase = (connections: (typeof ACME)[] = []) =>
+  server.use(
+    http.get('*/api/v1/integrations/supabase', () =>
+      HttpResponse.json({ available: true, connections }),
+    ),
+  );
+const progress = async () => {
+  const nav = await screen.findByRole('navigation', { name: 'Setup progress' }, timeout);
+  return within(nav)
+    .getAllByRole('listitem')
+    .map((item) => item.textContent);
+};
+
+describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 and 2026-12-23)', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
   });
 
-  it('a new account that can connect its AI sees the setup page first, and can skip', async () => {
-    signIn(['mcp']);
+  it('a new account sees each step with its reason, and can skip both', async () => {
+    signIn(['mcp', 'supabase'], false);
+    withSupabase();
     const app = renderApp('/onboarding');
-    expect(await screen.findByRole('heading', { name: /Welcome to/ }, timeout)).toBeInTheDocument();
+    await screen.findByRole('heading', { name: 'Connect your AI' }, timeout);
     expect(app.url()).toBe('/onboarding/connect');
+    expect(screen.getByText('Why it matters.')).toBeVisible();
     expect(screen.getByRole('button', { name: /Claude/ })).toBeInTheDocument();
+    expect(await progress()).toEqual(['Your AI', 'Supabase', 'Start building']);
+
+    // There's no project to pick yet.
+    fireEvent.click(screen.getByRole('button', { name: /^Claude$/ }));
+    expect(await screen.findByText(/sign in and pick all projects/)).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('link', { name: 'Skip for now' }));
+    await screen.findByRole('heading', { name: 'Connect Supabase' }, timeout);
+    expect(app.url()).toBe('/onboarding/supabase');
+    expect(await screen.findByRole('button', { name: 'Connect Supabase' })).toBeEnabled();
+    expect(await progress()).toEqual(['Your AI· later', 'Supabase', 'Start building']);
+
+    fireEvent.click(screen.getByRole('link', { name: 'Do it later' }));
     await waitFor(() => expect(app.url()).toBe('/projects'), timeout);
+  });
+
+  it('shows what connected, then the words that start the build', async () => {
+    signIn(['mcp', 'supabase'], false);
+    withAi();
+    withSupabase([ACME]);
+    const app = renderApp('/onboarding/connect');
+    expect(await screen.findByText(/Claude connected/, undefined, timeout)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Skip for now' })).toBeNull();
+    expect(screen.queryByText(NEW_PROJECT_PROMPT)).toBeNull();
+    fireEvent.click(screen.getByRole('link', { name: 'Continue' }));
+
+    expect(await screen.findByText('Acme connected', undefined, timeout)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Do it later' })).toBeNull();
+    expect(await progress()).toEqual(['Your AIdone', 'Supabasedone', 'Start building']);
+    fireEvent.click(screen.getByRole('link', { name: 'Continue' }));
+
+    expect(await screen.findByText(NEW_PROJECT_PROMPT, undefined, timeout)).toBeVisible();
+    expect(app.url()).toBe('/onboarding/start');
+    expect(screen.getByText(/Waiting for Claude to make your project/)).toBeVisible();
+  });
+
+  it('leaves Supabase out for an account that can’t use it', async () => {
+    signIn(['mcp'], false);
+    withAi();
+    const app = renderApp('/onboarding/connect');
+    expect(await progress()).toHaveLength(2);
+    fireEvent.click(await screen.findByRole('link', { name: 'Continue' }, timeout));
+    await waitFor(() => expect(app.url()).toBe('/onboarding/start'), timeout);
+  });
+
+  it('goes to Supabase to approve, and says so when the owner said no there', async () => {
+    signIn(['mcp', 'supabase'], false);
+    withSupabase();
+    const assign = vi.fn<(url: string) => void>();
+    vi.stubGlobal('location', { ...window.location, assign });
+    server.use(
+      http.post('*/api/v1/integrations/supabase/connect', () =>
+        HttpResponse.json({ url: 'https://api.supabase.com/v1/oauth/authorize?state=s' }),
+      ),
+    );
+    renderApp('/onboarding/supabase?cancelled');
+    expect(await screen.findByText(/wasn’t approved/, undefined, timeout)).toBeVisible();
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Supabase' }));
+    await waitFor(() =>
+      expect(assign).toHaveBeenCalledWith('https://api.supabase.com/v1/oauth/authorize?state=s'),
+    );
+    expect(sessionStorage.getItem('supabase-connect-from')).toBe('setup');
+    vi.unstubAllGlobals();
   });
 
   it('once seen, it goes straight to a new project', async () => {
@@ -67,10 +165,9 @@ describe('after sign-up: connect your AI, or skip (you, 2026-12-07)', () => {
     await waitFor(() =>
       expect(saved).toEqual([{ text: 'Family-run Italian restaurant in Leeds' }]),
     );
-    // One way out: with the chat on, building it by chatting (not Skip).
+    fireEvent.click(screen.getByRole('link', { name: 'Skip for now' }));
     expect(
-      screen.getByRole('button', { name: 'Build it by chatting instead' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Skip for now' })).toBeNull();
+      await screen.findByRole('button', { name: 'Build it by chatting' }, timeout),
+    ).toBeEnabled();
   });
 });

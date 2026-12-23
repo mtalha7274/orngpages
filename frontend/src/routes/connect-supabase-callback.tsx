@@ -1,11 +1,19 @@
-import type { BackendReturnTo, FinishBackendConnect } from '@repo/shared/backend';
+import type { BackendConnectResult, FinishBackendConnect } from '@repo/shared/backend';
+import { PRODUCT_NAME } from '@repo/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { backendErrorMessage, backendKeys, finishBackendConnect } from '@/features/backend/api';
+import {
+  backendErrorMessage,
+  backendKeys,
+  finishBackendConnect,
+  leftFromSetup,
+} from '@/features/backend/api';
+import { Progress } from '@/features/backend/ConnectSteps';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
+import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
+import { queryKeys } from '@/lib/api/query-keys';
 
 /** What Supabase sent, read once and then taken out of the address bar (the code never lands in History). */
 function takeParams(): FinishBackendConnect | null {
@@ -27,8 +35,12 @@ function takeParamsOnce(): FinishBackendConnect | null {
   return taken;
 }
 
-/** Back to where the connect started: the project's Supabase tab, or the page the owner's AI sent them to. */
-function backTo(projectId: string, returnTo: BackendReturnTo): string {
+/** Back to where the connect started: the project's Supabase tab, the page the owner's AI sent them to, or the steps
+ * after sign-up (EB6.8). */
+function backTo({ projectId, returnTo, outcome }: BackendConnectResult): string {
+  if (projectId === null) {
+    return `${SETUP_PATHS.supabase}${outcome === 'cancelled' ? '?cancelled' : ''}`;
+  }
   const id = encodeURIComponent(projectId);
   return returnTo === 'ai' ? `/connect/supabase?project=${id}` : `/projects/${id}/backend`;
 }
@@ -53,9 +65,13 @@ export function Component() {
     started.current = true;
     const run = async () => {
       try {
-        const { projectId, returnTo } = await finishBackendConnect(params);
-        await queryClient.invalidateQueries({ queryKey: backendKeys.all(projectId) });
-        await navigate(backTo(projectId, returnTo), { replace: true });
+        const result = await finishBackendConnect(params);
+        await queryClient.invalidateQueries({
+          queryKey: result.projectId
+            ? backendKeys.all(result.projectId)
+            : queryKeys.supabaseAccount(),
+        });
+        await navigate(backTo(result), { replace: true });
       } catch (caught) {
         setError(backendErrorMessage(caught));
       }
@@ -73,13 +89,21 @@ export function Component() {
               {error}
             </p>
             <Button asChild variant="outline">
-              <Link to="/projects">Back to your projects</Link>
+              {leftFromSetup() ? (
+                <Link to={SETUP_PATHS.supabase}>Back to setup</Link>
+              ) : (
+                <Link to="/projects">Back to your projects</Link>
+              )}
             </Button>
           </>
         ) : (
-          <p className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" /> Connecting Supabase
-          </p>
+          <>
+            <p className="text-sm font-medium">Connecting Supabase</p>
+            <ul className="flex flex-col gap-2.5 text-left text-[13px]">
+              <Progress done>Back from Supabase</Progress>
+              <Progress>Linking it to {PRODUCT_NAME}</Progress>
+            </ul>
+          </>
         )}
       </div>
     </main>

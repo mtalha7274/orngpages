@@ -12,4 +12,7 @@ export const NO_BACKEND: ProjectBackendState = {
 
 export const backendHandlers = [
   http.get('*/api/v1/projects/:projectId/backend', () => HttpResponse.json(NO_BACKEND)),
+  http.get('*/api/v1/integrations/supabase', () =>
+    HttpResponse.json({ available: false, connections: [] }),
+  ),
 ];

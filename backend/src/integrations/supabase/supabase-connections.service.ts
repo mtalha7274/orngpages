@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import type { BackendReturnTo } from '@repo/shared/backend';
+import type { BackendConnectResult } from '@repo/shared/backend';
 import type Redis from 'ioredis';
 import { Not, type Repository } from 'typeorm';
 import { uuidv7 } from 'uuidv7';
@@ -30,12 +30,12 @@ const REFRESH_POLL_MS = 250;
 const SCOPE = 'supabase';
 const RELEASE_LOCK = `if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) else return 0 end`;
 
-/** What a connect started with: bound to this person and project, used once. */
+/** What a connect started with: bound to this person and project (none after sign-up, EB6.8), used once. */
 export interface PendingSupabaseConnect {
   userId: string;
-  projectId: string;
+  projectId: string | null;
   verifier: string;
-  returnTo: BackendReturnTo;
+  returnTo: BackendConnectResult['returnTo'];
 }
 
 const stateKey = (state: string) => `supabase:state:${state}`;

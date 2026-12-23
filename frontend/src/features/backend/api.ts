@@ -11,6 +11,7 @@ import {
   type ChooseBackend,
   type FinishBackendConnect,
   type ProjectBackendState,
+  type SupabaseAccount,
 } from '@repo/shared/backend';
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -86,18 +87,51 @@ export function finishBackendConnect(body: FinishBackendConnect): Promise<Backen
   });
 }
 
-/** Off to Supabase to approve. Busy until the page leaves; Back from Supabase (from the browser's cache) frees it. */
+/** EB6.8: the account's own approvals, before there is a project (the steps after sign-up). */
+export const supabaseAccountQuery = () =>
+  queryOptions({
+    queryKey: queryKeys.supabaseAccount(),
+    queryFn: ({ signal }) => apiRequest<SupabaseAccount>('/integrations/supabase', { signal }),
+    refetchOnWindowFocus: true,
+  });
+
 export function useConnectSupabase(projectId: string, returnTo: BackendReturnTo) {
+  return useLeaveForSupabase('project', () =>
+    apiRequest<BackendConnectStart>(`${base(projectId)}/connect`, {
+      method: 'POST',
+      body: { returnTo },
+    }),
+  );
+}
+
+export const useConnectSupabaseAccount = () =>
+  useLeaveForSupabase('setup', () =>
+    apiRequest<BackendConnectStart>('/integrations/supabase/connect', { method: 'POST' }),
+  );
+
+/** Where this tab's trip to Supabase started, for the way back when something goes wrong there. */
+const FROM_KEY = 'supabase-connect-from';
+export function leftFromSetup(): boolean {
+  try {
+    return sessionStorage.getItem(FROM_KEY) === 'setup';
+  } catch {
+    return false;
+  }
+}
+
+/** Off to Supabase to approve. Busy until the page leaves; Back from Supabase (from the browser's cache) frees it. */
+function useLeaveForSupabase(from: 'project' | 'setup', start: () => Promise<BackendConnectStart>) {
   const [leaving, setLeaving] = useState(false);
   const mutation = useMutation({
-    mutationFn: () =>
-      apiRequest<BackendConnectStart>(`${base(projectId)}/connect`, {
-        method: 'POST',
-        body: { returnTo },
-      }),
+    mutationFn: start,
     meta: { suppressErrorToast: true },
     onSuccess: ({ url }) => {
       setLeaving(true);
+      try {
+        sessionStorage.setItem(FROM_KEY, from);
+      } catch {
+        // Storage blocked: the way back is the projects page.
+      }
       window.location.assign(url);
     },
   });
