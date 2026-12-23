@@ -488,7 +488,8 @@ export function ProjectLogPanel({
     }
   };
 
-  if (query.isError) {
+  // A refresh that failed keeps the log already on screen.
+  if (query.isError && !query.data) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <div
@@ -669,7 +670,48 @@ export function ProjectLogPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Everything above scrolls; who is at work (and an open question) stays at the bottom. */}
+      {/* Before anything is connected or said, the lead (the connect card) says it all.
+          The bar stays at the top while the log scrolls under it (you, 2026-12-23). */}
+      {!quiet && (
+        <div className="flex shrink-0 items-center gap-1 border-b border-separator py-1.5 pr-1.5 pl-3">
+          <p className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
+            {names.length > 0 ? (
+              <>
+                {/* "MCPs" (you, 2026-12-07), with the connected apps as logos: their names are in the card above. */}
+                <span className="font-medium">MCPs</span>
+                <span className="sr-only">: {names.join(', ')}</span>
+                <span aria-hidden className="ml-1 flex items-center gap-1">
+                  {names.map((name) => (
+                    <span key={name} title={name} className="flex">
+                      <ClientLogo name={name} className="size-3.5" />
+                    </span>
+                  ))}
+                </span>
+              </>
+            ) : (
+              <span className="text-muted-foreground">No AI connected yet</span>
+            )}
+          </p>
+          {menu}
+          <HeaderButton
+            label="Download log"
+            disabled={entries.length === 0}
+            onClick={() =>
+              void downloadDataFile(logDownloadPath(projectId), 'log.md').catch((error: unknown) =>
+                toast.error(error instanceof Error ? error.message : "The download didn't start."),
+              )
+            }
+          >
+            <Download aria-hidden className="size-4" />
+          </HeaderButton>
+          {connectPath && (
+            <HeaderButton label="Connect another AI" onClick={() => void navigate(connectPath)}>
+              <Plus aria-hidden className="size-4" />
+            </HeaderButton>
+          )}
+        </div>
+      )}
+      {/* The log scrolls; who is at work (and an open question) stays at the bottom. */}
       <div
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto"
@@ -682,49 +724,6 @@ export function ProjectLogPanel({
         }}
       >
         {lead}
-        {/* Before anything is connected or said, the lead (the connect card) says it all. */}
-        {!quiet && (
-          <div className="flex items-center gap-1 border-b border-separator py-1.5 pr-1.5 pl-3">
-            <p className="flex min-w-0 flex-1 items-center gap-1.5 text-sm">
-              {names.length > 0 ? (
-                <>
-                  {/* "MCPs" (you, 2026-12-07), with the connected apps as logos: their names are in the card above. */}
-                  <span className="font-medium">MCPs</span>
-                  <span className="sr-only">: {names.join(', ')}</span>
-                  <span aria-hidden className="ml-1 flex items-center gap-1">
-                    {names.map((name) => (
-                      <span key={name} title={name}>
-                        <ClientLogo name={name} className="size-3.5" />
-                      </span>
-                    ))}
-                  </span>
-                </>
-              ) : (
-                <span className="text-muted-foreground">No AI connected yet</span>
-              )}
-            </p>
-            {menu}
-            <HeaderButton
-              label="Download log"
-              disabled={entries.length === 0}
-              onClick={() =>
-                void downloadDataFile(logDownloadPath(projectId), 'log.md').catch(
-                  (error: unknown) =>
-                    toast.error(
-                      error instanceof Error ? error.message : "The download didn't start.",
-                    ),
-                )
-              }
-            >
-              <Download aria-hidden className="size-4" />
-            </HeaderButton>
-            {connectPath && (
-              <HeaderButton label="Connect another AI" onClick={() => void navigate(connectPath)}>
-                <Plus aria-hidden className="size-4" />
-              </HeaderButton>
-            )}
-          </div>
-        )}
         {/* Room under the last message, so it never sits on the panel's edge (you, 2026-12-07). */}
         <div className="flex flex-col gap-3 px-3 pt-3 pb-8" aria-live="polite">
           {before && (

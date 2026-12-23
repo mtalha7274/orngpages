@@ -11,6 +11,7 @@ import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { queryKeys } from '@/lib/api/query-keys';
 import { Component as ConnectPage } from '@/routes/connect-supabase';
+import { deferred } from '@/test/deferred';
 import { buildProject, testSession } from '@/test/fixtures';
 import { NO_BACKEND } from '@/test/msw/handlers/backend';
 import { server } from '@/test/msw/server';
@@ -224,7 +225,7 @@ describe('the Supabase tab', () => {
   it('draws the sections at the size they had, then only changes what changed (EB6.14)', async () => {
     serve({ ...available, backend: connected });
     const answers = [overview, { ...overview, now: null }];
-    const held = Promise.withResolvers<void>();
+    const held = deferred();
     server.use(
       http.get('*/api/v1/projects/:projectId/backend/overview', async () => {
         await held.promise;

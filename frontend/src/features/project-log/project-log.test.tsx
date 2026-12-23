@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildProject, testSession } from '@/test/fixtures';
 import { server } from '@/test/msw/server';
 import { renderWithProviders } from '@/test/render';
+import { queryKeys } from '@/lib/api/query-keys';
 import { useLiveStore } from '@/features/agent/live-store';
 import { groupEntries, ProjectLogPanel } from './ProjectLogPanel';
 
@@ -84,6 +85,36 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     ).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'At work' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the bar with the connected apps above what scrolls (you, 2026-12-23)', async () => {
+    serve({ connections: claude, entries: [entry({ text: 'The home page is ready.' })] });
+    renderWithProviders(<ProjectLogPanel projectId="project-1" lead={<p>Your site</p>} />, {
+      session: testSession,
+    });
+    const scrolling = (await screen.findByText('The home page is ready.')).closest(
+      '.overflow-y-auto',
+    );
+    expect(scrolling).toContainElement(screen.getByText('Your site'));
+    expect(scrolling).not.toContainElement(screen.getByText(changesFrom('Claude')));
+    expect(scrolling).not.toContainElement(screen.getByRole('button', { name: 'Download log' }));
+  });
+
+  it('keeps the log on screen when a refresh fails', async () => {
+    serve({ connections: claude, entries: [entry({ text: 'The home page is ready.' })] });
+    const { queryClient } = renderWithProviders(<ProjectLogPanel projectId="project-1" />, {
+      session: testSession,
+    });
+    await screen.findByText('The home page is ready.');
+    server.use(
+      http.get('*/api/v1/projects/:projectId/log', () => HttpResponse.json({}, { status: 500 })),
+    );
+    await queryClient.invalidateQueries({ queryKey: queryKeys.projectLog('project-1') });
+    await waitFor(() =>
+      expect(queryClient.getQueryState(queryKeys.projectLog('project-1'))?.status).toBe('error'),
+    );
+    expect(screen.getByText('The home page is ready.')).toBeInTheDocument();
+    expect(screen.getByText(changesFrom('Claude'))).toBeInTheDocument();
   });
 
   it("shows the owner's message queued, with Send now for the line to paste, then read", async () => {
