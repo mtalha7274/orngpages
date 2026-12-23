@@ -40,14 +40,18 @@ import {
 import { OverviewSkeleton, useKeepShape } from '@/features/backend/OverviewSkeleton';
 import { OwnerStep } from '@/features/backend/OwnerStep';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
-import { FUNCTION_STATE_WORDS, functionWords } from '@/features/backend/words';
+import {
+  BACKEND_STATUS_WORDS,
+  FUNCTION_STATE_WORDS,
+  functionWords,
+} from '@/features/backend/words';
 import { askOwner, can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { toast } from '@/lib/toast';
 
 const RECENT = 8;
 
-/** EXTERNAL-BACKEND-PLAN EB6.1: a project's Supabase tab: its owner's own Supabase, in every state it can be in. */
+/** EXTERNAL-BACKEND-PLAN EB6.1: Integrations → Supabase: the owner's own Supabase, in every state it can be in. */
 export function Component() {
   const project = useProject();
   const state = useQuery(backendQuery(project.id));
@@ -115,16 +119,6 @@ function Plain({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-const STATUS: Record<BackendStatus, { label: string; tone: StatusTone }> = {
-  starting: { label: 'Starting', tone: 'info' },
-  ready: { label: 'Working', tone: 'success' },
-  paused: { label: 'Paused', tone: 'warning' },
-  revoked: { label: 'Reconnect needed', tone: 'warning' },
-  unreachable: { label: 'Not answering', tone: 'warning' },
-  gone: { label: 'Gone', tone: 'danger' },
-  failed: { label: 'Didn’t start', tone: 'danger' },
-};
-
 function Connected({
   project,
   state,
@@ -140,7 +134,7 @@ function Connected({
   const overview = useQuery({ ...backendOverviewQuery(project.id), enabled: seesCode });
   const changes = useQuery({ ...backendChangesQuery(project.id), enabled: seesCode });
   const [disconnecting, setDisconnecting] = useState(false);
-  const status = STATUS[backend.status];
+  const status = BACKEND_STATUS_WORDS[backend.status];
   const all = changes.data?.changes ?? [];
   const open = all.filter((row) => row.status === 'waiting' || row.status === 'running');
   const past = all.filter((row) => !open.includes(row)).slice(0, RECENT);

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SecretNameSchema } from '../app/api';
 
 /**
- * EXTERNAL-BACKEND-PLAN EB4: changes to an owner's Supabase as the Supabase tab shows them, the owner's yes or no, and
+ * EXTERNAL-BACKEND-PLAN EB4: changes to an owner's Supabase as the Supabase page shows them, the owner's yes or no, and
  * "who can see what" in words.
  */
 

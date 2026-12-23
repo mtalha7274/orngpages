@@ -16,7 +16,7 @@ import { buildProject, testSession } from '@/test/fixtures';
 import { NO_BACKEND } from '@/test/msw/handlers/backend';
 import { server } from '@/test/msw/server';
 import { createTestQueryClient, renderWithProviders } from '@/test/render';
-import { Component } from './backend';
+import { Component } from './integrations-supabase';
 
 const AT = '2026-12-21T10:00:00.000Z';
 const REF = 'abcdefghijklmnopqrst';
@@ -162,16 +162,16 @@ function openWith() {
   queryClient.setQueryData(queryKeys.project(project.id), project);
   renderWithProviders(
     <Routes>
-      <Route path="/projects/:projectId/backend" element={<Component />} />
+      <Route path="/projects/:projectId/integrations/supabase" element={<Component />} />
       <Route path="/connect/supabase" element={<ConnectPage />} />
     </Routes>,
-    { route: `/projects/${project.id}/backend`, queryClient, session: testSession },
+    { route: `/projects/${project.id}/integrations/supabase`, queryClient, session: testSession },
   );
   return { project, queryClient };
 }
 
-/** EXTERNAL-BACKEND-PLAN EB6.1: the Supabase tab in every state. */
-describe('the Supabase tab', () => {
+/** EXTERNAL-BACKEND-PLAN EB6.1: the Supabase page in every state. */
+describe('the Supabase page', () => {
   it('offers to connect, with what it costs and who approves it', async () => {
     serve(available);
     open();

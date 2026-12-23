@@ -35,7 +35,7 @@ export function projectLayoutLines(
     : 'call use_project_data';
   const separateSite =
     options.builtIn === false
-      ? "make it its own project and connect both to the same Supabase project (the owner picks it on the second project's Supabase tab)."
+      ? 'make it its own project and connect both to the same Supabase project (the owner picks it under Integrations in the second project).'
       : `make it its own project and ${sharedData}: it then shares the first project's records, visitor accounts and files, and the four files \`app/schema.json\`, \`app/auth.json\`, \`app/actions.json\` and \`app/settings.json\` stay in step between the two (a change saved in either must keep both sites working). Record pages and the store stay in the project that holds the data.`;
   return [
     '## The project',

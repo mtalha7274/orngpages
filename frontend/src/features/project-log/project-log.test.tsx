@@ -174,7 +174,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     expect(await screen.findByText('Waits for your yes')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Look at it' })).toHaveAttribute(
       'href',
-      '/projects/project-1/backend',
+      '/projects/project-1/integrations/supabase',
     );
   });
 

@@ -13,7 +13,6 @@ import {
 import { AppConfigService } from '../../config/app-config.service';
 import { BUILT_IN_BACKEND_OFF, BuiltInBackendPolicy } from '../../platform/built-in-backend.policy';
 import { ProjectEntity } from '../../database/entities';
-import { OrngBotIntegrationService } from '../../integrations/orngbot/orngbot-integration.service';
 import { FeatureIntentService } from '../feature-intent.service';
 
 /** A capability this account can't turn on, said so the owner (or the AI, to the owner) can act on it. */
@@ -25,7 +24,7 @@ export class ChatbotNeedsConnectError extends BadRequestException {
   constructor() {
     super({
       code: 'CHATBOT_NEEDS_CONNECT',
-      message: `The Chatbot comes from the owner's own ${ASSISTANT_PRODUCT_NAME} account: they turn it on with "Connect ${ASSISTANT_PRODUCT_NAME}" in the project's Chatbot tab and approve it there. Tell them to do that; it can't be turned on from here.`,
+      message: `The Chatbot comes from the owner's own ${ASSISTANT_PRODUCT_NAME} account: they connect it under Integrations in the project and approve it there. Tell them to do that; it can't be turned on from here.`,
     });
   }
 }
@@ -67,7 +66,6 @@ export class ProjectCapabilitiesService {
   constructor(
     @InjectRepository(ProjectEntity) private readonly projects: Repository<ProjectEntity>,
     private readonly intent: FeatureIntentService,
-    private readonly orngbot: OrngBotIntegrationService,
     private readonly config: AppConfigService,
     private readonly builtIn: BuiltInBackendPolicy,
   ) {}
@@ -89,8 +87,6 @@ export class ProjectCapabilitiesService {
     // US candle golden run (2026-10-23) asked to turn it on with enable_capability, was told it isn't available, and
     // built nothing.
     if (platform.includes('store')) ids.push('store');
-    // ORNGBOT-CONNECT-PLAN OC2.7: wherever the server runs OrngBot; it comes on by connecting the owner's account.
-    if (this.orngbot.available()) ids.push('chatbot');
     // AI-KEYS-PLAN AK0.1, AK6.4: AI in the app on every plan, wherever the server has it and interactive apps on
     // (useAI runs on app pages).
     if (this.config.get('ai').AI_APP_ENABLED && this.config.get('core').INTERACTIVE_APPS_ENABLED)
@@ -182,6 +178,10 @@ export class ProjectCapabilitiesService {
       select: { id: true, capabilities: true, dataHomeId: true },
     });
     const before = project?.capabilities ?? [];
+    const enabled = withRequirements([...before, ...wanted]);
+    const added = enabled.filter((id) => !before.includes(id));
+    // OC2.7: the chatbot is added by connecting it under Integrations (OrngBotIntegrationService.connect), never here.
+    if (added.includes('chatbot')) throw new ChatbotNeedsConnectError();
     const available = await this.available(userId, project ?? undefined);
     const missing = wanted.find((id) => !available.includes(id) && !before.includes(id));
     if (
@@ -195,10 +195,6 @@ export class ProjectCapabilitiesService {
     )
       throw new BuiltInBackendOffError();
     if (missing) throw new CapabilityUnavailableError(missing);
-    const enabled = withRequirements([...before, ...wanted]);
-    const added = enabled.filter((id) => !before.includes(id));
-    // OC2.7: Chatbot is added by connecting OrngBot (OrngBotIntegrationService.connect), never here.
-    if (added.includes('chatbot')) throw new ChatbotNeedsConnectError();
     if (added.length > 0) await this.projects.update(projectId, { capabilities: enabled });
     return { enabled, added };
   }

@@ -237,7 +237,7 @@ describe('the Supabase tools (EB4)', () => {
     const asked = await call('change_database', drop);
     expect(asked.body).toMatchObject({
       status: 'waiting',
-      approveUrl: expect.stringMatching(/\/projects\/[\w-]+\/backend$/),
+      approveUrl: expect.stringMatching(/\/projects\/[\w-]+\/integrations\/supabase$/),
     });
     const log = await world.db
       .getRepository(ProjectLogEntryEntity)
@@ -263,7 +263,7 @@ describe('the Supabase tools (EB4)', () => {
     expect(JSON.stringify(body)).not.toMatch(/sbp_|refresh_\d/);
   });
 
-  it('shows the owner the same on the Supabase tab, with a checklist only they tick off', async () => {
+  it('shows the owner the same on the Supabase page, with a checklist only they tick off', async () => {
     await addNotes();
     await call('add_owner_steps', {
       steps: [{ key: 'open-twilio', title: 'Open a Twilio account', steps: ['Go to Twilio'] }],
@@ -467,7 +467,11 @@ describe('the Supabase tools (EB4)', () => {
     world.fake.expireAccess();
     const refused = await call('query_database', { sql: 'select 1' });
     expect(refused.body).toMatchObject({
-      error: { code: 'NOT_AVAILABLE', reason: 'revoked', url: expect.stringMatching(/\/backend$/) },
+      error: {
+        code: 'NOT_AVAILABLE',
+        reason: 'revoked',
+        url: expect.stringMatching(/\/integrations\/supabase$/),
+      },
     });
   });
 

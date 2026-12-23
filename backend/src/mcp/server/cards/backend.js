@@ -108,7 +108,7 @@
   const PROBLEMS = {
     paused: [
       'Paused',
-      'Supabase paused this project because it wasn’t used for a while. Wake it up on your Supabase tab.',
+      'Supabase paused this project because it wasn’t used for a while. Wake it up under Integrations.',
     ],
     revoked: [
       'Disconnected',
@@ -220,7 +220,7 @@
         'actions',
         watched && !said && host.canSay() ? press('Continue', true, () => void tellAi()) : null,
         page(
-          changes.length > 0 ? 'Look at it' : needsYou ? 'See the steps' : 'Open the Supabase tab',
+          changes.length > 0 ? 'Look at it' : needsYou ? 'See the steps' : 'Open the Supabase page',
           now.pageUrl,
           needsYou,
           () => {
@@ -245,18 +245,21 @@
           'div',
           'actions',
           host.canCall() && !watching() ? press('Check again', false, () => watch(true)) : null,
-          page('Open the Supabase tab', now.pageUrl, false),
+          page('Open the Supabase page', now.pageUrl, false),
         ),
       ];
     }
-    const [word, words] = PROBLEMS[now.status] ?? ['Not ready', 'Your Supabase tab says more.'];
+    const [word, words] = PROBLEMS[now.status] ?? [
+      'Not ready',
+      'Your Supabase page, under Integrations, says more.',
+    ];
     return [
       top(now.name ?? 'Supabase', word, 'care'),
       el('p', 'soft', words),
       el(
         'div',
         'actions',
-        page('Open the Supabase tab', now.pageUrl, true, () => (opened = true)),
+        page('Open the Supabase page', now.pageUrl, true, () => (opened = true)),
       ),
     ];
   };

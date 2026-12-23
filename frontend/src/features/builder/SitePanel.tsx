@@ -3,10 +3,15 @@ import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { CapabilityPalette } from '@/features/capabilities/CapabilityPalette';
-import { CAPABILITY_ICONS, SETTINGS_ICON } from '@/features/capabilities/capability-icons';
-import { SUPABASE_ICON } from '@/features/backend/SupabaseMark';
-import { useHasBackendPage, useWarmBackend } from '@/features/backend/use-backend-page';
+import {
+  CAPABILITY_ICONS,
+  INTEGRATIONS_ICON,
+  SETTINGS_ICON,
+} from '@/features/capabilities/capability-icons';
+import { useWarmBackend } from '@/features/backend/use-backend-page';
 import { CAPABILITY_UI } from '@/features/capabilities/capability-ui';
+import { integrationsPath } from '@/features/integrations/paths';
+import { useHasIntegrations } from '@/features/integrations/use-integrations';
 import { SideResizeHandle } from '@/features/app-shell/SideResizeHandle';
 import { sideScaleStyle, useSideWidthStore } from '@/features/app-shell/side-width-store';
 import { SIDEBAR_INLINE_QUERY, useSidebarStore } from '@/features/app-shell/sidebar-store';
@@ -43,8 +48,8 @@ function PanelIcon({ src }: { src: string }) {
 }
 
 /**
- * Project settings, the owner's Supabase (always there where it can be connected, never a capability to add:
- * EXTERNAL-BACKEND-PLAN EB6.7) and the capabilities that are on (CAPABILITIES-PLAN CB4) beside the chat; tabs run
+ * Project settings, the owner's integrations (Supabase, GitHub and the chatbot, always there where they can be connected, never
+ * capabilities to add: EXTERNAL-BACKEND-PLAN EB6.17) and the capabilities that are on (CAPABILITIES-PLAN CB4) beside the chat; tabs run
  * across the top on phones. Database, Users, Secrets and the rest appear once they're turned on, by the owner from "Add capability"
  * (⌘K) or by the AI when a request needs one.
  */
@@ -69,7 +74,7 @@ export function SitePanel({ projectId }: SitePanelProps) {
       canOpenPanelTab(project, CAPABILITY_UI[id].path),
   );
   const canAdd = can(project, 'code');
-  const backendPage = useHasBackendPage(projectId);
+  const integrations = useHasIntegrations(project);
   useWarmBackend(projectId, can(project, 'code'));
 
   useEffect(() => {
@@ -96,18 +101,10 @@ export function SitePanel({ projectId }: SitePanelProps) {
           <PanelIcon src={SETTINGS_ICON} />
           Settings
         </NavLink>
-        {backendPage && (
-          <NavLink
-            to={`${base}/backend`}
-            className={({ isActive }) =>
-              cn(
-                tabClass({ isActive }),
-                'motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in',
-              )
-            }
-          >
-            <PanelIcon src={SUPABASE_ICON} />
-            Supabase
+        {integrations && (
+          <NavLink to={integrationsPath(projectId)} className={tabClass}>
+            <PanelIcon src={INTEGRATIONS_ICON} />
+            Integrations
           </NavLink>
         )}
         {views.length > 0 && (

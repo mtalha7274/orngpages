@@ -29,7 +29,7 @@ export function Component() {
             <p role="alert" className="text-lg font-medium text-balance">
               {status === 'failed'
                 ? backendErrorMessage(error)
-                : 'Nothing came back from Supabase. Connect again from your project’s Supabase tab.'}
+                : 'Nothing came back from Supabase. Connect again from your project’s Supabase page.'}
             </p>
             <Button asChild size="lg">
               <Link to="/projects">Back to your projects</Link>

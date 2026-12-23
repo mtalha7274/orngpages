@@ -20,7 +20,10 @@ import {
   startChatbotConnect,
   updateChatbot,
 } from '@/features/chatbot/api';
+import { ChatbotMark } from '@/features/chatbot/ChatbotMark';
+import { BOT_STATUS_SHORT } from '@/features/chatbot/words';
 import { reloadPreview } from '@/features/preview/reload-preview';
+import { askOwner, can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { isApiError } from '@/lib/api/errors';
 import { toast } from '@/lib/toast';
@@ -34,16 +37,6 @@ const NOT_ANSWERING: Record<string, string> = {
   daily_cap: 'It reached today’s spending cap and starts again tomorrow.',
   empty: `Nothing in its memory yet. Publish again to send it your pages, or add notes in ${ASSISTANT_PRODUCT_NAME}.`,
   off: `It can’t answer on this ${ASSISTANT_PRODUCT_NAME} account right now.`,
-};
-
-/** OC2.13: why a bot in the picker isn't answering, in a few words. */
-const NOT_ANSWERING_SHORT: Record<string, string> = {
-  paused: 'Paused',
-  out_of_credits: 'Out of credits',
-  plan_paused: 'Over the plan’s bots',
-  daily_cap: 'At today’s spending cap',
-  empty: 'Nothing in its memory yet',
-  off: 'Not answering',
 };
 
 /** The connection may not read the site's pages, so only notes added in OrngBot fill its memory. */
@@ -60,7 +53,7 @@ function botNote(bot: ChatbotBot): string | null {
     bot.needsPlan
       ? `Needs a ${ASSISTANT_PRODUCT_NAME} plan`
       : bot.status !== 'on'
-        ? NOT_ANSWERING_SHORT[bot.status]
+        ? BOT_STATUS_SHORT[bot.status]
         : null,
     bot.alsoOn.length > 0 ? `Also on ${bot.alsoOn.join(', ')}` : null,
   ].filter((note): note is string => Boolean(note));
@@ -72,26 +65,41 @@ function failed(error: unknown, fallback: string) {
 }
 
 /**
- * ORNGBOT-CONNECT-PLAN OC2.4: the project's Chatbot. The owner connects their own OrngBot account by signing in there
- * and approving (OC0.1); tapping Chatbot in the capabilities opens this page on its Connect button. Once connected it
+ * ORNGBOT-CONNECT-PLAN OC2.4: Integrations → the chatbot (a capability until 2026-12-23, EB6.17). The owner connects
+ * their own OrngBot account by signing in there and approving (OC0.1). Once connected it
  * holds only the popup switch (OC0.3): the bot's memory, conversations, look and answers are managed in OrngBot.
  */
 export function Component() {
   const project = useProject();
-  const chatbot = useQuery(chatbotQuery(project.id));
+  const owner = can(project, 'owner');
+  const chatbot = useQuery({ ...chatbotQuery(project.id), enabled: owner });
+  if (!owner) {
+    return (
+      <PanelEmpty
+        mark={<ChatbotMark className="size-7" />}
+        title={ASSISTANT_PRODUCT_NAME}
+        description={`Only ${askOwner(project)} can connect it to this project.`}
+      />
+    );
+  }
   if (chatbot.isPending) return <FullPageSpinner />;
   if (chatbot.isError) {
-    return <InlineError message="Chatbot didn’t load." onRetry={() => void chatbot.refetch()} />;
+    return (
+      <InlineError
+        message={`${ASSISTANT_PRODUCT_NAME} didn’t load.`}
+        onRetry={() => void chatbot.refetch()}
+      />
+    );
   }
   const state = chatbot.data;
   return (
     <div className="@container flex min-w-0 flex-1 flex-col">
-      <h1 className="sr-only">Chatbot</h1>
+      <h1 className="sr-only">{ASSISTANT_PRODUCT_NAME}</h1>
       {!state.available && !state.connected ? (
         <PanelEmpty
-          capability="chatbot"
-          title="Chatbot isn’t set up on this server"
-          description={`${ASSISTANT_PRODUCT_NAME} isn’t switched on here yet.`}
+          mark={<ChatbotMark className="size-7" />}
+          title={`${ASSISTANT_PRODUCT_NAME} isn’t set up on this server`}
+          description="It isn’t switched on here yet."
         />
       ) : !state.connected ? (
         <Connect />
@@ -148,7 +156,7 @@ function ConnectButton({ label, outline }: { label: string; outline?: boolean })
 function Connect() {
   return (
     <PanelEmpty
-      capability="chatbot"
+      mark={<ChatbotMark className="size-7" />}
       title={`Connect ${ASSISTANT_PRODUCT_NAME}`}
       description={
         <>
@@ -217,7 +225,7 @@ function ConnectionGroup({ children }: { children?: ReactNode }) {
 function Reconnect() {
   return (
     <PanelEmpty
-      capability="chatbot"
+      mark={<ChatbotMark className="size-7" />}
       title="Connect again"
       description={`${ASSISTANT_PRODUCT_NAME} no longer accepts this connection (it was removed there). Connect again to bring the chat back.`}
       action={
@@ -234,7 +242,7 @@ function Reconnect() {
 function Suspended() {
   return (
     <PanelEmpty
-      capability="chatbot"
+      mark={<ChatbotMark className="size-7" />}
       title={`Your ${ASSISTANT_PRODUCT_NAME} account is suspended`}
       description={`The chat is off your site while it is. It comes back by itself once ${ASSISTANT_PRODUCT_NAME} opens the account again.`}
       action={<DisconnectButton />}

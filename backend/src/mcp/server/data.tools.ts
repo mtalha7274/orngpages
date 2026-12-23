@@ -239,7 +239,7 @@ export class McpDataTools {
     return defineTool({
       name: 'enable_capability',
       title: 'Turn on a capability',
-      description: `Turn on a capability the site needs: leads (form inbox), database, users (visitor sign-in), files, secrets or ai. One that is already on stays as it is. The chatbot is the owner’s to connect (“Connect ${ASSISTANT_PRODUCT_NAME}” in the Chatbot tab).`,
+      description: `Turn on a capability the site needs: leads (form inbox), database, users (visitor sign-in), files, secrets or ai. One that is already on stays as it is. A chatbot is the owner’s to connect: ${ASSISTANT_PRODUCT_NAME}, under Integrations.`,
       scope: 'projects:write',
       right: 'code',
       effects: ['capabilities'],

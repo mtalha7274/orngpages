@@ -5,7 +5,7 @@ import { AppConfigService } from '../../config/app-config.service';
 import { type MasterKeys, parseMasterKeys } from '../../secrets/site-secrets.crypto';
 import { type SupabaseAppSettings, SupabaseApiError } from './supabase-api';
 
-/** One failure as the error `code` the Supabase tab and the AI's tools turn into the one thing to do. */
+/** One failure as the error `code` the Supabase page and the AI's tools turn into the one thing to do. */
 export function backendError(
   status: number,
   code: BackendErrorCode,

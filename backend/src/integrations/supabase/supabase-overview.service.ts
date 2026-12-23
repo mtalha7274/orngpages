@@ -41,7 +41,7 @@ export interface BackendOverview {
   accounts: number | null;
 }
 
-/** EXTERNAL-BACKEND-PLAN EB4: what's in a backend, for the owner's AI, the Supabase tab and the checks. */
+/** EXTERNAL-BACKEND-PLAN EB4: what's in a backend, for the owner's AI, the Supabase page and the checks. */
 @Injectable()
 export class SupabaseOverviewService {
   private readonly logger = new Logger('supabase');
@@ -105,7 +105,7 @@ export class SupabaseOverviewService {
     }
   }
 
-  /** For the Supabase tab: what's there now when Supabase answers, and the owner's checklist always. */
+  /** For the Supabase page: what's there now when Supabase answers, and the owner's checklist always. */
   async page(projectId: string): Promise<BackendOverviewDto> {
     const now = await this.now(projectId);
     // After it: seeing Google sign-in on ticks off its step.

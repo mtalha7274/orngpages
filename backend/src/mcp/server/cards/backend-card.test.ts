@@ -5,7 +5,7 @@ import { BACKEND_CARD_URI, backendCard, CARD_META } from '.';
 
 const ORIGIN = 'https://app.example.test';
 const PROJECT = '11111111-1111-4111-8111-111111111111';
-const PAGE = `${ORIGIN}/projects/${PROJECT}/backend`;
+const PAGE = `${ORIGIN}/projects/${PROJECT}/integrations/supabase`;
 const CONNECT = `${ORIGIN}/connect/supabase?project=${PROJECT}`;
 const NOT_CONNECTED = { status: 'not-connected', connectUrl: CONNECT, pageUrl: PAGE };
 const STARTING = { status: 'starting', name: 'Pool Pros', pageUrl: PAGE };
@@ -214,7 +214,7 @@ describe('the backend card', () => {
 
   it('says what’s wrong in the owner’s words, and never opens an address that isn’t ours', async () => {
     app = await new FakeApp().shows({ status: 'paused', name: 'Pool Pros', pageUrl: PAGE });
-    expect(app.text()).toContain('Wake it up on your Supabase tab');
+    expect(app.text()).toContain('Wake it up under Integrations');
     await app.shows({ status: 'paused', name: 'X', pageUrl: 'https://evil.example/backend' });
     expect(app.document.querySelector('a')).toBeNull();
     await app.shows({ status: 'not-connected', pageUrl: PAGE });

@@ -7,7 +7,7 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { LoaderCircle } from 'lucide-react';
 import { Suspense, useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, Navigate, useLocation } from 'react-router';
 import { CopyButton } from '@/components/common/CopyButton';
 import { FormField, fieldAria } from '@/components/common/FormField';
 import { InlineError } from '@/components/common/InlineError';
@@ -35,8 +35,7 @@ import { SETTINGS_PILL_FIELD, SettingRow, SettingsGroup } from '@/components/com
 import { DomainConnection } from './domain';
 import { DataExportSettings } from '@/features/data-export/DataExportSettings';
 import { DataHomeSettings } from '@/features/data-link/DataHomeSettings';
-import { githubStateQuery } from '@/features/github/api';
-import { GitHubPanel } from '@/features/github/GitHubPanel';
+import { integrationPath } from '@/features/integrations/paths';
 import { SiteIconRow } from '@/features/site-icon/SiteIconRow';
 import { cn } from '@/lib/utils';
 import { can } from '@/features/projects/access';
@@ -233,31 +232,6 @@ function Domains({ project }: { project: Project }) {
       >
         <DomainConnection />
       </SettingRow>
-    </SettingsGroup>
-  );
-}
-
-/** CODE-EXPORT-PLAN CE5.9: the Code view's GitHub card, here too. Hidden while GitHub isn't set up on the server. */
-function GitHub({ project }: { project: Project }) {
-  const { data } = useQuery(githubStateQuery(project.id));
-  const { hash } = useLocation();
-  const shown = Boolean(data?.available);
-  // GITHUB-CONNECT-PLAN GC2.3: back from GitHub at `#github`; the section appears only once its state loads.
-  useEffect(() => {
-    if (shown && hash === '#github') {
-      document.getElementById('github')?.scrollIntoView?.({ behavior: 'smooth' });
-    }
-  }, [shown, hash]);
-  if (!data?.available) return null;
-  return (
-    <SettingsGroup
-      id="github"
-      title="GitHub"
-      description="Keep your site's code in a GitHub repository you own, updated with every change."
-    >
-      <div className="p-4">
-        <GitHubPanel project={project} state={data} returnTo="settings" />
-      </div>
     </SettingsGroup>
   );
 }
@@ -500,10 +474,15 @@ export function Component() {
       <ProjectTeam project={project} />
     </Suspense>
   );
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView?.({ behavior: 'smooth' });
   }, [hash]);
+  // GitHub moved to Integrations (EB6.17); links to its old section still get there. `key`: again when the open chat
+  // lands in the address at the same moment and cancels the first.
+  if (owner && hash === '#github') {
+    return <Navigate key={search} replace to={integrationPath(project.id, 'github')} />;
+  }
   return (
     <div className="@container w-full">
       <h1 className="sr-only">Settings</h1>
@@ -523,7 +502,6 @@ export function Component() {
             </SettingRow>
           </SettingsGroup>
         )}
-        {owner && <GitHub project={project} />}
         {/* SHARED-DATA-PLAN SD6 */}
         {owner && <DataHomeSettings key={`data:${project.id}`} projectId={project.id} />}
         {/* CODE-EXPORT-PLAN CE6.1 */}

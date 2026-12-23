@@ -1,3 +1,4 @@
+import { integrationPath } from '@/features/integrations/paths';
 import { type ConnectedBackend, supabaseDashboardUrl } from '@repo/shared/backend';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight } from 'lucide-react';
@@ -56,7 +57,7 @@ export function OnSupabase({
             </a>
           </Button>
           <Button asChild size="sm" variant="outline">
-            <Link to={`/projects/${projectId}/backend`}>Backend</Link>
+            <Link to={integrationPath(projectId, 'supabase')}>Connection</Link>
           </Button>
         </div>
       }

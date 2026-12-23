@@ -25,7 +25,6 @@ const PANEL_TAB_RIGHTS: Readonly<Record<string, ProjectRight>> = {
   users: 'customers',
   files: 'customers',
   secrets: 'secrets',
-  chatbot: 'owner',
   ai: 'owner',
 };
 

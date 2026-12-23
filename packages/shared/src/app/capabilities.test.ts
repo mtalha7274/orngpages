@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { impliedCapabilities, usesBuiltInBackend } from './capabilities';
+import {
+  capabilitiesNote,
+  impliedCapabilities,
+  offeredCapabilities,
+  usesBuiltInBackend,
+} from './capabilities';
 
 const files = (code: string) => impliedCapabilities(new Map([['src/pages/Home.tsx', code]]));
 
@@ -19,5 +24,12 @@ describe('our own backend (EXTERNAL-BACKEND-PLAN EB8)', () => {
       'files',
     );
     expect(files("import { useUpload } from '../lib/upload';")).toEqual([]);
+  });
+
+  it('never offers the chatbot: the owner connects it under Integrations (EXTERNAL-BACKEND-PLAN EB6.17)', () => {
+    expect(offeredCapabilities(['chatbot'])).not.toContain('chatbot');
+    const note = capabilitiesNote(['leads', 'chatbot'], offeredCapabilities());
+    expect(note).not.toContain('- chatbot (');
+    expect(note).toMatch(/A chatbot on the site .* under Integrations/);
   });
 });
