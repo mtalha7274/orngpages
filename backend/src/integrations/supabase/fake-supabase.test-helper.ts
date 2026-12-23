@@ -56,6 +56,9 @@ export class FakeSupabase {
   projects = new Map<string, FakeSupabaseProject>();
   calls: FakeCall[] = [];
   tokenTtl = 3_600;
+  /** Our app's permissions, as its settings on Supabase have them. */
+  scope =
+    'analytics:read auth:read auth:write database:read database:write edge_functions:read edge_functions:write organizations:read projects:read projects:write secrets:read secrets:write';
   /** Answers these next, before anything else (429s, outages). */
   next: Response[] = [];
   /** Every request fails like an outage. */
@@ -210,6 +213,7 @@ export class FakeSupabase {
       expires_in: this.tokenTtl,
       token_type: 'Bearer',
       project_refs: null,
+      scope: this.scope,
     });
   }
 

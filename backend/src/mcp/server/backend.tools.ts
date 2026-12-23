@@ -602,6 +602,12 @@ export class McpBackendTools {
           { reason: status === null ? 'not-connected' : status, url },
         );
       }
+      if (error instanceof SupabaseApiError && error.kind === 'scopes') {
+        throw new McpToolError(
+          'NOT_AVAILABLE',
+          `${PRODUCT_NAME}’s app on Supabase is missing a permission (${error.message}). That’s for whoever runs ${PRODUCT_NAME} to add; then the owner connects Supabase again.`,
+        );
+      }
       if (error instanceof SupabaseApiError) {
         throw error.kind === 'refused' || error.kind === 'denied'
           ? new McpToolError('EDIT_FAILED', `Supabase refused it: ${error.message}`)

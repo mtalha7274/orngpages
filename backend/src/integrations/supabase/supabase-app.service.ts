@@ -33,6 +33,12 @@ export function toBackendError(error: unknown): unknown {
         BACKEND_ERROR.SUPABASE_REFUSED,
         'That Supabase project isn’t there, or your Supabase account can’t open it.',
       );
+    case 'scopes':
+      return backendError(
+        409,
+        BACKEND_ERROR.RECONNECT,
+        `${PRODUCT_NAME}’s app on Supabase is missing a permission${error.message ? ` (${error.message})` : ''}. That’s for whoever runs ${PRODUCT_NAME} to add; then connect Supabase again.`,
+      );
     case 'denied':
       return backendError(
         409,

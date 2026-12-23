@@ -271,6 +271,10 @@ export class SupabaseBackendService {
       await this.reattach(project, connection);
     } catch (error) {
       this.logger.warn(`supabase.connect_failed ${describeSupabaseError(error)}`);
+      if (error instanceof SupabaseApiError && error.kind === 'scopes') {
+        // Ours to fix, for every owner: the permission names, nobody's data.
+        this.logger.error(`supabase.app_permissions_missing ${error.message}`);
+      }
       throw toBackendError(error);
     }
     this.logger.log(`supabase.connected projectId=${projectId}`);
@@ -498,7 +502,7 @@ export class SupabaseBackendService {
     } catch (error) {
       const kind = error instanceof SupabaseApiError ? error.kind : null;
       if (kind === null) this.logger.error(`supabase.check_failed ${String(error)}`);
-      if (kind === 'revoked' || kind === 'denied') {
+      if (kind === 'revoked' || kind === 'denied' || kind === 'scopes') {
         patch.status = 'revoked';
         patch.lastError = null;
       } else if (kind === 'gone') {
