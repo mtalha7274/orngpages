@@ -374,7 +374,7 @@ describe('what an AI hears about backends (EXTERNAL-BACKEND-PLAN EB8)', () => {
   it('never sends a new project to our own database while it is off', () => {
     expect(backendInstructions(both)).toContain('fine without it');
     expect(backendInstructions(supabaseOnly)).toContain('before you build that part');
-    expect(backendInstructions(supabaseOnly)).toContain('Only the owner connects it');
+    expect(backendInstructions(supabaseOnly)).toContain('Work on your own');
     expect(backendInstructions(none)).not.toContain('Supabase');
     expect(kitReferenceTopic('supabase', both)).toContain('app/schema.json');
     expect(kitReferenceTopic('supabase', supabaseOnly)).not.toContain('app/schema.json');

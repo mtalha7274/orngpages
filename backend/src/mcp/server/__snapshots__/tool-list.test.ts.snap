@@ -8,6 +8,7 @@ exports[`the tool list (MCP-FIRST-PLAN MF6.8) > needs a right on a shared projec
   "change_database": "code",
   "change_records": "edit",
   "connect_domain": "domains",
+  "create_backend": "owner",
   "create_project": null,
   "delete_file": "code",
   "deploy_function": "code",

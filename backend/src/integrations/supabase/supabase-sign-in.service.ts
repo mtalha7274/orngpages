@@ -83,13 +83,18 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
       newAccounts: input.newAccounts,
     };
     const risks: string[] = [];
-    // Nobody closed a new project's sign-up: only opening one that was closed is news.
+    let asks = false;
+    // Nobody closed a new project's sign-up: only opening one that was closed is news. Closed on Supabase itself, that
+    // was the owner's own choice; closed from here, it was this app's (EB6.11).
     if (now.disable_signup === true && wanted.newAccounts === 'open') {
+      const [last] = await this.changes.lastApplied(project.id, backend.ref, 'sign_in', [NAME]);
+      asks = (last?.payload as Partial<NewSignIn> | undefined)?.newAccounts !== 'closed';
       risks.push('Anyone can make an account. Until now only people you added could sign in.');
     }
     if (now.disable_signup !== true && wanted.newAccounts === 'closed') {
       const shared = await this.sharedWith(project, backend.ref);
       if (shared) {
+        asks = true;
         risks.push(
           `Nobody can make a new account any more, in “${shared}” too: it uses the same Supabase project.`,
         );
@@ -104,6 +109,7 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
         summary: summaryOf(wanted),
         sha256: createHash('sha256').update(JSON.stringify(wanted)).digest('hex'),
         risks,
+        asks,
         payload: { ...wanted },
         repeat: 'again',
       },

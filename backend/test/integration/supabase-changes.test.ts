@@ -31,6 +31,14 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
       .get(SupabaseDatabaseService)
       .change(world.project, { name, summary, sql, rollback: null }, world.writer);
 
+  /** Notes somebody wrote: something to lose. */
+  const addNotes = async (count = 2) => {
+    await change(NOTES_TABLE);
+    await world.database.client.query(
+      `insert into public.notes (user_id, body) select gen_random_uuid(), 'x' from generate_series(1, ${count})`,
+    );
+  };
+
   it('runs a safe change at once and keeps it in the project, with the types', async () => {
     const result = await change(NOTES_TABLE);
     expect(result.change).toMatchObject({ status: 'applied', saved: true, risks: [] });
@@ -73,10 +81,7 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
   });
 
   it('asks the owner about a risky change, with the rows at stake, and runs it on a yes', async () => {
-    await change(NOTES_TABLE);
-    await world.database.client.query(
-      `insert into public.notes (user_id, body) select gen_random_uuid(), 'x' from generate_series(1, 214)`,
-    );
+    await addNotes(214);
     const asked = await change('drop table public.notes', 'drop_notes', 'Remove the notes');
     expect(asked.change).toMatchObject({
       status: 'waiting',
@@ -102,8 +107,124 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
     await world.answer(body, true).expect(409);
   });
 
-  it('changes nothing on a no, and does not ask the same thing again', async () => {
+  it('asks nobody while nothing that is there can be lost or opened (EB6.11)', async () => {
     await change(NOTES_TABLE);
+    const runs = async (sql: string, name: string) => {
+      const { change: ran } = await change(sql, name);
+      expect([name, ran.status, ran.error]).toEqual([name, 'applied', null]);
+      return ran.risks;
+    };
+    // Empty, so far.
+    expect(await runs('alter table public.notes drop column body', 'drop_body')).toEqual([
+      'Deletes the column body and everything in it from notes. It’s empty now.',
+    ]);
+    await runs(
+      `grant select on public.notes to anon; create policy "All" on public.notes for select to anon using (true)`,
+      'open_notes',
+    );
+    await runs(
+      `create function private.mark() returns trigger language plpgsql security definer set search_path = '' as $$ begin return new; end $$; create trigger mark before insert on public.notes for each row execute function private.mark()`.replace(
+        'create function',
+        'create schema if not exists private; create function',
+      ),
+      'mark_notes',
+    );
+    await runs(
+      `insert into storage.buckets (id, name, public) values ('faces', 'faces', true); create policy "Faces" on storage.objects for select using (bucket_id = 'faces')`,
+      'add_faces',
+    );
+    await runs('drop table public.notes; drop function private.mark()', 'drop_notes');
+    expect(await world.waiting()).toBeUndefined();
+  });
+
+  it('asks once rows are there: to open them, to rename and drop, in every way of saying it', async () => {
+    await addNotes();
+    await world.database.client.query(
+      `create policy "Read" on public.notes for select to anon using (true)`,
+    );
+    const asks = async (sql: string, name: string) => {
+      const { change: asked } = await change(sql, name);
+      expect([name, asked.status]).toEqual([name, 'waiting']);
+      return asked.risks[0];
+    };
+    expect(
+      await asks(
+        `create policy "All" on public.notes for select to authenticated using (true)`,
+        'open_to_members',
+      ),
+    ).toBe('Every signed-in visitor can see all rows in notes. It has 2 rows now.');
+    // The rule was there; the right alone opens it.
+    expect(await asks('grant select on public.notes to anon', 'grant_strangers')).toBe(
+      'Anyone, signed in or not, can see all rows in notes. It has 2 rows now.',
+    );
+    await asks(
+      `alter table public.notes rename to old_notes; drop table public.old_notes`,
+      'swap_notes',
+    );
+    await asks(
+      `create table if not exists public.notes (id int); alter table public.notes enable row level security; grant all on public.notes to service_role; drop table public.notes`,
+      'make_and_drop',
+    );
+    await asks(`select cron.schedule('tidy', '0 3 * * *', 'delete from public.notes')`, 'tidy');
+  });
+
+  it('asks before taking away a rule that hid rows, not before letting visitors add some', async () => {
+    await addNotes();
+    await world.database.client.query(
+      `create policy "Read" on public.notes for select to anon using (true); grant select on public.notes to anon; create policy "Only mornings" on public.notes as restrictive for select using (extract(hour from now()) < 12)`,
+    );
+    const { change: asked } = await change(
+      'drop policy "Only mornings" on public.notes',
+      'all_day',
+    );
+    expect(asked.status).toBe('waiting');
+    expect(asked.risks[0]).toMatch(/^Takes away the rule “Only mornings”/);
+    // Adding shows nobody what's there.
+    expect(
+      (
+        await change(
+          `create policy "Add" on public.notes for insert to anon with check (true)`,
+          'strangers_add',
+        )
+      ).change.status,
+    ).toBe('applied');
+  });
+
+  it('asks before opening a bucket with files in it, and not again for the same rule', async () => {
+    await world.database.client.query(
+      `insert into storage.buckets (id, name) values ('papers', 'papers'), ('faces', 'faces'); insert into storage.objects (bucket_id, name) values ('papers', 'a.pdf')`,
+    );
+    const open = (bucket: string) =>
+      change(`update storage.buckets set public = true where id = '${bucket}'`, `open_${bucket}`);
+    expect((await open('faces')).change.status).toBe('applied');
+    expect((await open('papers')).change.status).toBe('waiting');
+    await addNotes();
+    await world.database.client.query(
+      `grant select on public.notes to anon; create policy "Read" on public.notes for select to anon using (true)`,
+    );
+    const again = await change(
+      `drop policy "Read" on public.notes; create policy "Everyone reads" on public.notes for select to anon using (true)`,
+      'rename_rule',
+    );
+    expect(again.change.status).toBe('applied');
+  });
+
+  it('asks the owner about all of it when someone else’s AI sends it', async () => {
+    const { change: asked } = await world.get(SupabaseDatabaseService).change(
+      world.project,
+      {
+        name: 'add_faces',
+        summary: 'Faces for everyone',
+        sql: `insert into storage.buckets (id, name, public) values ('faces', 'faces', true)`,
+        rollback: null,
+      },
+      { ...world.writer, actorUserId: world.project.userId },
+    );
+    expect(asked.status).toBe('waiting');
+  });
+
+  it('changes nothing on a no, and does not ask the same thing again', async () => {
+    await addNotes();
     await change('delete from public.notes', 'clear_notes', 'Empty the notes');
     const { body } = await world.answer(await world.waiting(), false).expect(200);
     expect(body.status).toBe('declined');
@@ -114,7 +235,7 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
   });
 
   it('takes a yes only for what was shown, from the owner', async () => {
-    await change(NOTES_TABLE);
+    await addNotes();
     await change('truncate public.notes', 'clear_notes');
     const row = await world.waiting();
     await world.answer({ ...row, sha256: 'a'.repeat(64) }, true).expect(409);
@@ -124,7 +245,7 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
   });
 
   it('does not run a yes when the table changed since it was asked', async () => {
-    await change(NOTES_TABLE);
+    await addNotes();
     await change('alter table public.notes drop column body', 'drop_body', 'Drop the text');
     await world.database.client.query('alter table public.notes add column title text');
     const { body } = await world.answer(await world.waiting(), true).expect(200);
@@ -136,7 +257,7 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
   });
 
   it('ends a question nobody answered in a day', async () => {
-    await change(NOTES_TABLE);
+    await addNotes();
     await change('truncate public.notes', 'clear_notes');
     const row = await world.waiting();
     await world.db.query(
@@ -215,7 +336,7 @@ describe('Supabase: changing the database (EB4.2, EB4.3)', () => {
   });
 
   it('works only while connected, and ends open questions on a disconnect', async () => {
-    await change(NOTES_TABLE);
+    await addNotes();
     await change('truncate public.notes', 'clear_notes');
     await world.api().delete(world.base()).expect(204);
     const row = await world.db

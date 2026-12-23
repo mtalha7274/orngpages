@@ -84,6 +84,7 @@ const waiting: BackendChange = {
   summary: 'Delete the table old_bookings',
   status: 'waiting',
   risks: ['It deletes 134 rows for good.'],
+  asked: true,
   sha256: 'a'.repeat(64),
   sql: 'drop table public.old_bookings;',
   code: null,
@@ -235,6 +236,24 @@ describe('the Supabase tab', () => {
     );
   });
 
+  it('says what a change that ran by itself can do (EB6.11)', async () => {
+    const risk = 'The function charge can use your key STRIPE_SECRET_KEY.';
+    const ran = {
+      ...waiting,
+      status: 'applied' as const,
+      asked: false,
+      risks: [risk],
+      appliedAt: AT,
+    };
+    serve({ ...available, backend: connected }, [
+      ran,
+      { ...ran, id: STEP, asked: true, risks: ['You were asked about this.'] },
+    ]);
+    open();
+    expect(await screen.findByText(risk)).toBeInTheDocument();
+    expect(screen.queryByText('You were asked about this.')).not.toBeInTheDocument();
+  });
+
   it('answers for exactly what was shown', async () => {
     const sent = serve({ ...available, backend: connected }, [waiting]);
     open();
@@ -328,6 +347,21 @@ describe('the page an AI links to', () => {
     expect(await screen.findByText('Your backend is ready')).toBeInTheDocument();
     expect(screen.getByText('My backend is connected.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+  });
+
+  it('leaves the rest to the AI once the account is approved, or to an owner who wants to choose (EB6.12)', async () => {
+    const connection = {
+      id: CONNECTION,
+      organizationName: 'Pool Pros Ltd',
+      organizationSlug: 'pool-pros',
+      status: 'ok' as const,
+    };
+    serve({ ...available, connections: [connection] });
+    visitConnectPage(`/connect/supabase?project=${buildProject().id}`);
+    expect(await screen.findByText('Supabase is connected')).toBeInTheDocument();
+    expect(screen.getByText(/Set up the backend/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Choose the Supabase project/ }));
+    expect(await screen.findByRole('button', { name: 'Create it' })).toBeInTheDocument();
   });
 
   it('connects nothing for someone who isn’t the owner', async () => {

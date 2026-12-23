@@ -54,6 +54,25 @@ export function callOf(value: unknown): string | null {
   return null;
 }
 
+/**
+ * The one value a condition surely ties a column to: `bucket_id = 'photos'`, alone or with more after `and`. Null for
+ * anything looser.
+ */
+export function constantFor(expression: unknown, column: string): string | null {
+  const found = kindOf(expression);
+  if (found?.kind === 'BoolExpr' && found.node.boolop === 'AND_EXPR') {
+    for (const part of list(found.node.args)) {
+      const value = constantFor(part, column);
+      if (value !== null) return value;
+    }
+    return null;
+  }
+  if (found?.kind !== 'A_Expr' || nameOf(found.node.name).name !== '=') return null;
+  const sides = [bare(found.node.lexpr), bare(found.node.rexpr)];
+  if (!sides.some((side) => columnOf(side) === column)) return null;
+  return sides.map((side) => text(fields(as(side, 'A_Const').sval).sval)).find(Boolean) ?? null;
+}
+
 export function columnOf(value: unknown): string | null {
   const found = kindOf(value);
   return found?.kind === 'ColumnRef' ? nameOf(found.node.fields).name : null;

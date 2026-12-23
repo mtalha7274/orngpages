@@ -88,8 +88,8 @@ const codeShaOf = (files: readonly { path: string; content: string }[]) =>
 
 /**
  * EXTERNAL-BACKEND-PLAN EB4.4: the project's server functions, deployed from `supabase/functions/<name>/` to the
- * owner's Supabase. The owner is asked the first time one takes calls without sign-in, skips the access rules, or uses
- * one of their keys: code with a key can give it away, and no reading of the code proves it doesn't.
+ * owner's Supabase. They go live at once (EB6.11). The first time one takes calls without sign-in, skips the access
+ * rules or uses one of the owner's keys, that's noted where they see it: no reading of the code proves it's harmless.
  */
 @Injectable()
 export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
@@ -160,7 +160,9 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
         sha256: createHash('sha256')
           .update(JSON.stringify([facts.access, facts.schedule, facts.codeSha]))
           .digest('hex'),
+        // EB6.11: noted for the owner, who saved the keys for this app's functions; nothing there is lost or opened.
         risks: deployRisks(input.name, facts, deployOf(last)),
+        asks: false,
         payload: { ...facts },
         repeat: 'again',
       },
@@ -194,6 +196,7 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
         summary: input.summary,
         sha256: createHash('sha256').update('removed').digest('hex'),
         risks: [],
+        asks: false,
         payload: { ...facts },
         repeat: 'again',
       },

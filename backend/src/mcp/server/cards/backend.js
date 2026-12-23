@@ -9,6 +9,7 @@
   const POLL_FOR_MS = 5 * 60_000;
   const MAX_ROWS = 6;
   const CONNECTED = 'My backend is connected.';
+  const APPROVED = 'My Supabase account is connected. Set up the backend.';
 
   let projectId = null;
   let now = null;
@@ -55,7 +56,7 @@
     show();
   };
   const tellAi = async () => {
-    said = await host.say(CONNECTED);
+    said = await host.say(now?.approved ? APPROVED : CONNECTED);
     show();
   };
 
@@ -118,7 +119,25 @@
     unreachable: ['Not answering', 'Supabase isn’t answering right now. Your data is safe there.'],
   };
 
+  /** EB6.12: the owner did their part; their AI makes the Supabase project. */
+  const approved = () => [
+    top('Supabase', 'Approved', 'good'),
+    el('p', 'soft', 'Your Supabase account is connected. Your AI sets up the rest from here.'),
+    el(
+      'div',
+      'actions',
+      watched && !said && host.canSay() ? press('Continue', true, () => void tellAi()) : null,
+      page('Choose a Supabase project yourself', now.connectUrl, false, () => {
+        opened = true;
+        watched = true;
+        watch();
+      }),
+    ),
+    watched && !said && !host.canSay() ? el('p', 'soft', `Now tell your AI: “${APPROVED}”`) : null,
+  ];
+
   const connect = () => {
+    if (now.approved && now.connectUrl) return approved();
     if (!now.connectUrl) {
       return [
         top('Supabase'),

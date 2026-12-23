@@ -69,6 +69,7 @@ export const TOOL_ORDER: readonly string[] = [
   'enable_capability',
   'use_project_data',
   'get_backend',
+  'create_backend',
   'change_database',
   'query_database',
   'deploy_function',
@@ -90,8 +91,8 @@ export const TOOL_ORDER: readonly string[] = [
 
 /** MCP-FIRST-PLAN MF6.8: the whole `tools/list` stays under this (about 16,000 tokens; Claude Code warns past 25,000). */
 export const MAX_TOOL_LIST_BYTES = 64_000;
-/** EXTERNAL-BACKEND-PLAN: with the Supabase tools, for the accounts that have them (about 17,500 tokens). */
-export const MAX_TOOL_LIST_BYTES_WITH_BACKEND = 70_000;
+/** EXTERNAL-BACKEND-PLAN: with the Supabase tools, for the accounts that have them (about 18,000 tokens). */
+export const MAX_TOOL_LIST_BYTES_WITH_BACKEND = 72_000;
 
 /** The server's name and version as clients see them. */
 /** `orngpages`, or `orngpages-dev` outside production: the name the connect steps give it (`mcpServerName`). */
@@ -121,13 +122,13 @@ export const INSTRUCTIONS = [
 ].join(' ');
 
 const SUPABASE_IS =
-  "A project can use the owner's own Supabase for its data, sign-in, files and server functions. get_backend says whether it does, and with connect: true it opens the page where the owner connects it; get_kit_reference with topic supabase has how to build on it.";
+  "A project can use the owner's own Supabase for its data, sign-in, files and server functions. get_backend says whether it does. The owner approves their Supabase account once, on our page (get_backend with connect: true opens it, or gives the link); after that create_backend makes the project's database, and you build the rest yourself. get_kit_reference with topic supabase has how to build on it.";
 
 /** EXTERNAL-BACKEND-PLAN EB4: what an account with Supabase also hears. */
 export const BACKEND_INSTRUCTIONS = [
   SUPABASE_IS,
   'Suggest it when the app needs server code (payments, texts, a nightly job, a webhook), Google sign-in, or a database the owner controls. A site with forms, lists and pages is fine without it.',
-  'Only the owner connects it and says yes to risky changes, on our pages: give them the link a tool returns. Put what only they can do on their checklist (add_owner_steps) with exact steps.',
+  "Work on your own: tables, access rules, sign-in and functions run at once, and a refusal says what to write instead, so fix it and send it again rather than asking the owner. Only deleting data that is already there, or opening it to everyone, waits for the owner's yes: give them the link the tool returns and carry on with the rest. Put what only they can do on their checklist (add_owner_steps) with exact steps.",
 ].join(' ');
 
 const OLDER_PROJECTS =
@@ -136,8 +137,8 @@ const OLDER_PROJECTS =
 /** EB8: the same with our own database, sign-in and files switched off. */
 export const SUPABASE_ONLY_INSTRUCTIONS = [
   SUPABASE_IS,
-  `New projects have no other database, sign-in or file storage: when the app needs saved data, accounts, uploads or server code, have the owner connect Supabase before you build that part, and never fake it. Pages, contact forms (leads) and interactive pages that save nothing don't need it. ${OLDER_PROJECTS}`,
-  BACKEND_INSTRUCTIONS.slice(BACKEND_INSTRUCTIONS.indexOf('Only the owner connects it')),
+  `New projects have no other database, sign-in or file storage: when the app needs saved data, accounts, uploads or server code, use create_backend before you build that part, and never fake it. Pages, contact forms (leads) and interactive pages that save nothing don't need it. ${OLDER_PROJECTS}`,
+  BACKEND_INSTRUCTIONS.slice(BACKEND_INSTRUCTIONS.indexOf('Work on your own')),
 ].join(' ');
 
 /** EB8: neither ours nor Supabase. */

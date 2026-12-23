@@ -131,6 +131,13 @@ export function writingFunctions(catalog: Catalog): string[] {
   return catalog.functions.filter((row) => row.writes).map((row) => `${row.schema}.${row.name}`);
 }
 
+/** The app's functions visitors could call that skip the access rules. */
+export function fullRightsFunctions(catalog: Catalog): string[] {
+  return catalog.functions
+    .filter((row) => row.definer && row.schema === 'public' && row.returns !== 'trigger')
+    .map((row) => `${row.schema}.${row.name}`);
+}
+
 /**
  * What these tables were when the owner was asked: their columns, rules and rights. A yes counts while it's the same.
  * Tables that don't exist yet, or no longer do, are part of it.
@@ -195,9 +202,15 @@ async function accessFor(
   const visitors = rights.authenticated.includes(command);
   if (!strangers && !visitors) return 'nobody';
   if (!rls) return strangers ? 'anyone' : 'signed-in';
+  // A rule for a role without the right on the table lets nobody in.
+  const reaches = ({ roles }: CatalogPolicy) =>
+    roles.includes('public') ||
+    (strangers && roles.includes('anon')) ||
+    (visitors && roles.includes('authenticated'));
   const found = await Promise.all(
     policies
       .filter((row) => row.permissive && (row.command === 'all' || row.command === command))
+      .filter(reaches)
       .map((row) => audienceOf(row, command, own)),
   );
   const widest =

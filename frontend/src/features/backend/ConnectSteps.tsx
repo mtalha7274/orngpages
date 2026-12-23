@@ -37,7 +37,8 @@ export function ConnectIntro({ project, returnTo }: StepProps) {
         <p className="text-base font-semibold tracking-tight">Connect your own Supabase</p>
         <p className="text-[15px] text-pretty text-muted-foreground">
           Your app gets its own database, sign-in, file storage and server code, in your own
-          Supabase account. The AI you connected builds it, and asks you before anything risky.
+          Supabase account. The AI you connected sets it all up. It asks you only before it deletes
+          data you already have, or opens it to everyone.
         </p>
       </div>
       <Button type="button" onClick={connect} disabled={busy}>

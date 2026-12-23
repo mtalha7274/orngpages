@@ -91,7 +91,7 @@ describe('Supabase: functions and keys (EB4.4, EB4.5)', () => {
     expect(world.remote.functions[0]!.version).toBe(2);
   });
 
-  it('asks the first time a webhook gets keys, and runs the code that was shown', async () => {
+  it('puts a webhook live once its keys are saved, and notes what it can do', async () => {
     await world.write({ 'supabase/functions/stripe-webhook/index.ts': WEBHOOK });
     const webhook = { name: 'stripe-webhook', access: 'webhook' as const };
     await expect(deploy(webhook)).rejects.toThrow(
@@ -107,11 +107,31 @@ describe('Supabase: functions and keys (EB4.4, EB4.5)', () => {
     expect(await world.db.getRepository(SiteSecretEventEntity).countBy({ action: 'SEND' })).toBe(2);
 
     const change = await deploy(webhook);
-    expect(change.status).toBe('waiting');
+    expect(change.status).toBe('applied');
     expect(change.risks).toEqual([
       expect.stringMatching(/takes calls from another service/),
       'The function stripe-webhook can use your keys STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET.',
     ]);
+    expect(world.remote.functions[0]).toMatchObject({
+      verify_jwt: false,
+      files: { 'supabase/functions/stripe-webhook/index.ts': WEBHOOK },
+    });
+    // Nothing new to say about it the next time.
+    expect(await deploy(webhook)).toMatchObject({ status: 'applied', risks: [] });
+  });
+
+  it('asks the owner when someone else’s AI deploys with their keys, and runs the code that was shown', async () => {
+    await world.write({ 'supabase/functions/stripe-webhook/index.ts': WEBHOOK });
+    await save('STRIPE_SECRET_KEY', 'value-one').expect(200);
+    await save('STRIPE_WEBHOOK_SECRET', 'value-two').expect(200);
+    const change = await world
+      .get(SupabaseFunctionsService)
+      .deploy(
+        world.project,
+        { name: 'stripe-webhook', summary: 'Payments', access: 'webhook', schedule: null },
+        { ...world.writer, actorUserId: world.project.userId },
+      );
+    expect(change.status).toBe('waiting');
     expect(world.remote.functions).toEqual([]);
     const shown = await world.waiting();
     expect(shown.code).toEqual([
@@ -123,11 +143,8 @@ describe('Supabase: functions and keys (EB4.4, EB4.5)', () => {
     });
     await world.answer(shown, true).expect(200);
     expect(world.remote.functions[0]).toMatchObject({
-      verify_jwt: false,
       files: { 'supabase/functions/stripe-webhook/index.ts': WEBHOOK },
     });
-    // The owner said yes to as much: the new code goes out.
-    expect((await deploy(webhook)).status).toBe('applied');
   });
 
   it('runs a function on a timer, with a key only the timer and the function know', async () => {
@@ -184,12 +201,11 @@ describe('Supabase: functions and keys (EB4.4, EB4.5)', () => {
     expect((await world.database.client.query('select * from cron.job')).rows).toHaveLength(1);
   });
 
-  it('asks again only for what is new', async () => {
+  it('notes only what is new', async () => {
     await world.write({ 'supabase/functions/hello/index.ts': HELLO });
     expect((await deploy({ name: 'hello', access: 'public' })).risks).toEqual([
       'Anyone on the internet can call the function hello, without signing in.',
     ]);
-    await world.answer(await world.waiting(), true).expect(200);
     await world.write({
       'supabase/functions/hello/index.ts': HELLO.replace(
         'async () => new',

@@ -66,7 +66,10 @@ export interface NewChange {
   summary: string;
   /** Of what exactly runs. */
   sha256: string;
+  /** What the owner should know about it. They read it either way. */
   risks: string[];
+  /** Something of theirs is at stake: it waits for their yes. */
+  asks: boolean;
   sql?: string | null;
   rollback?: string | null;
   payload?: Record<string, unknown>;
@@ -100,6 +103,7 @@ export function toBackendChange(row: BackendChangeEntity): BackendChange {
     summary: row.summary,
     status: row.status,
     risks: row.risks,
+    asked: row.status === 'waiting' || row.decidedAt !== null,
     sha256: row.sha256,
     sql: row.sql,
     code:
@@ -153,7 +157,7 @@ export class SupabaseChangesService {
 
   // --- A new change ---------------------------------------------------------------------------------------------------
 
-  /** Runs it, or asks the owner first when it's risky. The same change sent twice is one change. */
+  /** Runs it, or asks the owner first when something of theirs is at stake (EB6.11). The same change sent twice is one change. */
   async submit(
     project: ProjectEntity,
     backend: ReadyBackend,
@@ -163,7 +167,8 @@ export class SupabaseChangesService {
     const key = `${input.kind}:${input.name}:${input.sha256}`;
     const known = await this.known(project.id, backend.ref, key, input.repeat);
     if (known) return known;
-    const waits = input.risks.length > 0;
+    // Someone the project is shared with doesn't decide for the owner (TEAMS-PLAN): there, all of it is asked.
+    const waits = input.asks || (Boolean(writer.actorUserId) && input.risks.length > 0);
     let change: BackendChangeEntity;
     try {
       change = await this.changes.save(
@@ -337,7 +342,7 @@ export class SupabaseChangesService {
     await this.changes.update(change.id, { status: 'applied', appliedAt: new Date(), error: null });
     Object.assign(change, { status: 'applied', appliedAt: new Date(), error: null });
     this.logger.log(
-      `supabase.change_applied changeId=${change.id} kind=${change.kind} asked=${change.risks.length > 0}`,
+      `supabase.change_applied changeId=${change.id} kind=${change.kind} asked=${change.decidedAt !== null}`,
     );
     await this.saveFiles(change, backend);
     await this.tell(change);

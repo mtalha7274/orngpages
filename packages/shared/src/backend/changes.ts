@@ -38,6 +38,8 @@ export const BackendChangeSchema = z.object({
   status: BackendChangeStatusSchema,
   /** Why it needs the owner's yes, one plain sentence each. */
   risks: z.array(z.string()),
+  /** The owner answered a question about it; otherwise it ran by itself (EB6.11). */
+  asked: z.boolean(),
   /** What a yes runs, to the letter. */
   sha256: z.string(),
   sql: z.string().nullable(),
