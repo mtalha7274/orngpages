@@ -1,5 +1,4 @@
 import {
-  isMcpHostId,
   MCP_HOSTS,
   type McpConnectionDto,
   type McpConnectionsResponse,
@@ -27,32 +26,8 @@ import { queryKeys } from '@/lib/api/query-keys';
 import { cn } from '@/lib/utils';
 import { useMcpConnections } from './api';
 import { AppLogo } from './AppLogo';
+import { readHostChoice, saveHostChoice } from './host-choice';
 import { CopyBlock, HostSteps } from './HostSteps';
-
-/** The app this account picked last (MF3.2: the next project opens on the same app). Kept in this browser. */
-function storageKey(userId: string): string {
-  return `mcp-host:${userId}`;
-}
-
-function readChoice(userId: string | undefined): McpHostId | null {
-  if (!userId) return null;
-  try {
-    const stored = localStorage.getItem(storageKey(userId));
-    return isMcpHostId(stored) ? stored : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveChoice(userId: string | undefined, id: McpHostId | null): void {
-  if (!userId) return;
-  try {
-    if (id) localStorage.setItem(storageKey(userId), id);
-    else localStorage.removeItem(storageKey(userId));
-  } catch {
-    // Private mode: the choice just isn't remembered.
-  }
-}
 
 /** The first connection that reaches this project, if any. */
 export function connectionFor(
@@ -182,15 +157,7 @@ function Picker({ onPick, hint }: { onPick: (id: McpHostId) => void; hint: boole
   );
 }
 
-function HostFlow({
-  host,
-  allProjects,
-  onPick,
-}: {
-  host: McpHost;
-  allProjects: boolean;
-  onPick: (id: McpHostId) => void;
-}) {
+function HostFlow({ host, onPick }: { host: McpHost; onPick: (id: McpHostId) => void }) {
   return (
     <>
       {host.limits && (
@@ -212,7 +179,7 @@ function HostFlow({
         </div>
       )}
       <div className="mt-4">
-        <HostSteps host={host} allProjects={allProjects} />
+        <HostSteps host={host} />
       </div>
       <div className="mt-4 flex items-center justify-between gap-2 text-xs text-muted-foreground">
         <output className="flex items-center gap-1.5">
@@ -244,8 +211,7 @@ function Connected({
   onAnother,
 }: {
   connections: readonly McpConnectionDto[];
-  /** Absent on the account's setup page, whose last step has the words to paste. */
-  projectName?: string;
+  projectName: string;
   onAnother: () => void;
 }) {
   const names = [...new Set(connections.map((connection) => connection.appName))];
@@ -287,12 +253,8 @@ function Connected({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {projectName && (
-        <>
-          <p className="mt-3 text-sm text-muted-foreground">Paste this into your AI to start:</p>
-          <CopyBlock text={mcpReadyPrompt(projectName)} label="Copy the message" mono={false} />
-        </>
-      )}
+      <p className="mt-3 text-sm text-muted-foreground">Paste this into your AI to start:</p>
+      <CopyBlock text={mcpReadyPrompt(projectName)} label="Copy the message" mono={false} />
     </>
   );
 }
@@ -308,15 +270,14 @@ export function ConnectYourAi({
   projectName,
   another = false,
 }: {
-  /** Absent on the account's setup page (`/onboarding/connect`), which has its own title: any connected app counts. */
-  projectId?: string;
-  projectName?: string;
+  projectId: string;
+  projectName: string;
   /** MF3.9: opened to connect one more app: the apps connected now don't count, the card waits for a new one. */
   another?: boolean;
 }) {
   const userId = useCurrentUser()?.id;
   const [chosen, setChosen] = useState<McpHostId | null>(() =>
-    another ? null : readChoice(userId),
+    another ? null : readHostChoice(userId),
   );
   // "Connect another app": the connections there were then don't count, so the card waits for a new one.
   const [earlier, setEarlier] = useState<ReadonlySet<string> | null>(null);
@@ -327,7 +288,7 @@ export function ConnectYourAi({
     const fresh = (data?.connections ?? []).filter(
       (candidate) => !ignored(data)?.has(candidate.id),
     );
-    return projectId ? connectionsFor(fresh, projectId) : fresh;
+    return connectionsFor(fresh, projectId);
   };
   const connections = useMcpConnections(true, (data) => reaching(data).length === 0);
   const connected = reaching(connections.data);
@@ -338,13 +299,13 @@ export function ConnectYourAi({
   const queryClient = useQueryClient();
   const connectedId = connection?.id;
   useEffect(() => {
-    if (connectedId && projectId) {
+    if (connectedId) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projectLog(projectId) });
     }
   }, [connectedId, projectId, queryClient]);
 
   useEffect(() => {
-    if (projectId) rememberConnecting(projectId);
+    rememberConnecting(projectId);
   }, [projectId]);
 
   // Picking an app slides its steps in from the right; going back slides the list in from the left. Nothing moves on
@@ -353,7 +314,7 @@ export function ConnectYourAi({
   const pick = (id: McpHostId | null) => {
     setSlide(id ? 'forward' : 'back');
     setChosen(id);
-    saveChoice(userId, id);
+    saveHostChoice(userId, id);
   };
 
   let body;
@@ -371,9 +332,9 @@ export function ConnectYourAi({
       />
     );
   } else if (host) {
-    body = <HostFlow host={host} allProjects={projectId === undefined} onPick={pick} />;
+    body = <HostFlow host={host} onPick={pick} />;
   } else {
-    body = <Picker onPick={pick} hint={!another && projectId !== undefined} />;
+    body = <Picker onPick={pick} hint={!another} />;
   }
   return (
     <section className={cn('overflow-hidden px-4 pb-4', another ? 'pt-4' : 'pt-5')}>
@@ -403,7 +364,7 @@ export function ConnectYourAi({
               <AppLogo host={host} className="mr-1" />
               <h2 className="font-heading text-base font-semibold">Connect {host.name}</h2>
             </div>
-          ) : projectId === undefined ? null : (
+          ) : (
             <h2 className={cn('font-heading font-semibold', another ? 'text-sm' : 'text-base')}>
               {another ? 'Connect another AI' : 'Connect your AI'}
             </h2>

@@ -32,6 +32,10 @@ const accountLayout = async () => ({
   Component: (await import('./layouts/AccountLayout')).AccountLayout,
 });
 
+const setupLayout = async () => ({
+  Component: (await import('./layouts/SetupLayout')).SetupLayout,
+});
+
 const title = (value: string): RouteHandle => ({ title: value });
 
 /** A child route whose parent already draws everything (the builder's Preview view). */
@@ -142,6 +146,30 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
           Component: RequireAuth,
           children: [
             {
+              // The steps after sign-up fill the screen, without the sidebar (EXTERNAL-BACKEND-PLAN EB6.8).
+              path: 'onboarding',
+              lazy: setupLayout,
+              children: [
+                {
+                  // Connect your own AI, or skip (you, 2026-12-07).
+                  path: 'connect',
+                  handle: title('Connect your AI'),
+                  lazy: () => import('@/routes/onboarding/connect-ai'),
+                },
+                {
+                  // Then your own Supabase, or later.
+                  path: 'supabase',
+                  handle: title('Connect Supabase'),
+                  lazy: () => import('@/routes/onboarding/supabase'),
+                },
+                {
+                  path: 'start',
+                  handle: title('Start building'),
+                  lazy: () => import('@/routes/onboarding/start'),
+                },
+              ],
+            },
+            {
               // BU7: every signed-in page sits beside the sidebar.
               Component: AppShell,
               children: [
@@ -154,23 +182,6 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
                       loader: newProjectLoader(queryClient),
                       handle: title('New project'),
                       lazy: () => import('@/routes/projects/new'),
-                    },
-                    {
-                      // Right after sign-up: connect your own AI, or skip (you, 2026-12-07).
-                      path: 'connect',
-                      handle: title('Connect your AI'),
-                      lazy: () => import('@/routes/projects/connect-ai'),
-                    },
-                    {
-                      // Then your own Supabase, or later (EXTERNAL-BACKEND-PLAN EB6.8).
-                      path: 'supabase',
-                      handle: title('Connect Supabase'),
-                      lazy: () => import('@/routes/onboarding-supabase'),
-                    },
-                    {
-                      path: 'start',
-                      handle: title('Start building'),
-                      lazy: () => import('@/routes/onboarding-start'),
                     },
                     ...hosted.onboarding(queryClient),
                   ],
