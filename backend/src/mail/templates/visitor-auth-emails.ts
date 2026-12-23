@@ -18,6 +18,8 @@ export type VisitorAuthEmailKind =
 export interface VisitorAuthEmailInput {
   kind: VisitorAuthEmailKind;
   appName: string;
+  /** The site's address, when we serve it: a stranger's app name alone says little about who wrote. */
+  host?: string | null;
   /** Opens the app, signed in. */
   url: string | null;
   /** To type in the app. */
@@ -110,12 +112,14 @@ const WORDS: Record<VisitorAuthEmailKind, Words> = {
 export function visitorAuthEmail({
   kind,
   appName,
+  host = null,
   url,
   code,
 }: VisitorAuthEmailInput): RenderedEmail & { subject: string } {
   const words = WORDS[kind];
   const name = escapeHtml(appName);
   const notice = !url && !code;
+  const site = host ? `${name} (${escapeHtml(host)})` : name;
   const digits = code
     ? `<span style="font-size:28px;font-weight:650;letter-spacing:0.18em;">${escapeHtml(code)}</span>`
     : null;
@@ -136,7 +140,13 @@ export function visitorAuthEmail({
               'It works once, and only for a short time. Didn’t ask for it? Ignore this email.',
           }),
       brand: { name, ours: false },
-      footer: { reason: '' },
+      // EB6.13: says who wrote and why, as spam filters and people both look for.
+      footer: {
+        reason:
+          kind === 'invite'
+            ? `You get this email because someone at ${site} invited this address.`
+            : `You get this email because this address was used on ${site}.`,
+      },
     }),
   };
 }

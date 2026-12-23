@@ -92,16 +92,23 @@ describe('sign-in emails of owners’ Supabase projects (EB6.3)', () => {
       to: 'visitor@example.com',
       fromName: 'Notes',
       from: 'apps@example.test',
-      replyTo: 'owner@example.com',
       subject: 'Sign in to Notes',
     });
+    // EB6.13: nobody answers a sign-in link.
+    expect(mail!.replyTo).toBeUndefined();
     expect(mail!.text).toContain(`https://${world.remote.ref}.supabase.co/auth/v1/verify?token=`);
+    // A notice says "answer this email": to the owner.
+    await ask({ email_action_type: 'password_changed_notification' }).expect(200);
+    expect(world.testApp.mail.sent[1]).toMatchObject({
+      subject: 'Your password for Notes was changed',
+      replyTo: 'owner@example.com',
+    });
     // Counted like every email an app sends.
     const [{ count }] = await world.db.query(
       `SELECT count(*)::int AS count FROM app_email_log WHERE "projectId" = $1 AND kind = 'sign_in'`,
       [world.project.id],
     );
-    expect(count).toBe(1);
+    expect(count).toBe(2);
   });
 
   it('sends nothing for a caller who isn’t Supabase, an old call, or one it already sent', async () => {
