@@ -157,6 +157,9 @@ export const DataHomeDtoSchema = z.object({
   candidates: z.array(ProjectRef),
   /** Why this project can't use another's data right now; null when it can. */
   blocked: z.string().nullable(),
+  /** Whether a new link can be made: only with our own database on for the account (the `builtInBackend` feature).
+   * Without it two projects connect to one Supabase project instead. Links made before stay. */
+  offered: z.boolean(),
 });
 export type DataHomeDto = z.infer<typeof DataHomeDtoSchema>;
 

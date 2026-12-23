@@ -19,6 +19,7 @@ import type { DataSource, EntityManager } from 'typeorm';
 import { CodeSavedHooks, type CodeSavedEvent } from '../../code/code-saved-hooks';
 import { CodeStoreService } from '../../code/code-store.service';
 import { EventBus } from '../../events/event-bus.service';
+import { BuiltInBackendPolicy } from '../../platform/built-in-backend.policy';
 import { ProjectLogService } from '../../project-log/project-log.service';
 import { AppDbService, forgetDataHomes } from '../app-db.service';
 
@@ -38,6 +39,10 @@ export interface EndedLink {
   homeName: string;
   userId: string;
 }
+
+/** SHARED-DATA-PLAN SD10: sharing goes with our own database (you, 2026-12-23). */
+export const SHARING_OFF =
+  'Sharing data between projects is part of the built-in database, which is off. Connect both projects to the same Supabase project instead.';
 
 const STORE_PIECE_RE = /<(?:AddToCart|Cart|CartButton|Checkout|OrderStatus)\b/;
 const PARTS: ProjectPart[] = ['code', 'records', 'capabilities', 'settings'];
@@ -63,6 +68,7 @@ export class DataLinkService implements OnModuleInit {
     private readonly appDb: AppDbService,
     private readonly log: ProjectLogService,
     private readonly events: EventBus,
+    private readonly builtIn: BuiltInBackendPolicy,
   ) {}
 
   onModuleInit(): void {
@@ -103,6 +109,7 @@ export class DataLinkService implements OnModuleInit {
       linked: linked.map(ref),
       candidates: candidates.map(ref),
       blocked,
+      offered: await this.builtIn.enabledForUserId(userId),
     };
   }
 
@@ -111,6 +118,7 @@ export class DataLinkService implements OnModuleInit {
     if (projectId === homeId) {
       throw new UnprocessableEntityException("A project can't use its own data as another's.");
     }
+    if (!(await this.builtIn.enabledForUserId(userId))) throw new ConflictException(SHARING_OFF);
     await this.code.ensureCode(projectId);
     await this.code.ensureCode(homeId);
     const before = await this.code.readFiles(projectId);

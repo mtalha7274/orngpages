@@ -15,7 +15,7 @@ describe('project access in the dashboard (TEAMS-PLAN TM1.5)', () => {
     expect(can(project, 'publish')).toBe(false);
     expect(canOpenPanelTab(project, 'analytics')).toBe(true);
     expect(canOpenPanelTab(project, 'contacts')).toBe(false);
-    expect(canOpenPanelTab(project, 'chatbot')).toBe(false);
+    expect(canOpenPanelTab(project, 'ai')).toBe(false);
   });
 
   it('names the owner to ask', () => {

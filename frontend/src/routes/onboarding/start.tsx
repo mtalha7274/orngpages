@@ -6,10 +6,11 @@ import { Navigate, useNavigate } from 'react-router';
 import { CopyButton } from '@/components/common/CopyButton';
 import { Button } from '@/components/ui/button';
 import { saveOwnerRequest } from '@/features/mcp/api';
+import { AppLogo } from '@/features/mcp/AppLogo';
 import { afterConnectingText } from '@/features/mcp/HostGuide';
 import { NEW_PROJECT_PROMPT, REQUEST_PROMPT } from '@/features/mcp/prompts';
 import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
-import { SetupCard, SetupStep } from '@/features/onboarding/SetupStep';
+import { SetupCard, SetupLink, SetupStep } from '@/features/onboarding/SetupStep';
 import { resumeHeldPrompt } from '@/features/onboarding/start-from-prompt';
 import { useSetupContext } from '@/features/onboarding/use-setup';
 
@@ -49,7 +50,13 @@ export function Component() {
   const skip = { label: 'Go to my projects', to: '/projects' };
   if (apps.length === 0) {
     return (
-      <SetupStep title="Start building" line="Your request is ready." back={back} skip={skip}>
+      <SetupStep
+        link={<SetupLink />}
+        title="Start building"
+        line="Your request is ready."
+        back={back}
+        skip={skip}
+      >
         <SetupCard>
           <blockquote className="line-clamp-4 text-[1.0625rem] leading-relaxed">
             {request}
@@ -72,6 +79,17 @@ export function Component() {
   const message = request ? REQUEST_PROMPT : NEW_PROJECT_PROMPT;
   return (
     <SetupStep
+      link={
+        <SetupLink
+          done
+          logo={
+            <AppLogo
+              host={hostForClient(apps[0]!) ?? { id: 'generic', name: apps[0]! }}
+              className="size-8"
+            />
+          }
+        />
+      }
       title="Start building"
       line={`Paste this into ${app}. Your project opens here.`}
       back={back}

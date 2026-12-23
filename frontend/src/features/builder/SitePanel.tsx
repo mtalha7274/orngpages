@@ -3,10 +3,15 @@ import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router';
 import { CapabilityPalette } from '@/features/capabilities/CapabilityPalette';
-import { CAPABILITY_ICONS, SETTINGS_ICON } from '@/features/capabilities/capability-icons';
-import { SUPABASE_ICON } from '@/features/backend/SupabaseMark';
-import { useHasBackendPage } from '@/features/backend/use-backend-page';
+import {
+  CAPABILITY_ICONS,
+  INTEGRATIONS_ICON,
+  SETTINGS_ICON,
+} from '@/features/capabilities/capability-icons';
+import { useWarmBackend } from '@/features/backend/use-backend-page';
 import { CAPABILITY_UI } from '@/features/capabilities/capability-ui';
+import { integrationsPath } from '@/features/integrations/paths';
+import { useHasIntegrations } from '@/features/integrations/use-integrations';
 import { SideResizeHandle } from '@/features/app-shell/SideResizeHandle';
 import { sideScaleStyle, useSideWidthStore } from '@/features/app-shell/side-width-store';
 import { SIDEBAR_INLINE_QUERY, useSidebarStore } from '@/features/app-shell/sidebar-store';
@@ -43,8 +48,8 @@ function PanelIcon({ src }: { src: string }) {
 }
 
 /**
- * Project settings, the owner's Supabase (always there where it can be connected, never a capability to add:
- * EXTERNAL-BACKEND-PLAN EB6.7) and the capabilities that are on (CAPABILITIES-PLAN CB4) beside the chat; tabs run
+ * Project settings, the owner's integrations (Supabase, GitHub and the chatbot, always there where they can be connected, never
+ * capabilities to add: EXTERNAL-BACKEND-PLAN EB6.17) and the capabilities that are on (CAPABILITIES-PLAN CB4) beside the chat; tabs run
  * across the top on phones. Database, Users, Secrets and the rest appear once they're turned on, by the owner from "Add capability"
  * (⌘K) or by the AI when a request needs one.
  */
@@ -69,7 +74,8 @@ export function SitePanel({ projectId }: SitePanelProps) {
       canOpenPanelTab(project, CAPABILITY_UI[id].path),
   );
   const canAdd = can(project, 'code');
-  const backendPage = useHasBackendPage(projectId);
+  const integrations = useHasIntegrations(project);
+  useWarmBackend(projectId, can(project, 'code'));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -95,18 +101,10 @@ export function SitePanel({ projectId }: SitePanelProps) {
           <PanelIcon src={SETTINGS_ICON} />
           Settings
         </NavLink>
-        {backendPage && (
-          <NavLink
-            to={`${base}/backend`}
-            className={({ isActive }) =>
-              cn(
-                tabClass({ isActive }),
-                'motion-safe:animate-in motion-safe:duration-200 motion-safe:fade-in',
-              )
-            }
-          >
-            <PanelIcon src={SUPABASE_ICON} />
-            Supabase
+        {integrations && (
+          <NavLink to={integrationsPath(projectId)} className={tabClass}>
+            <PanelIcon src={INTEGRATIONS_ICON} />
+            Integrations
           </NavLink>
         )}
         {views.length > 0 && (
@@ -147,8 +145,9 @@ export function SitePanel({ projectId }: SitePanelProps) {
         }}
         className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-background transition-[padding] duration-500 ease-smooth [--card:var(--rail)] motion-reduce:transition-none"
       >
-        {/* Some room on each side from tablets up, and a cap so the cards never stretch on very wide screens. */}
-        <div className="mx-auto flex min-h-full w-full max-w-4xl animate-page flex-col md:px-4 [&>*]:flex-1">
+        {/* Some room on each side from tablets up, and a cap so the cards never stretch on very wide screens. The page
+            fills the height; a note above it stays as tall as its words. */}
+        <div className="mx-auto flex min-h-full w-full max-w-4xl animate-page flex-col md:px-4 [&>:not([role=note])]:flex-1">
           <Outlet />
         </div>
       </div>

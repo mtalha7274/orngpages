@@ -523,16 +523,21 @@
   }
 }
 
-/* Loading placeholder: a soft light sweeping across instead of a flat pulse. */
-@utility shimmer {
+/* Loading placeholder: a soft light sweeping across instead of a flat pulse. Not `shimmer`: shadcn's stylesheet has a utility of that name for moving text,
+   which clipped every placeholder to letters it doesn't have, so none showed (2026-12-23). Tinted from the text colour,
+   so it shows on the page and on cards, light and dark. */
+@utility placeholder-shimmer {
   background-image: linear-gradient(
     100deg,
-    var(--mist) 20%,
-    var(--shimmer-light) 40%,
-    var(--mist) 60%
+    color-mix(in srgb, var(--foreground) 8%, transparent) 20%,
+    color-mix(in srgb, var(--foreground) 14%, transparent) 40%,
+    color-mix(in srgb, var(--foreground) 8%, transparent) 60%
   );
   background-size: 200% 100%;
   animation: shimmer 1.8s linear infinite;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 
 :root {
@@ -643,7 +648,6 @@
   --elevation-signature-soft:
     inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 0 12px rgb(80 110 255 / 0.14),
     0 0 16px -4px rgb(80 110 255 / 0.4);
-  --shimmer-light: color-mix(in oklab, var(--paper) 70%, white);
   /* Behind dialogs and sheets. */
   --scrim: rgb(46 53 64 / 0.2);
   /* The selected pill in a toggle: lighter than its track in both themes. */
@@ -746,7 +750,6 @@
   --elevation-signature-soft:
     inset 0 1px 0 rgb(200 212 255 / 0.16), inset 0 0 12px rgb(90 120 255 / 0.3),
     0 0 18px -4px rgb(90 120 255 / 0.5);
-  --shimmer-light: color-mix(in oklab, var(--mist) 70%, var(--pebble));
   --scrim: rgb(12 12 12 / 0.5);
   --raised: #4c4c4a;
   color-scheme: dark;
@@ -812,7 +815,6 @@
   --raised: #ffffff;
   --glass: rgb(255 255 255 / 0.72);
   --scrim: rgb(21 20 18 / 0.28);
-  --shimmer-light: #ffffff;
   --elevation-high: 0 1px 2px rgb(21 20 18 / 0.05), 0 24px 60px -24px rgb(21 20 18 / 0.24);
   --elevation-low: 0 1px 2px rgb(21 20 18 / 0.04), 0 10px 28px -14px rgb(21 20 18 / 0.2);
   --elevation-press: inset 0 1px 2px rgb(21 20 18 / 0.12);

@@ -14,6 +14,7 @@ function setup(
   transfer: ProjectTransfer | null = null,
   domainReady = true,
   overrides: Partial<Project> = {},
+  hash = '',
 ) {
   const project = buildProject({ status: 'PUBLISHED', liveContentVersion: 1, ...overrides });
   const client = createTestQueryClient();
@@ -28,13 +29,18 @@ function setup(
   renderWithProviders(
     <Routes>
       <Route path="/projects/:projectId/settings" element={<Component />} />
+      <Route path="/projects/:projectId/integrations/github" element={<p>GitHub’s page</p>} />
     </Routes>,
-    { route: `/projects/${project.id}/settings`, queryClient: client },
+    { route: `/projects/${project.id}/settings${hash}`, queryClient: client },
   );
   return { project, client };
 }
 
 describe('project settings', () => {
+  it('sends links to the old GitHub section to its page under Integrations (EB6.17)', async () => {
+    setup(null, true, {}, '#github');
+    expect(await screen.findByText('GitHub’s page')).toBeInTheDocument();
+  });
   it('shows no address before the first publish (2026-12-13)', () => {
     setup(null, true, { status: 'DRAFT', liveContentVersion: null });
     expect(screen.getByText('Not live yet')).toBeInTheDocument();
@@ -112,33 +118,44 @@ describe('project settings', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Try again later');
     expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue('Keep this draft');
   });
-  it('requires confirmation and discloses credentials before sending an invitation', async () => {
+  it('transfers in a popup that says what moves before anything is sent', async () => {
     const { project } = setup();
     let sends = 0;
+    const transfer: ProjectTransfer = {
+      id: 'transfer-1',
+      recipientEmail: 'client@example.com',
+      expiresAt: new Date(Date.now() + 86400000).toISOString(),
+      sentAt: null,
+      lastAttemptAt: new Date().toISOString(),
+      delivery: 'failed',
+      keepSender: false,
+    };
     server.use(
       http.post(apiUrl(`/projects/${project.id}/transfer`), async ({ request }) => {
         sends++;
         expect(await request.json()).toEqual({ email: 'client@example.com' });
-        return HttpResponse.json({
-          id: 'transfer-1',
-          recipientEmail: 'client@example.com',
-          expiresAt: new Date(Date.now() + 86400000).toISOString(),
-          sentAt: null,
-          lastAttemptAt: new Date().toISOString(),
-          delivery: 'failed',
-        });
+        return HttpResponse.json(transfer);
       }),
+      http.get(apiUrl(`/projects/${project.id}/settings`), () =>
+        HttpResponse.json({
+          owner: { name: 'Sam Owner', email: 'owner@example.com' },
+          transfer: sends > 0 ? transfer : null,
+        }),
+      ),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Transfer' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'New owner’s email' }), {
-      target: { value: 'client@example.com' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Transfer ownership' }));
-    const dialog = screen.getByRole('dialog', { name: 'Transfer project ownership?' });
+    const dialog = screen.getByRole('dialog', { name: 'Transfer ownership' });
     expect(dialog).toHaveTextContent('secrets and payment connections');
+    const email = within(dialog).getByRole('textbox', { name: 'New owner’s email' });
+    fireEvent.change(email, { target: { value: 'not an email' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
+    expect(await within(dialog).findByText('Enter a valid email.')).toBeInTheDocument();
     expect(sends).toBe(0);
+    fireEvent.change(email, { target: { value: 'client@example.com' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send invitation' }));
     await waitFor(() => expect(sends).toBe(1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('client@example.com')).toBeInTheDocument();
   });
   it('shows failed delivery and supports cancelling a pending invitation', async () => {
     const transfer: ProjectTransfer = {

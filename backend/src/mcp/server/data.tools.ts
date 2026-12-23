@@ -239,7 +239,7 @@ export class McpDataTools {
     return defineTool({
       name: 'enable_capability',
       title: 'Turn on a capability',
-      description: `Turn on a capability the site needs: leads (form inbox), database, users (visitor sign-in), files, secrets or ai. One that is already on stays as it is. The chatbot is the owner’s to connect (“Connect ${ASSISTANT_PRODUCT_NAME}” in the Chatbot tab).`,
+      description: `Turn on a capability the site needs: leads (form inbox), database, users (visitor sign-in), files, secrets or ai. One that is already on stays as it is. A chatbot is the owner’s to connect: ${ASSISTANT_PRODUCT_NAME}, under Integrations.`,
       scope: 'projects:write',
       right: 'code',
       effects: ['capabilities'],
@@ -269,7 +269,7 @@ export class McpDataTools {
             CAPABILITY_UNAVAILABLE:
               "Tell the owner this part can't be built on their account yet, and build the rest.",
             [BUILT_IN_BACKEND_OFF.code]:
-              "If you have get_backend, call it with connect: true so the owner connects their Supabase, then build this part there (get_kit_reference topic supabase). Otherwise tell the owner it can't be built on their account yet. Build the rest, and never fake it.",
+              "If you have create_backend, use it: it makes the project's own Supabase database, or gives the link where the owner approves their account. Then build this part there (get_kit_reference topic supabase). Otherwise tell the owner it can't be built on their account yet. Build the rest, and never fake it.",
           },
         ) as { capabilities: string[]; added: string[]; unlocks?: string[] };
         if (!result.capabilities.includes('secrets')) return result;

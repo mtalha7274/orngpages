@@ -11,11 +11,12 @@ import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
 import { queryKeys } from '@/lib/api/query-keys';
 import { Component as ConnectPage } from '@/routes/connect-supabase';
+import { deferred } from '@/test/deferred';
 import { buildProject, testSession } from '@/test/fixtures';
 import { NO_BACKEND } from '@/test/msw/handlers/backend';
 import { server } from '@/test/msw/server';
 import { createTestQueryClient, renderWithProviders } from '@/test/render';
-import { Component } from './backend';
+import { Component } from './integrations-supabase';
 
 const AT = '2026-12-21T10:00:00.000Z';
 const REF = 'abcdefghijklmnopqrst';
@@ -84,6 +85,7 @@ const waiting: BackendChange = {
   summary: 'Delete the table old_bookings',
   status: 'waiting',
   risks: ['It deletes 134 rows for good.'],
+  asked: true,
   sha256: 'a'.repeat(64),
   sql: 'drop table public.old_bookings;',
   code: null,
@@ -151,23 +153,25 @@ function serve(state: ProjectBackendState, changes: BackendChange[] = []) {
   return sent;
 }
 
-function open() {
+const open = () => openWith().project;
+
+function openWith() {
   const project = buildProject();
   const queryClient = createTestQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
   queryClient.setQueryData(queryKeys.project(project.id), project);
   renderWithProviders(
     <Routes>
-      <Route path="/projects/:projectId/backend" element={<Component />} />
+      <Route path="/projects/:projectId/integrations/supabase" element={<Component />} />
       <Route path="/connect/supabase" element={<ConnectPage />} />
     </Routes>,
-    { route: `/projects/${project.id}/backend`, queryClient, session: testSession },
+    { route: `/projects/${project.id}/integrations/supabase`, queryClient, session: testSession },
   );
-  return project;
+  return { project, queryClient };
 }
 
-/** EXTERNAL-BACKEND-PLAN EB6.1: the Supabase tab in every state. */
-describe('the Supabase tab', () => {
+/** EXTERNAL-BACKEND-PLAN EB6.1: the Supabase page in every state. */
+describe('the Supabase page', () => {
   it('offers to connect, with what it costs and who approves it', async () => {
     serve(available);
     open();
@@ -218,6 +222,35 @@ describe('the Supabase tab', () => {
     ]);
   });
 
+  it('draws the sections at the size they had, then only changes what changed (EB6.14)', async () => {
+    serve({ ...available, backend: connected });
+    const answers = [overview, { ...overview, now: null }];
+    const held = deferred();
+    server.use(
+      http.get('*/api/v1/projects/:projectId/backend/overview', async () => {
+        await held.promise;
+        return HttpResponse.json(answers.shift() ?? overview);
+      }),
+    );
+    const { project, queryClient } = openWith();
+    expect(await screen.findByRole('heading', { name: 'Who can see what' })).toBeInTheDocument();
+    expect(screen.getByText('Loading')).toBeInTheDocument();
+    expect(screen.queryByText('Add your Twilio key')).not.toBeInTheDocument();
+    held.resolve();
+    expect(await screen.findByText('Add your Twilio key')).toBeInTheDocument();
+    expect(screen.queryByText('Loading')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(`backend-shape:${project.id}`)!)).toMatchObject({
+      tables: [3],
+      functions: 1,
+    });
+
+    // Supabase doesn't answer the next look: what's there stays, and it says so.
+    await queryClient.invalidateQueries();
+    expect(await screen.findByText(/so this may be out of date/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Who can see what' })).toBeInTheDocument();
+    expect(screen.queryByText('Loading')).not.toBeInTheDocument();
+  });
+
   it('shows what waits, what needs the owner, who can see what, functions and sign-in', async () => {
     serve({ ...available, backend: connected }, [waiting]);
     open();
@@ -233,6 +266,24 @@ describe('the Supabase tab', () => {
       'href',
       connected.dashboardUrl,
     );
+  });
+
+  it('says what a change that ran by itself can do (EB6.11)', async () => {
+    const risk = 'The function charge can use your key STRIPE_SECRET_KEY.';
+    const ran = {
+      ...waiting,
+      status: 'applied' as const,
+      asked: false,
+      risks: [risk],
+      appliedAt: AT,
+    };
+    serve({ ...available, backend: connected }, [
+      ran,
+      { ...ran, id: STEP, asked: true, risks: ['You were asked about this.'] },
+    ]);
+    open();
+    expect(await screen.findByText(risk)).toBeInTheDocument();
+    expect(screen.queryByText('You were asked about this.')).not.toBeInTheDocument();
   });
 
   it('answers for exactly what was shown', async () => {
@@ -328,6 +379,21 @@ describe('the page an AI links to', () => {
     expect(await screen.findByText('Your backend is ready')).toBeInTheDocument();
     expect(screen.getByText('My backend is connected.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+  });
+
+  it('leaves the rest to the AI once the account is approved, or to an owner who wants to choose (EB6.12)', async () => {
+    const connection = {
+      id: CONNECTION,
+      organizationName: 'Pool Pros Ltd',
+      organizationSlug: 'pool-pros',
+      status: 'ok' as const,
+    };
+    serve({ ...available, connections: [connection] });
+    visitConnectPage(`/connect/supabase?project=${buildProject().id}`);
+    expect(await screen.findByText('Supabase is connected')).toBeInTheDocument();
+    expect(screen.getByText(/Set up the backend/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Choose the Supabase project/ }));
+    expect(await screen.findByRole('button', { name: 'Create it' })).toBeInTheDocument();
   });
 
   it('connects nothing for someone who isn’t the owner', async () => {

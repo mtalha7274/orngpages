@@ -14,6 +14,7 @@ import { cn } from '@/lib/utils';
 export function PanelEmpty({
   capability,
   icon: Icon,
+  mark,
   title,
   description,
   action,
@@ -23,6 +24,8 @@ export function PanelEmpty({
   capability?: CapabilityId;
   /** Pages outside a capability (the Code view): a line icon, tinted blue. */
   icon?: LucideIcon;
+  /** An integration's page: its own logo. */
+  mark?: ReactNode;
   title: string;
   description?: ReactNode;
   action?: ReactNode;
@@ -47,6 +50,8 @@ export function PanelEmpty({
               draggable={false}
               className="size-7 select-none"
             />
+          ) : mark ? (
+            mark
           ) : Icon ? (
             <Icon aria-hidden className="size-6 text-signature-soft-foreground" />
           ) : null}

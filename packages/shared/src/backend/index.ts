@@ -4,7 +4,7 @@ export * from './changes';
 
 /**
  * EXTERNAL-BACKEND-PLAN: a project whose data, sign-in, files and server functions live in the owner's own Supabase
- * project. Where the pieces are, what the Supabase tab and the connected AI see, and the requests behind them.
+ * project. Where the pieces are, what the Supabase page and the connected AI see, and the requests behind them.
  */
 
 /** A Supabase project's id. Its address is always built from it, never taken from input. */
@@ -29,7 +29,7 @@ export const SUPABASE_CAPABILITIES: ReadonlySet<string> = new Set(['users', 'fil
 export const SUPABASE_PRICING_URL = 'https://supabase.com/pricing';
 
 // ---------------------------------------------------------------------------------------------------------------
-// The Supabase tab
+// The Supabase page
 // ---------------------------------------------------------------------------------------------------------------
 
 /**
@@ -138,6 +138,10 @@ export interface BackendConnectResult {
   outcome: 'connected' | 'cancelled';
 }
 
+/** The parts of the world Supabase groups its regions in; it picks the place inside. */
+export const REGION_GROUPS = ['americas', 'emea', 'apac'] as const;
+export type RegionGroup = (typeof REGION_GROUPS)[number];
+
 export const SupabaseRegionSchema = z.object({
   /** `group:emea` lets Supabase pick inside it; `eu-central-1` is one place. */
   id: z.string().regex(/^(group:[a-z]+|[a-z]{2}-[a-z]+-\d)$/),
@@ -181,7 +185,7 @@ export const ChooseBackendSchema = z.discriminatedUnion('mode', [
 ]);
 export type ChooseBackend = z.infer<typeof ChooseBackendSchema>;
 
-/** The error `code`s the Supabase tab turns into the one thing to do. */
+/** The error `code`s the Supabase page turns into the one thing to do. */
 export const BACKEND_ERROR = {
   UNAVAILABLE: 'BACKEND_UNAVAILABLE',
   BLOCKED: 'BACKEND_BLOCKED',
@@ -324,6 +328,6 @@ export function backendAlertText({
   name,
 }: Extract<BackendAlert, { name: string }>): string {
   return problem === 'paused'
-    ? `Supabase paused “${name}” after a quiet week, so sign-in and saved data don’t work on your live app. Wake it up on the Supabase tab.`
+    ? `Supabase paused “${name}” after a quiet week, so sign-in and saved data don’t work on your live app. Wake it up under Integrations.`
     : `The Supabase project “${name}” was deleted or moved, so sign-in and saved data don’t work on your live app.`;
 }

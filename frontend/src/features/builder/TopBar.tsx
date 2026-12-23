@@ -1,6 +1,6 @@
 import type { Project } from '@repo/shared';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, LayoutGrid, Plus, Undo2 } from 'lucide-react';
+import { ChevronDown, LayoutGrid, Undo2 } from 'lucide-react';
 import { lazy, type ReactNode, Suspense } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,6 @@ import { CoachMark } from './CoachMark';
 import { DeviceToggle } from './DeviceToggle';
 import type { useSectionSelect } from './use-section-select';
 import { useUndo } from './use-undo';
-import { useNewProjectClick } from '@/features/onboarding/NewProjectDialog';
 import { type BuilderView, ViewToggle } from './ViewToggle';
 
 // CODE-EXPORT-PLAN CE1.2: only the Code view shows these, so they load with it, not with the builder.
@@ -90,8 +89,6 @@ export function TopBar({
 }: TopBarProps) {
   const navigate = useNavigate();
   const { data: projects } = useQuery(projectsQuery());
-  // MF9.3: with the AI chat off, New project asks the owner's AI to make it (a popup).
-  const newProject = useNewProjectClick();
   const { canUndo, pending, summary, runUndo } = useUndo(project.id);
   // With the "Your AI" and "AI chat" tabs, the chat's tools sit under the tabs instead.
   const chatTabs = useChatTabs();
@@ -101,7 +98,7 @@ export function TopBar({
   const textHeight = 'h-7';
 
   const siteSwitcher = (
-    // MULTI-PROJECT M3.3: always there, so a second site is one click away.
+    // MULTI-PROJECT M3.3: always there, so another site is one click away.
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
@@ -115,12 +112,8 @@ export function TopBar({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
-        {/* New project and All projects first: they stay in reach however many projects there are. */}
-        <DropdownMenuItem asChild>
-          <Link to="/onboarding/new" onClick={newProject}>
-            <Plus aria-hidden /> New project
-          </Link>
-        </DropdownMenuItem>
+        {/* First, so it stays in reach however many projects there are. New project is on that page (you, 2026-12-23:
+            not in this menu). */}
         <DropdownMenuItem asChild>
           <Link to="/projects">
             <LayoutGrid aria-hidden /> All projects

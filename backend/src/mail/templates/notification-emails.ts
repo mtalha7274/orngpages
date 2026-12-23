@@ -119,7 +119,7 @@ export function backendAlertTemplate(
         alert.lines.map((line) => `• ${escapeHtml(line)}`).join('<br />'),
         'Something changed since your last publish, here or on Supabase. Ask your AI to fix the access rules, or change them on Supabase.',
       ],
-      cta: { label: 'Open the Supabase tab', url: pageUrl },
+      cta: { label: 'Open the Supabase page', url: pageUrl },
     });
   }
   return renderEmailLayout({
@@ -129,9 +129,9 @@ export function backendAlertTemplate(
       `This is about ${site}. ${escapeHtml(backendAlertText(alert))}`,
       alert.problem === 'paused'
         ? 'Your data is safe. Supabase pauses projects on its free plan; its paid plan never does.'
-        : 'If you deleted it yourself, you can choose another one on the Supabase tab.',
+        : 'If you deleted it yourself, you can choose another one under Integrations.',
     ],
-    cta: { label: 'Open the Supabase tab', url: pageUrl },
+    cta: { label: 'Open the Supabase page', url: pageUrl },
   });
 }
 

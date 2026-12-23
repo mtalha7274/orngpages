@@ -11,6 +11,10 @@ export const SETTINGS_PILL_FIELD =
 export const SETTING_FIELD =
   'border-separator bg-foreground/[0.02] hover:border-border dark:bg-foreground/[0.03]';
 
+/** Lines between a card's rows, inset to the rows' own padding. For rows that share a wrapper inside the card. */
+export const SETTINGS_ROWS =
+  '[&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:inset-x-4 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-foreground/[0.07]';
+
 /** One titled group of settings, like a phone's settings: the title as plain text on the panel's background (the
  * sidebar's color), then the rows together in one rounded card with a soft border and lines between them that stop
  * short of its edges. Anything that isn't a label-and-value row (a form, a panel) just sits inside the card. The
@@ -51,8 +55,7 @@ export function SettingsGroup({
         data-settings-card=""
         className={cn(
           'overflow-hidden rounded-2xl border border-foreground/[0.08] bg-card shadow-[0_1px_2px_rgb(46_53_64/0.04)] dark:shadow-none',
-          // Lines between the rows, inset to the rows' own padding.
-          '[&>*+*]:relative [&>*+*]:before:absolute [&>*+*]:before:inset-x-4 [&>*+*]:before:top-0 [&>*+*]:before:h-px [&>*+*]:before:bg-foreground/[0.07]',
+          SETTINGS_ROWS,
         )}
       >
         {children}

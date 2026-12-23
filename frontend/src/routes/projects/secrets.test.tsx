@@ -107,7 +107,7 @@ describe('secret view state', () => {
     expect(screen.queryByText(/Card payments go straight/)).not.toBeInTheDocument();
   });
 
-  it('a step on the Supabase tab opens the key it asks for; one shared with another project asks first (EB4.5)', async () => {
+  it('a step on the Supabase page opens the key it asks for; one shared with another project asks first (EB4.5)', async () => {
     const sent: unknown[] = [];
     server.use(
       http.put('*/api/v1/projects/:projectId/app/secrets/:name', async ({ request, params }) => {

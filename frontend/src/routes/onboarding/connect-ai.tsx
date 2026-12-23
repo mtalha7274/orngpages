@@ -1,7 +1,7 @@
 import { hostForClient, type McpHost, MCP_HOSTS, type McpHostId, mcpHost } from '@repo/shared/mcp';
 import { useEffect } from 'react';
 import { Link } from 'react-router';
-import { saveOwnerRequest } from '@/features/mcp/api';
+import { rememberConnecting, saveOwnerRequest } from '@/features/mcp/api';
 import { AppLogo } from '@/features/mcp/AppLogo';
 import { HostGuide } from '@/features/mcp/HostGuide';
 import { SetupLink, SetupStep } from '@/features/onboarding/SetupStep';
@@ -10,13 +10,18 @@ import { TerminalStart } from '@/features/terminal/TerminalStart';
 import { cn } from '@/lib/utils';
 
 /**
- * Right after sign-up (you, 2026-12-07; in steps since 2026-12-23): connect the AI you already use, or skip. A
+ * Connect the AI you already use: right after sign-up (you, 2026-12-07; in steps since 2026-12-23), or skip; and later,
+ * from a project or the account page, for one more app. A
  * description typed on the landing page before signing up waits here for the AI (saved to the account; it reads it with
  * `read_messages`).
  */
 export function Component() {
   const { setup, host, pickHost } = useSetupContext();
-  const { request } = setup;
+  const { request, visit } = setup;
+  const projectId = visit?.projectId;
+  useEffect(() => {
+    if (projectId) rememberConnecting(projectId);
+  }, [projectId]);
   useEffect(() => {
     if (request) void saveOwnerRequest(request).catch(() => undefined);
   }, [request]);
@@ -25,7 +30,6 @@ export function Component() {
   if (apps.length > 0) {
     return (
       <SetupStep
-        key="done"
         link={
           <SetupLink
             done
@@ -43,13 +47,13 @@ export function Component() {
       />
     );
   }
-  const skip = { label: 'Skip for now', to: setup.afterAi };
+  const skip = { label: visit ? 'Cancel' : 'Skip for now', to: setup.afterAi };
   if (host) {
-    return <Guide key={host} host={mcpHost(host)} skip={skip} />;
+    return <Guide key={host} host={mcpHost(host)} skip={skip} allProjects={!projectId} />;
   }
   return (
     <SetupStep
-      key="pick"
+      link={<SetupLink />}
       title="Connect your AI"
       line="It builds your site. You just ask."
       skip={skip}
@@ -110,7 +114,15 @@ function Apps({ onPick }: { onPick: (id: McpHostId) => void }) {
 }
 
 /** One app's guide, a step at a time. The page turns by itself once the app connects. */
-function Guide({ host, skip }: { host: McpHost; skip: { label: string; to: string } }) {
+function Guide({
+  host,
+  skip,
+  allProjects,
+}: {
+  host: McpHost;
+  skip: { label: string; to: string };
+  allProjects: boolean;
+}) {
   const { pickHost, guideAt, setGuideAt } = useSetupContext();
   // The web apps connect from their own servers, which can't reach an address on this computer (a dev run, or a fresh
   // self-hosted install): said before the owner follows the steps for nothing.
@@ -135,11 +147,10 @@ function Guide({ host, skip }: { host: McpHost; skip: { label: string; to: strin
           </>
         )
       }
-      steady
       back={{ label: 'All apps', onClick: () => pickHost(null) }}
       skip={skip}
     >
-      <HostGuide host={host} at={guideAt} onAt={setGuideAt} allProjects />
+      <HostGuide host={host} at={guideAt} onAt={setGuideAt} allProjects={allProjects} />
       <Link
         to="/help/connect-ai-tools"
         className="-mt-3 self-start text-[0.9375rem] text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"

@@ -13,7 +13,8 @@ import {
   text,
   walk,
 } from './sql-ast';
-import { asksWho, columnOf, opennessOf } from './policy-access';
+import type { Right } from './catalog';
+import { asksWho, columnOf, constantFor, opennessOf } from './policy-access';
 
 /**
  * EXTERNAL-BACKEND-PLAN EB4.1: what a database change may do, decided before it runs, from what it says. Pure: no
@@ -25,12 +26,28 @@ import { asksWho, columnOf, opennessOf } from './policy-access';
 
 export type RiskKind = 'data-loss' | 'open' | 'full-rights';
 
-/** Something the owner decides. `message` is a sentence they read. */
+/**
+ * Something the owner should know. `message` is a sentence they read. Whether they are asked first depends on what is in
+ * the database now (`at-stake.ts`, EB6.11).
+ */
 export interface Risk {
   kind: RiskKind;
   message: string;
   /** The table it's about (`public.bookings`): a yes stops counting once that changed, and lost rows are counted. */
   table?: string;
+  /** The bucket whose files it opens; `ANY_BUCKET` when the rule names none. */
+  bucket?: string;
+  /** What it opens, and to whom. */
+  opens?: { rights: Right[]; to: 'anyone' | 'signed-in' };
+}
+
+export const ANY_BUCKET = '*';
+
+/** Rights on a table a change gives browsers: with a rule that's already there, they can open its rows. */
+export interface BrowserGrant {
+  table: string;
+  role: 'anon' | 'authenticated';
+  rights: Right[];
 }
 
 export interface ChangeCheck {
@@ -39,11 +56,18 @@ export interface ChangeCheck {
   risks: Risk[];
   /** New tables in `public`. */
   createdTables: string[];
+  grants: BrowserGrant[];
+  /** Rules it takes away: one that limits the others opens rows. */
+  droppedPolicies: { table: string; name: string }[];
+  /** A table or column gets another name: then a name says nothing about which rows are behind it. */
+  renames: boolean;
 }
 
 export interface ChangeContext {
   /** The project's own functions that can write (`public.tidy`), from the catalog. */
   writingFunctions?: Iterable<string>;
+  /** The project's own functions with full rights, from the catalog: opening one later needs its whole text. */
+  fullRightsFunctions?: Iterable<string>;
 }
 
 export const MAX_SQL_LENGTH = 100_000;
@@ -120,19 +144,36 @@ create policy "Visitors manage their own rows" on ${table} for all to authentica
 class Collector {
   readonly refusals: string[] = [];
   readonly risks: Risk[] = [];
-  /** Tables this same change makes, and the columns it adds: nothing in them can be lost. */
   readonly created = new Set<string>();
+  /**
+   * Tables and columns this same change made by now: nothing in them can be lost. In order, since a table dropped and
+   * then made again was somebody's.
+   */
+  readonly fresh = new Set<string>();
   readonly addedColumns = new Set<string>();
   readonly rls = new Set<string>();
   readonly policies = new Set<string>();
   readonly grants = new Map<string, Set<string>>();
-  readonly revokedFunctions = new Set<string>();
+  readonly browserGrants: BrowserGrant[] = [];
+  readonly droppedPolicies: { table: string; name: string }[] = [];
+  renames = false;
+  /** Who may no longer call a function, and who may, by its name and argument types. */
+  readonly revokedFunctions = new Map<string, Set<string>>();
+  readonly grantedFunctions = new Map<string, Set<string>>();
+  readonly createdFunctions = new Set<string>();
   /** Functions that can write: a statement calling one does what it does. */
   readonly writing: Set<string>;
-  readonly fullRights: { name: string; full: string; trigger: boolean }[] = [];
+  readonly knownFullRights: Set<string>;
+  readonly fullRights: {
+    name: string;
+    key: string;
+    kind: 'trigger' | 'private' | 'callable';
+    asksWho: boolean;
+  }[] = [];
 
-  constructor({ writingFunctions = [] }: ChangeContext) {
+  constructor({ writingFunctions = [], fullRightsFunctions = [] }: ChangeContext) {
     this.writing = new Set(writingFunctions);
+    this.knownFullRights = new Set(fullRightsFunctions);
   }
 
   refuse(message: string): void {
@@ -140,7 +181,10 @@ class Collector {
   }
 
   risk(risk: Risk): void {
-    if (!this.risks.some((known) => known.message === risk.message)) this.risks.push(risk);
+    if (
+      !this.risks.some(({ message, bucket }) => message === risk.message && bucket === risk.bucket)
+    )
+      this.risks.push(risk);
   }
 }
 
@@ -182,21 +226,54 @@ const result = (out: Collector): ChangeCheck => ({
   createdTables: [...out.created]
     .filter((table) => table.startsWith('public.'))
     .map((table) => table.slice('public.'.length)),
+  grants: out.browserGrants,
+  droppedPolicies: out.droppedPolicies,
+  renames: out.renames,
 });
+
+const typesOf = (types: unknown[]) =>
+  types
+    .map((raw) => {
+      const type = fields(kindOf(raw)?.kind === 'TypeName' ? as(raw, 'TypeName') : raw);
+      return `${nameOf(type.names).name}${list(type.arrayBounds).length > 0 ? '[]' : ''}`;
+    })
+    .join(',');
+
+/** A function by its name and argument types: two with one name are two functions. */
+function createdKey(node: Fields): string {
+  const inputs = list(node.parameters)
+    .map((raw) => as(raw, 'FunctionParameter'))
+    .filter(({ mode }) => mode !== 'FUNC_PARAM_OUT' && mode !== 'FUNC_PARAM_TABLE');
+  return `${full(nameOf(node.funcname))}(${typesOf(inputs.map((input) => input.argType))})`;
+}
+
+/** The same for a function a grant names. Without its types, Postgres takes it only when there is one. */
+function namedKey(object: Fields): string {
+  const name = full(nameOf(object.objname));
+  return object.args_unspecified === true ? name : `${name}(${typesOf(list(object.objargs))})`;
+}
+
+const rolesFor = (known: Map<string, Set<string>>, key: string) => [
+  ...(known.get(key) ?? []),
+  ...(known.get(key.slice(0, key.indexOf('('))) ?? []),
+];
 
 function survey({ kind, node }: Statement, out: Collector): void {
   if (kind === 'CreateStmt') out.created.add(full(tableOf(node.relation)));
+  if (kind === 'RenameStmt' && ['OBJECT_TABLE', 'OBJECT_COLUMN'].includes(text(node.renameType)))
+    out.renames = true;
   if (kind === 'AlterTableStmt') {
     const table = full(tableOf(node.relation));
     for (const raw of list(node.cmds)) {
       const command = as(raw, 'AlterTableCmd');
       if (command.subtype === 'AT_EnableRowSecurity') out.rls.add(table);
-      if (command.subtype === 'AT_AddColumn') {
-        out.addedColumns.add(`${table}.${text(as(command.def, 'ColumnDef').colname)}`);
-      }
     }
   }
   if (kind === 'CreateFunctionStmt') {
+    out.createdFunctions.add(full(nameOf(node.funcname)));
+    // Rights taken before it's made say nothing about it: dropped and made again, it's open again.
+    out.revokedFunctions.delete(createdKey(node));
+    out.revokedFunctions.delete(full(nameOf(node.funcname)));
     const volatility = list(node.options)
       .map((raw) => as(raw, 'DefElem'))
       .find((option) => option.defname === 'volatility');
@@ -214,9 +291,11 @@ function survey({ kind, node }: Statement, out: Collector): void {
         out.grants.set(table, known);
       }
     }
-    if (node.objtype === 'OBJECT_FUNCTION' && node.is_grant !== true && roles.includes('public')) {
+    if (node.objtype === 'OBJECT_FUNCTION' || node.objtype === 'OBJECT_ROUTINE') {
+      const known = node.is_grant === true ? out.grantedFunctions : out.revokedFunctions;
       for (const object of list(node.objects)) {
-        out.revokedFunctions.add(full(nameOf(as(object, 'ObjectWithArgs').objname)));
+        const key = namedKey(as(object, 'ObjectWithArgs'));
+        known.set(key, new Set([...(known.get(key) ?? []), ...roles]));
       }
     }
   }
@@ -306,7 +385,11 @@ const STATEMENTS: Record<string, Check> = {
     checkInside(node.whenClause, out);
   },
   CreatePolicyStmt: checkPolicy,
-  AlterPolicyStmt: checkPolicy,
+  AlterPolicyStmt(node, out) {
+    if (!node.qual && !node.with_check)
+      out.refuse('Write the whole rule again (drop policy, create policy), so it can be checked.');
+    checkPolicy(node, out);
+  },
   GrantStmt: checkGrant,
   DropStmt: checkDrop,
   TruncateStmt(node, out) {
@@ -314,6 +397,10 @@ const STATEMENTS: Record<string, Check> = {
       const table = tableOf(raw);
       if (requireOwn(table, out)) loseRows(`Deletes every row in ${shown(table)}`, table, out);
     }
+    if (node.behavior === 'DROP_CASCADE')
+      out.refuse(
+        'Leave out CASCADE: it also empties tables this change doesn’t name. Name each table to empty.',
+      );
   },
   DeleteStmt(node, out) {
     const table = tableOf(node.relation);
@@ -388,7 +475,7 @@ function requireOwnParts(parts: unknown, type: unknown, out: Collector): void {
 }
 
 function loseRows(message: string, table: Name, out: Collector): void {
-  if (out.created.has(full(table))) return;
+  if (out.fresh.has(full(table)) && !out.renames) return;
   out.risk({ kind: 'data-loss', message: `${message}.`, table: full(table) });
 }
 
@@ -471,6 +558,8 @@ function checkCall({ schema, name }: Name, out: Collector): void {
 function checkCreateTable(node: Fields, out: Collector): void {
   const table = tableOf(node.relation);
   requireOwn(table, out);
+  // With IF NOT EXISTS, the one that's there may hold rows.
+  if (node.if_not_exists !== true) out.fresh.add(full(table));
   if (fields(node.relation).relpersistence === 't')
     out.refuse('Temporary tables are gone when the change ends. Use a normal one.');
   checkInside(
@@ -488,7 +577,7 @@ function checkAlterTable(node: Fields, out: Collector): void {
     const type = text(command.subtype);
     const column = text(command.name);
     if (type === 'AT_DropColumn') {
-      if (!out.addedColumns.has(`${full(table)}.${column}`)) {
+      if (out.renames || !out.addedColumns.has(`${full(table)}.${column}`)) {
         loseRows(
           `Deletes the column ${column} and everything in it from ${shown(table)}`,
           table,
@@ -521,6 +610,12 @@ function checkAlterTable(node: Fields, out: Collector): void {
     if (type.endsWith('RelOptions') && view && !invoker(command.def)) out.refuse(VIEW_RULE);
     checkInside(command.def, out);
     checkWrites(command.def, out);
+  }
+  // Only now: one ALTER TABLE drops first and adds after, in whatever order it's written.
+  for (const raw of list(node.cmds)) {
+    const command = as(raw, 'AlterTableCmd');
+    if (command.subtype === 'AT_AddColumn' && command.missing_ok !== true)
+      out.addedColumns.add(`${full(table)}.${text(as(command.def, 'ColumnDef').colname)}`);
   }
 }
 
@@ -572,6 +667,14 @@ async function checkFunction(node: Fields, out: Collector, statement: Statement)
     .map((entry) => text(as(entry.arg, 'VariableSetStmt').name));
   const definer = as(option('security'), 'Boolean').boolval === true;
   const trigger = nameOf(fields(node.returnType).names).name === 'trigger';
+  const asks = (value: unknown) =>
+    definer &&
+    out.fullRights.push({
+      name: shown(name),
+      key: createdKey(node),
+      kind: trigger ? 'trigger' : name.schema === 'private' ? 'private' : 'callable',
+      asksWho: looksAtVisitor(value),
+    });
   for (const setting of settings) {
     if (!['search_path', 'statement_timeout', 'timezone', 'TimeZone'].includes(setting))
       out.refuse(`A function can't set ${setting}.`);
@@ -581,12 +684,12 @@ async function checkFunction(node: Fields, out: Collector, statement: Statement)
       out.refuse(
         `${shown(name)} runs with full rights, so it needs set search_path = '' and full names (public.bookings) inside: without them someone could trick it into running other code.`,
       );
-    out.fullRights.push({ name: shown(name), full: full(name), trigger });
   }
   checkInside(node.parameters, out);
   let body: Statement[];
   if (node.sql_body) {
     checkInside(node.sql_body, out);
+    asks(node.sql_body);
     return;
   }
   if (language === 'sql') {
@@ -613,6 +716,7 @@ async function checkFunction(node: Fields, out: Collector, statement: Statement)
     );
     return;
   }
+  asks(body.map((inner) => ({ [inner.kind]: inner.node })));
   for (const inner of body) {
     if (!BODY_STATEMENTS.has(inner.kind))
       out.refuse(
@@ -622,18 +726,44 @@ async function checkFunction(node: Fields, out: Collector, statement: Statement)
   }
 }
 
+/** Whether it looks at who is calling: Supabase's sign-in functions, or a helper of the project's own in `private`. */
+function looksAtVisitor(value: unknown): boolean {
+  let found = false;
+  walk(value, (kind, node) => {
+    if (kind !== 'FuncCall') return;
+    const { schema } = nameOf(node.funcname);
+    if (schema === 'auth' || schema === 'private') found = true;
+  });
+  return found;
+}
+
+/** Supabase lets each of them call a new function in `public`, so closing one takes all three. */
+const CALLERS = ['public', 'anon', 'authenticated'];
+
+/**
+ * EB6.11: nobody is asked about a function with full rights, so what can be checked is: one that visitors can call looks
+ * at who is calling.
+ */
 function checkFullRights(out: Collector): void {
-  for (const entry of out.fullRights) {
-    const who = entry.trigger
-      ? 'It runs on its own when rows change.'
-      : entry.full.startsWith('private.')
-        ? 'Only the database itself can call it.'
-        : out.revokedFunctions.has(entry.full)
-          ? 'Only the visitors it was given to can call it.'
-          : 'Anyone can call it.';
+  for (const { name, key, kind, asksWho: checked } of out.fullRights) {
+    const revoked = new Set(rolesFor(out.revokedFunctions, key));
+    const granted = rolesFor(out.grantedFunctions, key).filter((role) => CALLERS.includes(role));
+    const closed = CALLERS.every((role) => revoked.has(role)) && granted.length === 0;
+    if (kind === 'callable' && !closed && !checked) {
+      out.refuse(
+        `${name} runs with full rights and any visitor could call it, but it never looks at who is calling. Use (select auth.uid()) in it to decide what this visitor may do, or make it private.${name}, or close it in this same change: revoke execute on function ${key} from public, anon, authenticated. Something visitors may all see (which times are free) goes in a table of its own that a trigger fills.`,
+      );
+      continue;
+    }
+    const who =
+      kind === 'trigger'
+        ? 'It runs on its own when rows change.'
+        : kind === 'private' || closed
+          ? 'Visitors can’t call it.'
+          : 'Visitors can call it; it looks at who they are.';
     out.risk({
       kind: 'full-rights',
-      message: `The database function ${entry.name} skips the access rules and can read and change everything. ${who}`,
+      message: `The database function ${name} skips the access rules and can read and change everything. ${who}`,
     });
   }
 }
@@ -668,25 +798,26 @@ function checkPolicy(node: Fields, out: Collector): void {
     : command === 'all'
       ? using
       : 'depends';
-  const open = (who: string, doing: string) =>
+  const bucket = constantFor(node.qual ?? node.with_check, 'bucket_id') ?? ANY_BUCKET;
+  const open = (to: 'anyone' | 'signed-in', rights: Right[], doing: string) =>
     out.risk({
       kind: 'open',
-      message: `${who} can ${doing}.`,
-      ...(files ? {} : { table: full(table) }),
+      message: `${to === 'anyone' ? 'Anyone, signed in or not,' : 'Every signed-in visitor'} can ${doing}.`,
+      opens: { rights, to },
+      ...(files ? { bucket } : { table: full(table) }),
     });
+  const changing: Right[] = command === 'all' ? ['update', 'delete'] : [command as Right];
   if (strangers && using !== 'signed-in') {
-    if (reads && using === 'everyone')
-      open('Anyone, signed in or not,', `see all ${what} in ${where}`);
+    if (reads && using === 'everyone') open('anyone', ['select'], `see all ${what} in ${where}`);
     if (changes && node.qual && (using === 'everyone' || !asksWho(node.qual)))
-      open('Anyone, signed in or not,', `${verb(command)} ${what} in ${where}`);
+      open('anyone', changing, `${verb(command)} ${what} in ${where}`);
   }
   if (strangers && adds && adding === 'everyone')
-    open('Anyone, signed in or not,', `add ${what} to ${where}`);
+    open('anyone', ['insert'], `add ${what} to ${where}`);
   if (!strangers || using === 'signed-in') {
-    if (reads && using !== 'depends')
-      open('Every signed-in visitor', `see all ${what} in ${where}`);
+    if (reads && using !== 'depends') open('signed-in', ['select'], `see all ${what} in ${where}`);
     if (changes && using !== 'depends')
-      open('Every signed-in visitor', `${verb(command)} all ${what} in ${where}`);
+      open('signed-in', changing, `${verb(command)} all ${what} in ${where}`);
   }
 }
 
@@ -708,7 +839,19 @@ function checkGrant(node: Fields, out: Collector): void {
       if (giving && text(as(object, 'String').sval) !== 'private')
         out.refuse('Rights on Supabase’s own schemas stay as they are.');
     } else if (type === 'OBJECT_FUNCTION' || type === 'OBJECT_ROUTINE') {
-      requireOwn(nameOf(as(object, 'ObjectWithArgs').objname), out);
+      const name = nameOf(as(object, 'ObjectWithArgs').objname);
+      requireOwn(name, out);
+      if (
+        giving &&
+        isPublic(name) &&
+        out.knownFullRights.has(full(name)) &&
+        !out.createdFunctions.has(full(name)) &&
+        roles.some((role) => CALLERS.includes(role))
+      ) {
+        out.refuse(
+          `${shown(name)} runs with full rights. To let visitors call it, write the whole function again in this change, so it can be checked.`,
+        );
+      }
     } else if (type === 'OBJECT_TABLE' || type === 'OBJECT_SEQUENCE') {
       requireOwn(tableOf(object), out);
     } else if (type !== 'OBJECT_TYPE') {
@@ -730,6 +873,12 @@ function checkGrant(node: Fields, out: Collector): void {
       out.refuse(
         'Visitors get select, insert, update and delete, each only when the app needs it. Name them: grant select, insert on public.bookings to authenticated.',
       );
+    for (const object of list(node.objects)) {
+      for (const role of roles) {
+        if (role === 'anon' || role === 'authenticated')
+          out.browserGrants.push({ table: full(tableOf(object)), role, rights: rights as Right[] });
+      }
+    }
   }
 }
 
@@ -792,6 +941,12 @@ function checkDrop(node: Fields, out: Collector): void {
     const theirs =
       (type === 'OBJECT_POLICY' && isTable(named, 'storage', 'objects')) ||
       (type === 'OBJECT_TRIGGER' && isTable(named, 'auth', 'users'));
+    if (type === 'OBJECT_POLICY') {
+      out.droppedPolicies.push({
+        table: theirs ? 'storage.objects' : full(named),
+        name: text(as(parts.at(-1), 'String').sval),
+      });
+    }
     if (theirs || !requireOwn(named, out)) continue;
     if (type === 'OBJECT_TABLE')
       loseRows(`Deletes the table ${shown(named)} and everything in it`, named, out);
@@ -805,7 +960,8 @@ function checkUpdate(node: Fields, out: Collector): void {
   checkWrites([node.targetList, node.whereClause, node.fromClause, node.withClause], out);
   if (isTable(table, 'storage', 'buckets')) {
     for (const target of targets) {
-      if (target.name === 'public') bucketAccess(target.val, 'a file bucket', out);
+      if (target.name === 'public')
+        bucketAccess(target.val, constantFor(node.whereClause, 'id'), out);
     }
     return;
   }
@@ -819,7 +975,7 @@ function checkUpdate(node: Fields, out: Collector): void {
   const fillsNew = targets.every((target) =>
     out.addedColumns.has(`${full(table)}.${text(target.name)}`),
   );
-  if (fillsEmpty || fillsNew) return;
+  if (fillsEmpty || (fillsNew && !out.renames)) return;
   loseRows(
     `Overwrites ${targets.map((target) => text(target.name)).join(', ')} in ${node.whereClause ? 'some rows' : 'every row'} of ${shown(table)}`,
     table,
@@ -827,14 +983,16 @@ function checkUpdate(node: Fields, out: Collector): void {
   );
 }
 
-function bucketAccess(value: unknown, bucket: string, out: Collector): void {
+function bucketAccess(value: unknown, bucket: string | null, out: Collector): void {
   const constant = fields(as(value, 'A_Const').boolval);
   if (kindOf(value)?.kind !== 'A_Const')
     out.refuse('Write true or false for a bucket’s public column.');
   else if (constant.boolval === true)
     out.risk({
       kind: 'open',
-      message: `Anyone with the link can open every file in ${bucket}.`,
+      message: `Anyone with the link can open every file in ${bucket ? `the bucket ${bucket}` : 'a file bucket'}.`,
+      opens: { rights: ['select'], to: 'anyone' },
+      bucket: bucket ?? ANY_BUCKET,
     });
 }
 
@@ -861,7 +1019,7 @@ function checkInsert(node: Fields, out: Collector): void {
     for (const row of rows) {
       const at = columns.indexOf('public');
       const id = text(fields(as(row[columns.indexOf('id')], 'A_Const').sval).sval);
-      if (at >= 0) bucketAccess(row[at], `the bucket ${id || 'this change makes'}`, out);
+      if (at >= 0) bucketAccess(row[at], id || null, out);
     }
     return;
   }
@@ -910,6 +1068,13 @@ async function checkSchedule(args: unknown[], out: Collector): Promise<void> {
       continue;
     }
     checkInside({ [kind]: node }, out);
+    walk({ [kind]: node }, (inner, call) => {
+      if (inner !== 'FuncCall' || !out.writing.has(full(nameOf(call.funcname)))) return;
+      out.risk({
+        kind: 'data-loss',
+        message: `On a schedule (${name}), runs the function ${shown(nameOf(call.funcname))}, which can change or delete rows.`,
+      });
+    });
     // It runs with full rights, on its own, again and again.
     walk({ [kind]: node }, (inner, statement) => {
       if (['DeleteStmt', 'UpdateStmt', 'MergeStmt'].includes(inner)) {

@@ -32,7 +32,7 @@ export function secretsPageUrl(config: AppConfigService, projectId: string): str
 
 /** EXTERNAL-BACKEND-PLAN: where the owner says yes to a change, sees their checklist and manages the connection. */
 export function backendPageUrl(config: AppConfigService, projectId: string): string {
-  return `${mcpUrls(config).issuer}/projects/${projectId}/backend`;
+  return `${mcpUrls(config).issuer}/projects/${projectId}/integrations/supabase`;
 }
 
 /**

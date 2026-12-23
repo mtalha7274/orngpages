@@ -5,6 +5,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { NEW_PROJECT_PROMPT } from '@/features/mcp/prompts';
 import { holdPromptForSignup } from '@/features/onboarding/start-from-prompt';
+import { queryKeys } from '@/lib/api/query-keys';
+import { deferred } from '@/test/deferred';
 import { server } from '@/test/msw/server';
 import { testSession } from '@/test/fixtures';
 import { getMockDb } from '@/test/msw/db';
@@ -126,7 +128,7 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     await waitFor(() => expect(app.url()).toBe('/onboarding/start'), timeout);
   });
 
-  it('goes to Supabase to approve, and says so when the owner said no there', async () => {
+  it('goes to Supabase to approve, and comes back to the same step, which finishes it (EB6.15)', async () => {
     signIn(['mcp', 'supabase'], false);
     withSupabase();
     const assign = vi.fn<(url: string) => void>();
@@ -137,14 +139,92 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
         HttpResponse.json({ url: 'https://api.supabase.com/v1/oauth/authorize?state=s' }),
       ),
     );
-    renderApp('/onboarding/supabase?cancelled');
-    expect(await screen.findByText(/wasn’t approved/, undefined, timeout)).toBeVisible();
-    fireEvent.click(await screen.findByRole('button', { name: 'Connect Supabase' }));
+    renderApp('/onboarding/supabase');
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Supabase' }, timeout));
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith('https://api.supabase.com/v1/oauth/authorize?state=s'),
     );
-    expect(sessionStorage.getItem('supabase-connect-from')).toBe('setup');
     vi.unstubAllGlobals();
+    cleanup();
+
+    // Approved there.
+    const answered = deferred();
+    const sent: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/integrations/supabase/callback', async ({ request }) => {
+        sent.push(await request.json());
+        await answered.promise;
+        withSupabase([ACME]);
+        return HttpResponse.json({
+          projectId: null,
+          returnTo: 'onboarding',
+          outcome: 'connected',
+        });
+      }),
+    );
+    const state = 's'.repeat(32);
+    const app = renderApp(`/connect/supabase/callback?code=abc&state=${state}`);
+    expect(
+      await screen.findByRole('button', { name: 'Connecting Supabase' }, timeout),
+    ).toBeDisabled();
+    // The code is gone from the address.
+    expect(app.url()).toBe('/onboarding/supabase');
+    expect(screen.getByRole('heading', { name: 'Connect Supabase' })).toBeInTheDocument();
+    answered.resolve();
+    expect(
+      await screen.findByRole('heading', { name: 'Supabase is connected' }, timeout),
+    ).toBeInTheDocument();
+    expect(sent).toEqual([{ state, code: 'abc' }]);
+  });
+
+  it('says so when the owner said no on Supabase', async () => {
+    signIn(['mcp', 'supabase'], false);
+    withSupabase();
+    sessionStorage.setItem('supabase-connect-from', '/onboarding/supabase');
+    server.use(
+      http.post('*/api/v1/integrations/supabase/callback', () =>
+        HttpResponse.json({ projectId: null, returnTo: 'onboarding', outcome: 'cancelled' }),
+      ),
+    );
+    renderApp(`/connect/supabase/callback?error=access_denied&state=${'s'.repeat(32)}`);
+    expect(await screen.findByText(/wasn’t approved/, undefined, timeout)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Connect Supabase' })).toBeEnabled();
+  });
+
+  it('from a project: the same steps for one more app, waiting for a new one, and back (you, 2026-12-23)', async () => {
+    signIn(['mcp', 'supabase'], false);
+    withSupabase();
+    let connections = [CLAUDE];
+    const connecting: unknown[] = [];
+    server.use(
+      http.get('*/api/v1/mcp-connections', () => HttpResponse.json({ connections })),
+      http.post('*/api/v1/mcp-connections/connecting', async ({ request }) => {
+        connecting.push(await request.json());
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const app = renderApp('/onboarding/connect?project=project-1');
+    // Claude is connected already: that's no reason to say it's done.
+    await screen.findByRole('heading', { name: 'Connect your AI' }, timeout);
+    expect(screen.queryByRole('navigation', { name: 'Setup progress' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Cancel' })).toHaveAttribute(
+      'href',
+      '/projects/project-1',
+    );
+    await waitFor(() => expect(connecting).toEqual([{ projectId: 'project-1' }]));
+    fireEvent.click(screen.getByRole('button', { name: /^ChatGPT$/ }));
+    expect(
+      await screen.findByRole('heading', { name: 'Connect ChatGPT' }, timeout),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/all projects/)).toBeNull();
+
+    connections = [CLAUDE, { ...CLAUDE, id: 'new', appName: 'ChatGPT' }];
+    await app.queryClient.invalidateQueries({ queryKey: queryKeys.mcpConnections() });
+    await screen.findByRole('heading', { name: 'ChatGPT is connected' }, timeout);
+    expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute(
+      'href',
+      '/projects/project-1',
+    );
   });
 
   it('a second tab that follows the sign-up gets the steps too, and makes no project', async () => {

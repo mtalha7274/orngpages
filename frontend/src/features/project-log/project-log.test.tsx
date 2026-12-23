@@ -2,10 +2,12 @@ import type { Project } from '@repo/shared';
 import type { LogEntryDto, LogPageDto } from '@repo/shared/mcp';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import { Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProject, testSession } from '@/test/fixtures';
 import { server } from '@/test/msw/server';
 import { renderWithProviders } from '@/test/render';
+import { queryKeys } from '@/lib/api/query-keys';
 import { useLiveStore } from '@/features/agent/live-store';
 import { groupEntries, ProjectLogPanel } from './ProjectLogPanel';
 
@@ -85,6 +87,36 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     expect(screen.queryByRole('list', { name: 'At work' })).not.toBeInTheDocument();
   });
 
+  it('keeps the bar with the connected apps above what scrolls (you, 2026-12-23)', async () => {
+    serve({ connections: claude, entries: [entry({ text: 'The home page is ready.' })] });
+    renderWithProviders(<ProjectLogPanel projectId="project-1" lead={<p>Your site</p>} />, {
+      session: testSession,
+    });
+    const scrolling = (await screen.findByText('The home page is ready.')).closest(
+      '.overflow-y-auto',
+    );
+    expect(scrolling).toContainElement(screen.getByText('Your site'));
+    expect(scrolling).not.toContainElement(screen.getByText(changesFrom('Claude')));
+    expect(scrolling).not.toContainElement(screen.getByRole('button', { name: 'Download log' }));
+  });
+
+  it('keeps the log on screen when a refresh fails', async () => {
+    serve({ connections: claude, entries: [entry({ text: 'The home page is ready.' })] });
+    const { queryClient } = renderWithProviders(<ProjectLogPanel projectId="project-1" />, {
+      session: testSession,
+    });
+    await screen.findByText('The home page is ready.');
+    server.use(
+      http.get('*/api/v1/projects/:projectId/log', () => HttpResponse.json({}, { status: 500 })),
+    );
+    await queryClient.invalidateQueries({ queryKey: queryKeys.projectLog('project-1') });
+    await waitFor(() =>
+      expect(queryClient.getQueryState(queryKeys.projectLog('project-1'))?.status).toBe('error'),
+    );
+    expect(screen.getByText('The home page is ready.')).toBeInTheDocument();
+    expect(screen.getByText(changesFrom('Claude'))).toBeInTheDocument();
+  });
+
   it("shows the owner's message queued, with Send now for the line to paste, then read", async () => {
     serve({
       connections: claude,
@@ -142,7 +174,7 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     expect(await screen.findByText('Waits for your yes')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Look at it' })).toHaveAttribute(
       'href',
-      '/projects/project-1/backend',
+      '/projects/project-1/integrations/supabase',
     );
   });
 
@@ -436,16 +468,18 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     serve({
       connections: [...claude, { grantId: 'g2', clientName: 'Cursor', lastUsedAt: null }],
     });
-    const onToggleAnother = vi.fn<() => void>();
     renderWithProviders(
-      <ProjectLogPanel projectId="project-1" onToggleAnother={onToggleAnother} />,
+      <Routes>
+        <Route path="/" element={<ProjectLogPanel projectId="project-1" connectPath="/steps" />} />
+        <Route path="/steps" element="The steps" />
+      </Routes>,
       { session: testSession },
     );
     expect(await screen.findByText(changesFrom('Claude, Cursor'))).toBeInTheDocument();
     expect(screen.getByTitle('Claude')).toBeInTheDocument();
     expect(screen.getByTitle('Cursor')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Connect another AI' }));
-    expect(onToggleAnother).toHaveBeenCalledOnce();
+    expect(await screen.findByText('The steps')).toBeInTheDocument();
   });
 
   it('two apps at once: each on its own line at the bottom, and each keeps its own work line (MF4.14)', async () => {

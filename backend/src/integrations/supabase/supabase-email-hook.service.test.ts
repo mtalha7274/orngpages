@@ -67,6 +67,17 @@ describe('Supabase’s sign-in emails, sent by us (EB6.3)', () => {
     expect(mailsOf(hook('mfa_factor_enrolled_notification'))).toEqual([]);
   });
 
+  it('says which site wrote, and why (EB6.13)', () => {
+    const mail = { appName: 'Notes', url: 'https://notes.orng.site/a', code: null };
+    const confirm = visitorAuthEmail({ ...mail, kind: 'confirm', host: 'notes.orng.site' });
+    const why = 'You get this email because this address was used on Notes (notes.orng.site).';
+    expect(confirm.html).toContain(why);
+    expect(confirm.text).toContain(why);
+    expect(visitorAuthEmail({ ...mail, kind: 'invite' }).text).toContain(
+      'You get this email because someone at Notes invited this address.',
+    );
+  });
+
   it('carries the app’s name, and never lets it write markup', () => {
     const { subject, html, text } = visitorAuthEmail({
       kind: 'sign-in',

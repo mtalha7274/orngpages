@@ -19,6 +19,9 @@ import { fetchLogAttachment, saveLogAttachmentToSite } from './api';
 const fileKey = (projectId: string, attachmentId: string, size: 'preview' | 'original') =>
   [...queryKeys.projectLog(projectId), 'file', attachmentId, size] as const;
 
+/** Addresses about to be let go: React may run an effect twice, and one let go in between never loads again. */
+const letGo = new Map<string, ReturnType<typeof setTimeout>>();
+
 /**
  * YOUR-AI-PLAN YA1.2: an attachment's picture as an object URL. The file is private (the API takes the sign-in as a
  * header, not a cookie), so it's fetched rather than linked; null while it loads or once it expired.
@@ -37,12 +40,20 @@ export function useAttachmentUrl(
   });
   const blob = query.data ?? null;
   const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url);
-    },
-    [url],
-  );
+  useEffect(() => {
+    if (!url) return undefined;
+    clearTimeout(letGo.get(url));
+    letGo.delete(url);
+    return () => {
+      letGo.set(
+        url,
+        setTimeout(() => {
+          letGo.delete(url);
+          URL.revokeObjectURL(url);
+        }, 1_000),
+      );
+    };
+  }, [url]);
   return {
     url,
     loading: query.isLoading,

@@ -8,7 +8,7 @@ const ACTIONS = [
 ] as const;
 
 /** The same people on one line: "See", then "Add, change, delete". */
-function lines(row: TableAccess): { doing: string; who: Audience }[] {
+export function accessLines(row: TableAccess): { doing: string; who: Audience }[] {
   const byWho = new Map<Audience, string[]>();
   for (const [key, word] of ACTIONS) {
     byWho.set(row[key], [...(byWho.get(row[key]) ?? []), word]);
@@ -27,7 +27,7 @@ export function AccessList({ access }: { access: readonly TableAccess[] }) {
         <li key={row.table} className="flex flex-col gap-1">
           <span className="text-[13px] font-medium">{row.table.replaceAll('_', ' ')}</span>
           <dl className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-            {lines(row).map(({ doing, who }) => (
+            {accessLines(row).map(({ doing, who }) => (
               <div key={who} className="contents">
                 <dt>{doing}</dt>
                 <dd className="text-foreground/80">{AUDIENCE_WORDS[who]}</dd>

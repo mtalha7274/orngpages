@@ -17,7 +17,6 @@ import { InlineError } from '@/components/common/InlineError';
 import { SettingRow, SettingsGroup } from '@/components/common/SettingsLayout';
 import { StatusPill, type StatusTone } from '@/components/common/StatusPill';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatExactTime, formatRelativeTime } from '@/features/agent/format-time';
 import {
   backendChangesQuery,
@@ -25,33 +24,45 @@ import {
   backendOverviewQuery,
   backendQuery,
   useCheckBackend,
-  useConnectSupabase,
   useDisconnectBackend,
   useWakeBackend,
 } from '@/features/backend/api';
 import { AccessList } from '@/features/backend/AccessList';
+import { useConnectSupabase } from '@/features/backend/connect';
 import { ChangeRequest } from '@/features/backend/ChangeRequest';
 import {
-  Card,
   ChooseProject,
+  ConnectCard,
   ConnectIntro,
   Problem,
   Starting,
 } from '@/features/backend/ConnectSteps';
+import { OverviewSkeleton, useKeepShape } from '@/features/backend/OverviewSkeleton';
 import { OwnerStep } from '@/features/backend/OwnerStep';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
-import { FUNCTION_STATE_WORDS, functionWords } from '@/features/backend/words';
+import {
+  BACKEND_STATUS_WORDS,
+  FUNCTION_STATE_WORDS,
+  functionWords,
+} from '@/features/backend/words';
 import { askOwner, can } from '@/features/projects/access';
 import { useProject } from '@/features/projects/use-project';
 import { toast } from '@/lib/toast';
 
 const RECENT = 8;
 
-/** EXTERNAL-BACKEND-PLAN EB6.1: a project's Supabase tab: its owner's own Supabase, in every state it can be in. */
+/** EXTERNAL-BACKEND-PLAN EB6.1: Integrations → Supabase: the owner's own Supabase, in every state it can be in. */
 export function Component() {
   const project = useProject();
   const state = useQuery(backendQuery(project.id));
   const [choosing, setChoosing] = useState(false);
+  // EB6.15: a project that started while the owner watched stays on "Setting up" until what's in it is loaded.
+  const [watched, setWatched] = useState(false);
+  const status = state.data?.backend?.status;
+  if (status === 'starting' && !watched) setWatched(true);
+  const linking = watched && status === 'ready' && can(project, 'code');
+  const overview = useQuery({ ...backendOverviewQuery(project.id), enabled: linking });
+  const changes = useQuery({ ...backendChangesQuery(project.id), enabled: linking });
   if (state.isPending) return <FullPageSpinner />;
   if (state.isError) {
     return (
@@ -62,7 +73,14 @@ export function Component() {
   }
   const { backend, canManage, available, blocked, connections } = state.data;
   if (backend && !(choosing && (backend.status === 'gone' || backend.status === 'failed'))) {
-    if (backend.status === 'starting') return <Starting name={backend.name} />;
+    const loading = linking && (overview.isPending || changes.isPending);
+    if (backend.status === 'starting' || loading) {
+      return (
+        <ConnectCard step="starting">
+          <Starting name={backend.name} linking={loading} />
+        </ConnectCard>
+      );
+    }
     return (
       <Connected project={project} state={state.data} backend={backend} onChoose={setChoosing} />
     );
@@ -78,33 +96,28 @@ export function Component() {
     );
   }
   if (blocked) return <Plain title="Supabase can’t be connected here">{blocked}</Plain>;
-  return connections.some((row) => row.status === 'ok') ? (
-    <ChooseProject project={project} returnTo="dashboard" connections={connections} />
-  ) : (
-    <ConnectIntro project={project} returnTo="dashboard" />
+  const approved = connections.some((row) => row.status === 'ok');
+  return (
+    <ConnectCard step={approved ? 'choose' : 'intro'}>
+      {approved ? (
+        <ChooseProject project={project} returnTo="dashboard" connections={connections} />
+      ) : (
+        <ConnectIntro project={project} returnTo="dashboard" />
+      )}
+    </ConnectCard>
   );
 }
 
 function Plain({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card>
+    <ConnectCard step="plain">
       <div className="flex flex-col gap-1.5">
         <p className="text-base font-semibold tracking-tight">{title}</p>
         <p className="text-[15px] text-pretty text-muted-foreground">{children}</p>
       </div>
-    </Card>
+    </ConnectCard>
   );
 }
-
-const STATUS: Record<BackendStatus, { label: string; tone: StatusTone }> = {
-  starting: { label: 'Starting', tone: 'info' },
-  ready: { label: 'Working', tone: 'success' },
-  paused: { label: 'Paused', tone: 'warning' },
-  revoked: { label: 'Reconnect needed', tone: 'warning' },
-  unreachable: { label: 'Not answering', tone: 'warning' },
-  gone: { label: 'Gone', tone: 'danger' },
-  failed: { label: 'Didn’t start', tone: 'danger' },
-};
 
 function Connected({
   project,
@@ -121,15 +134,21 @@ function Connected({
   const overview = useQuery({ ...backendOverviewQuery(project.id), enabled: seesCode });
   const changes = useQuery({ ...backendChangesQuery(project.id), enabled: seesCode });
   const [disconnecting, setDisconnecting] = useState(false);
-  const status = STATUS[backend.status];
+  const status = BACKEND_STATUS_WORDS[backend.status];
   const all = changes.data?.changes ?? [];
   const open = all.filter((row) => row.status === 'waiting' || row.status === 'running');
   const past = all.filter((row) => !open.includes(row)).slice(0, RECENT);
   const steps = overview.data?.steps ?? [];
-  const now = overview.data?.now ?? null;
+  // EB6.14: what was shown stays when Supabase doesn't answer a later look; its changes come in place.
+  const latest = overview.data?.now ?? null;
+  const [shown, setShown] = useState(latest);
+  if (latest && latest !== shown) setShown(latest);
+  const now = latest ?? shown;
+  useKeepShape(project.id, latest);
+  const loading = seesCode && (overview.isPending || changes.isPending);
 
   return (
-    <div className="@container flex min-w-0 flex-col">
+    <div className="@container flex min-w-0 flex-col motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in-0">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-3 px-9 pt-6 @lg:px-12">
         <SupabaseMark className="size-8" />
         <div className="flex min-w-0 flex-1 basis-40 flex-col">
@@ -179,7 +198,7 @@ function Connected({
           ))}
         </SettingsGroup>
       )}
-      {steps.length > 0 && (
+      {!loading && steps.length > 0 && (
         <SettingsGroup
           id="needs-you"
           title="Needs you"
@@ -193,16 +212,11 @@ function Connected({
 
       {seesCode && backend.status === 'ready' && (
         <>
-          {overview.isPending ? (
-            <div className="flex flex-col gap-3 px-9 pt-9 @lg:px-12" aria-busy="true">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-28 w-full rounded-2xl" />
-            </div>
-          ) : now ? (
-            <WhatsThere now={now} />
-          ) : (
+          {!loading && !latest && (
             <Note>
-              Supabase didn’t answer just now, so its tables and functions aren’t shown.{' '}
+              {now
+                ? 'Supabase didn’t answer just now, so this may be out of date.'
+                : 'Supabase didn’t answer just now, so its tables and functions aren’t shown.'}{' '}
               <button
                 type="button"
                 className="underline underline-offset-2"
@@ -212,10 +226,11 @@ function Connected({
               </button>
             </Note>
           )}
+          {loading ? <OverviewSkeleton projectId={project.id} /> : now && <WhatsThere now={now} />}
         </>
       )}
 
-      {past.length > 0 && (
+      {!loading && past.length > 0 && (
         <SettingsGroup id="changes" title="Recent changes">
           {past.map((change) => (
             <PastChange key={change.id} change={change} />
@@ -418,6 +433,14 @@ function PastChange({ change }: { change: BackendChange }) {
           {formatRelativeTime(change.appliedAt ?? change.createdAt)}
           {change.error && ` · ${change.error}`}
         </span>
+        {/* It ran without a question, so what it can do is said here (EB6.11). */}
+        {change.status === 'applied' &&
+          !change.asked &&
+          change.risks.map((risk) => (
+            <span key={risk} className="text-xs text-pretty text-muted-foreground">
+              {risk}
+            </span>
+          ))}
       </div>
       {state && <StatusPill tone={state.tone}>{state.label}</StatusPill>}
     </div>

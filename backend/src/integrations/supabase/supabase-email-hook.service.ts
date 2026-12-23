@@ -153,11 +153,13 @@ export class SupabaseEmailHookService {
               to: mail.to,
               fromName: project.name,
               from: this.config.get('mail').APP_EMAIL_FROM,
-              // Like every app email: an answer goes to the owner.
-              replyTo: ownerEmail,
+              // EB6.13: only the notices ask for an answer. On a link or a code, an answer going to somebody's
+              // personal address is what phishing looks like, to a spam filter.
+              ...(NOTICES.has(mail.kind) ? { replyTo: ownerEmail } : {}),
               ...visitorAuthEmail({
                 kind: mail.kind,
                 appName: project.name,
+                host: site ? new URL(site).host : null,
                 ...ways(mail, methods, backend.ref, hook, site),
               }),
             }),

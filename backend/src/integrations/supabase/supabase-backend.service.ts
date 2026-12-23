@@ -12,6 +12,7 @@ import {
   type ConnectedBackend,
   type FinishBackendConnect,
   type ProjectBackendState,
+  type RegionGroup,
   REPLACEABLE_BACKEND_STATUSES,
   type SupabaseAccount,
   supabaseDashboardUrl,
@@ -50,6 +51,9 @@ const SERVICES_GRACE_MS = 5 * 60_000;
 const CHOOSE_LOCK_SECONDS = 120;
 /** Our publishable key, when the project has none. */
 const KEY_NAME = 'default';
+/** An AI's call waits this long for a new Supabase project before it hears "not yet" (EB6.12). */
+const AI_WAIT_MS = 25_000;
+const AI_LOOKS_EVERY_MS = 2_500;
 
 const PAUSED = new Set(['INACTIVE', 'PAUSING', 'PAUSE_FAILED']);
 const GONE = new Set(['REMOVED', 'GOING_DOWN']);
@@ -107,6 +111,8 @@ const notConnected = () =>
 @Injectable()
 export class SupabaseBackendService {
   private readonly logger = new Logger('supabase');
+  /** Shorter in tests. */
+  aiWaitMs = AI_WAIT_MS;
 
   constructor(
     private readonly app: SupabaseAppService,
@@ -133,7 +139,7 @@ export class SupabaseBackendService {
     return this.backends.findOne({ where: { projectId } });
   }
 
-  // --- The Supabase tab ---------------------------------------------------------------------------------------------
+  // --- The Supabase page ---------------------------------------------------------------------------------------------
 
   async state(
     project: ProjectEntity,
@@ -458,6 +464,52 @@ export class SupabaseBackendService {
     } finally {
       await this.redis.del(lock);
     }
+  }
+
+  /** The approval a new Supabase project is made with when nobody picks one: the newest that works. */
+  async approval(userId: string): Promise<SupabaseConnectionEntity | null> {
+    return (await this.connections.list(userId)).findLast((row) => row.status === 'ok') ?? null;
+  }
+
+  /**
+   * EB6.12: the owner's AI makes the Supabase project itself, in the account the owner approved. `cost`: nothing was
+   * made, because Supabase would bill the owner for it and nobody asked them yet.
+   */
+  async make(
+    project: ProjectEntity,
+    connection: SupabaseConnectionEntity,
+    input: { near: RegionGroup; agreedToCost: boolean },
+  ): Promise<'made' | 'cost'> {
+    const options = await this.options(project, connection.id);
+    if (options.freePlan !== true && !input.agreedToCost) return 'cost';
+    const region =
+      options.regions.find((row) => row.id === `group:${input.near}`) ??
+      options.regions.find((row) => row.recommended) ??
+      options.regions[0];
+    if (!region) throw toBackendError(new SupabaseApiError('refused', 'no region has room.'));
+    await this.choose(project, {
+      mode: 'new',
+      connectionId: connection.id,
+      name: project.name.trim().slice(0, 60) || 'App',
+      region: region.id,
+    });
+    return 'made';
+  }
+
+  /** Follows a project that's starting, for as long as an AI's call may take. */
+  async waitWhileStarting(projectId: string): Promise<void> {
+    const until = Date.now() + this.aiWaitMs;
+    /* eslint-disable no-await-in-loop -- looks again every few seconds */
+    for (;;) {
+      const backend = await this.find(projectId);
+      if (backend?.status !== 'starting') return;
+      if ((await this.check(backend)).status !== 'starting') return;
+      if (Date.now() + AI_LOOKS_EVERY_MS > until) return;
+      await new Promise((resolve) => {
+        setTimeout(resolve, AI_LOOKS_EVERY_MS);
+      });
+    }
+    /* eslint-enable no-await-in-loop */
   }
 
   private create(

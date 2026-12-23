@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { SecretNameSchema } from '../app/api';
 
 /**
- * EXTERNAL-BACKEND-PLAN EB4: changes to an owner's Supabase as the Supabase tab shows them, the owner's yes or no, and
+ * EXTERNAL-BACKEND-PLAN EB4: changes to an owner's Supabase as the Supabase page shows them, the owner's yes or no, and
  * "who can see what" in words.
  */
 
@@ -38,6 +38,8 @@ export const BackendChangeSchema = z.object({
   status: BackendChangeStatusSchema,
   /** Why it needs the owner's yes, one plain sentence each. */
   risks: z.array(z.string()),
+  /** The owner answered a question about it; otherwise it ran by itself (EB6.11). */
+  asked: z.boolean(),
   /** What a yes runs, to the letter. */
   sha256: z.string(),
   sql: z.string().nullable(),

@@ -18,7 +18,8 @@ export const CAPABILITY_UI: Record<CapabilityId, { icon: LucideIcon; path?: stri
   leads: { icon: Inbox, path: 'contacts' },
   analytics: { icon: ChartLine, path: 'analytics' },
   seo: { icon: Search, path: 'seo' },
-  chatbot: { icon: MessageCircle, path: 'chatbot' },
+  // Under Integrations (EB6.17), so no tab of its own.
+  chatbot: { icon: MessageCircle },
   database: { icon: Database, path: 'database' },
   users: { icon: Users, path: 'users' },
   files: { icon: FolderOpen, path: 'files' },

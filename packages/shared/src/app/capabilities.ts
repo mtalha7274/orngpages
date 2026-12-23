@@ -84,7 +84,8 @@ export const CAPABILITIES: Record<CapabilityId, CapabilityInfo> = {
       "Search titles and descriptions per page (site.json), share images, structured data, the sitemap and robots.txt are handled by the platform from site.json and the business details. Keep every page's title and description specific to that page and business.",
   },
   // ORNGBOT-CONNECT-PLAN OC2.7: the owner's own OrngBot, connected by signing in there; the agent can't turn it on.
-  // Called "AI" until AI-KEYS-PLAN AK1 gave that name to AI inside the app.
+  // Called "AI" until AI-KEYS-PLAN AK1 gave that name to AI inside the app. Not offered as a capability since
+  // 2026-12-23 (`INTEGRATION_CAPABILITIES`).
   chatbot: {
     id: 'chatbot',
     label: 'Chatbot',
@@ -101,7 +102,7 @@ export const CAPABILITIES: Record<CapabilityId, CapabilityInfo> = {
       'customer service',
     ],
     requires: [],
-    forAgent: `A chat popup on the live site answering visitors from its pages, from the owner’s own ${ASSISTANT_PRODUCT_NAME} account. You can’t turn it on: when the owner asks for a chatbot, tell them to use “Connect ${ASSISTANT_PRODUCT_NAME}” in the project’s Chatbot tab and approve it there. Nothing to build. For AI inside the app use ai instead.`,
+    forAgent: `The chat popup from the owner’s own ${ASSISTANT_PRODUCT_NAME} account, connected under Integrations. Nothing to build.`,
   },
   database: {
     id: 'database',
@@ -182,6 +183,16 @@ export const CAPABILITIES: Record<CapabilityId, CapabilityInfo> = {
  */
 export const RETIRED_CAPABILITIES: readonly CapabilityId[] = ['store'];
 
+/**
+ * EXTERNAL-BACKEND-PLAN EB6.17 (you, 2026-12-23): the chatbot is the owner's own account elsewhere, so it lives under
+ * the project's Integrations beside Supabase and GitHub and is never offered as a capability. A connected project still
+ * carries the id: it says the chat is on the site.
+ */
+export const INTEGRATION_CAPABILITIES: readonly CapabilityId[] = ['chatbot'];
+
+/** What an AI is told about the chatbot: it can't connect one, only say where the owner does. */
+export const CHATBOT_NOTE = `A chatbot on the site (a chat popup that answers visitors from its pages) isn't a capability: it's the owner's own ${ASSISTANT_PRODUCT_NAME} account, which only they can connect, under Integrations in the project. When they ask for one, tell them that; there is nothing to build. For AI inside the app use ai instead.`;
+
 /** EXTERNAL-BACKEND-PLAN EB8: the capabilities our own backend is, which the owner's Supabase does instead while the
  * `builtInBackend` feature is off. */
 export const BUILT_IN_BACKEND: ReadonlySet<CapabilityId> = new Set(['database', 'users', 'files']);
@@ -198,10 +209,12 @@ export function usesBuiltInBackend(project: {
   );
 }
 
-/** What a project may see and turn on: everything but the retired. (`enabled` is kept for callers; it no longer
- * brings a retired one back.) */
+/** What a project may see and turn on: everything but the retired and the integrations. (`enabled` is kept for callers;
+ * it no longer brings a retired one back.) */
 export function offeredCapabilities(_enabled: readonly CapabilityId[] = []): CapabilityId[] {
-  return CAPABILITY_IDS.filter((id) => !RETIRED_CAPABILITIES.includes(id));
+  return CAPABILITY_IDS.filter(
+    (id) => !RETIRED_CAPABILITIES.includes(id) && !INTEGRATION_CAPABILITIES.includes(id),
+  );
 }
 
 /** The capabilities plus everything they need, in catalog order. */
@@ -258,5 +271,6 @@ export function capabilitiesNote(
     '## Project capabilities',
     'Pages and styling always work. Everything else is a capability, off until turned on. When the request needs one that is off, call enable_capability first (it turns on what it requires too), then build with it. Turn on only what the requested features need: a brochure site with a contact form needs only leads.',
     ...offeredCapabilities(enabled).map(line),
+    CHATBOT_NOTE,
   ].join('\n');
 }

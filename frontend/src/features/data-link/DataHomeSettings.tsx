@@ -34,28 +34,29 @@ export function linkedSummary(result: DataLinkResult, homeName: string): string 
 
 /**
  * SHARED-DATA-PLAN SD6: Settings, Data. Whether this project uses its own data or another project's (a staff dashboard
- * on a booking app's records, for example), and switching between the two.
+ * on a booking app's records, for example), and switching between the two. SD10: with our own database off, only for
+ * projects already linked; nothing shows until that's known.
  */
 export function DataHomeSettings({ projectId }: { projectId: string }) {
   const query = useQuery(dataHomeQuery(projectId));
   // What the last link changed: shown after the section switches to "Uses the data of …".
   const [notice, setNotice] = useState<string | null>(null);
+  const { data } = query;
+  if (!data ? !query.isError : !data.offered && !data.home && data.linked.length === 0) return null;
   return (
     <SettingsGroup
       id="data"
       title="Data"
       description="Two projects in your account can share one set of data: the same records, visitor accounts and files, on two sites."
     >
-      {query.isPending ? (
-        <p className="px-4 py-3.5 text-[13px] text-muted-foreground">Loading…</p>
-      ) : query.isError ? (
+      {query.isError ? (
         <div className="px-4 py-3.5">
           <InlineError message="Data settings didn't load." onRetry={() => void query.refetch()} />
         </div>
-      ) : query.data.home ? (
-        <Linked projectId={projectId} home={query.data.home} onUnlinked={() => setNotice(null)} />
+      ) : data?.home ? (
+        <Linked projectId={projectId} home={data.home} onUnlinked={() => setNotice(null)} />
       ) : (
-        <Own projectId={projectId} state={query.data} onLinked={setNotice} />
+        data && <Own projectId={projectId} state={data} onLinked={setNotice} />
       )}
       {notice && (
         <output className="block px-4 pb-3.5 text-xs text-muted-foreground">{notice}</output>
@@ -133,51 +134,53 @@ function Own({
           </ul>
         </SettingRow>
       )}
-      <SettingRow label="Use another project's data" description={SHARED} layout="stacked">
-        <div className="flex flex-col gap-2.5 text-[13px]">
-          {state.blocked ? (
-            <p className="text-muted-foreground">{state.blocked}</p>
-          ) : state.candidates.length === 0 ? (
-            <p className="text-muted-foreground">
-              No other project in your account has data to share yet.
-            </p>
-          ) : (
-            <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
-              <label className="sr-only" htmlFor="data-home-choice">
-                Project whose data to use
-              </label>
-              <select
-                id="data-home-choice"
-                value={choice}
-                onChange={(event) => {
-                  setChoice(event.target.value);
-                }}
-                className="h-8 rounded-full border border-foreground/10 bg-neutral-button px-3 text-foreground outline-none focus-visible:border-ring @md:flex-1"
-              >
-                <option value="">Choose a project…</option>
-                {state.candidates.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.name}
-                  </option>
-                ))}
-              </select>
-              <Button
-                type="button"
-                size="sm"
-                disabled={!chosen || link.isPending}
-                onClick={() => setConfirm(true)}
-              >
-                Use this project's data
-              </Button>
-            </div>
-          )}
-          {link.isError && (
-            <p role="alert" className="text-xs text-destructive">
-              {message(link.error)}
-            </p>
-          )}
-        </div>
-      </SettingRow>
+      {state.offered && (
+        <SettingRow label="Use another project's data" description={SHARED} layout="stacked">
+          <div className="flex flex-col gap-2.5 text-[13px]">
+            {state.blocked ? (
+              <p className="text-muted-foreground">{state.blocked}</p>
+            ) : state.candidates.length === 0 ? (
+              <p className="text-muted-foreground">
+                No other project in your account has data to share yet.
+              </p>
+            ) : (
+              <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
+                <label className="sr-only" htmlFor="data-home-choice">
+                  Project whose data to use
+                </label>
+                <select
+                  id="data-home-choice"
+                  value={choice}
+                  onChange={(event) => {
+                    setChoice(event.target.value);
+                  }}
+                  className="h-8 rounded-full border border-foreground/10 bg-neutral-button px-3 text-foreground outline-none focus-visible:border-ring @md:flex-1"
+                >
+                  <option value="">Choose a project…</option>
+                  {state.candidates.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!chosen || link.isPending}
+                  onClick={() => setConfirm(true)}
+                >
+                  Use this project's data
+                </Button>
+              </div>
+            )}
+            {link.isError && (
+              <p role="alert" className="text-xs text-destructive">
+                {message(link.error)}
+              </p>
+            )}
+          </div>
+        </SettingRow>
+      )}
       <ConfirmDialog
         open={confirm}
         onOpenChange={setConfirm}

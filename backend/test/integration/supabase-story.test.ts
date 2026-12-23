@@ -193,7 +193,7 @@ describe('an app on the owner’s Supabase, start to end (EB7.1)', () => {
       subject: 'Confirm your email for Notes',
     });
 
-    // Payments: the owner's keys, their yes, then the webhook. And a reminder every evening.
+    // Payments: the owner's keys, then the webhook. And a reminder every evening.
     await does('add_owner_steps', {
       steps: [
         {
@@ -235,8 +235,10 @@ describe('an app on the owner’s Supabase, start to end (EB7.1)', () => {
         .send({ value: `value-of-${name}` })
         .expect(200);
     }
-    expect(await does('deploy_function', webhook)).toMatchObject({ status: 'waiting' });
-    await world.answer(await world.waiting(), true).expect(200);
+    expect(await does('deploy_function', webhook)).toMatchObject({
+      status: 'applied',
+      goodToKnow: [expect.any(String), expect.stringContaining('STRIPE_SECRET_KEY')],
+    });
     expect(
       await does('deploy_function', {
         name: 'send-reminder',
@@ -289,6 +291,10 @@ describe('an app on the owner’s Supabase, start to end (EB7.1)', () => {
 
   it('refuses what would open the data, whoever asks for it', async () => {
     await addTable();
+    await world.database.as(
+      ANN,
+      `insert into public.bookings (day, seats) values ('2027-01-05', 2)`,
+    );
     const attempts = {
       'a table without rules': 'create table public.staff (id int primary key, pay int);',
       'rules switched off': 'alter table public.bookings disable row level security;',

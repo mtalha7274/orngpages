@@ -159,6 +159,7 @@ describe('the tool list (MCP-FIRST-PLAN MF6.8)', () => {
   it('hides the Supabase tools behind their feature', () => {
     expect(tools.filter((tool) => tool.feature).map((tool) => tool.name)).toEqual([
       'get_backend',
+      'create_backend',
       'change_database',
       'query_database',
       'deploy_function',

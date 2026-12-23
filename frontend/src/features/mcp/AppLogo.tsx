@@ -49,7 +49,7 @@ export function AppLogo({
       <span
         aria-hidden
         data-logo={host.id}
-        className={cn('size-5 shrink-0 bg-current', className)}
+        className={cn('inline-block size-5 shrink-0 bg-current', className)}
         style={{ mask, WebkitMask: mask }}
       />
     );
