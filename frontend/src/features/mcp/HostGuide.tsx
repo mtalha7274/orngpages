@@ -39,15 +39,12 @@ export function HostGuide({
   at,
   onAt,
   allProjects = false,
-  compact = false,
 }: {
   host: McpHost;
   /** The open step. */
   at: number;
   onAt: (at: number) => void;
   allProjects?: boolean;
-  /** In the builder's card. */
-  compact?: boolean;
 }) {
   const id = useId();
   const steps = guideSteps(host, allProjects);
@@ -59,7 +56,6 @@ export function HostGuide({
     onAt(index);
     headings.current[index]?.focus({ preventScroll: true });
   };
-  const size = compact ? 'sm' : 'default';
 
   return (
     <ol className="flex flex-col">
@@ -69,13 +65,13 @@ export function HostGuide({
         const last = index === steps.length - 1;
         const ready = acted.has(index) || (!step.href && !step.copy);
         return (
-          <li key={step.title} className={cn('relative flex', compact ? 'gap-3' : 'gap-4')}>
+          <li key={step.title} className={cn('relative flex', 'gap-4')}>
             {!last && (
               <span
                 aria-hidden
                 className={cn(
                   'absolute w-px overflow-hidden bg-foreground/12',
-                  compact ? 'top-7 -bottom-0.5 left-3' : 'top-10 -bottom-1 left-4',
+                  'top-10 -bottom-1 left-4',
                 )}
               >
                 <span
@@ -90,7 +86,7 @@ export function HostGuide({
               aria-hidden
               className={cn(
                 'relative grid shrink-0 place-items-center rounded-full font-semibold transition-colors duration-300 motion-reduce:transition-none',
-                compact ? 'mt-0.5 size-6 text-xs' : 'mt-1 size-8 text-sm',
+                'mt-1 size-8 text-sm',
                 done
                   ? 'bg-success text-white'
                   : open
@@ -99,15 +95,12 @@ export function HostGuide({
               )}
             >
               {done ? (
-                <Check
-                  className={cn('motion-safe:animate-pop', compact ? 'size-3.5' : 'size-4')}
-                  strokeWidth={3}
-                />
+                <Check className={cn('motion-safe:animate-pop', 'size-4')} strokeWidth={3} />
               ) : (
                 index + 1
               )}
             </span>
-            <div className={cn('min-w-0 flex-1', !last && (compact ? 'pb-2' : 'pb-4'))}>
+            <div className={cn('min-w-0 flex-1', !last && 'pb-4')}>
               <button
                 type="button"
                 ref={(element) => {
@@ -118,7 +111,7 @@ export function HostGuide({
                 onClick={() => onAt(index)}
                 className={cn(
                   'flex w-full items-center rounded-lg text-left font-medium transition-colors duration-300 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40',
-                  compact ? 'min-h-7 text-sm' : 'min-h-10 text-lg tracking-[-0.01em]',
+                  'min-h-10 text-lg tracking-[-0.01em]',
                   open ? 'text-foreground' : 'text-muted-foreground',
                 )}
               >
@@ -134,27 +127,18 @@ export function HostGuide({
                 )}
               >
                 <div className="min-h-0 overflow-hidden">
-                  <div
-                    className={cn(
-                      'flex flex-col',
-                      compact ? 'gap-3 pt-0.5 pb-3 text-sm' : 'gap-5 pt-1 pb-4 text-base',
-                    )}
-                  >
+                  <div className={cn('flex flex-col', 'gap-5 pt-1 pb-4 text-base')}>
                     <p className="leading-relaxed text-pretty text-muted-foreground">{step.text}</p>
                     {step.name && (
-                      <Field label="Name" value={step.name} compact={compact}>
-                        <CopyButton value={step.name} aria-label="Copy the name" size={size} />
+                      <Field label="Name" value={step.name}>
+                        <CopyButton value={step.name} aria-label="Copy the name" />
                       </Field>
                     )}
                     {step.copy && (
-                      <Field
-                        label={step.name ? 'Address' : undefined}
-                        value={step.copy}
-                        compact={compact}
-                      >
+                      <Field label={step.name ? 'Address' : undefined} value={step.copy}>
                         <CopyButton
                           value={step.copy}
-                          size={size}
+
                           variant={ready ? 'outline' : 'default'}
                           onCopied={() => act(index)}
                         />
@@ -162,7 +146,7 @@ export function HostGuide({
                     )}
                     <div className="flex flex-wrap items-center gap-2">
                       {step.href && (
-                        <Button asChild size={size} variant={ready ? 'outline' : 'default'}>
+                        <Button asChild variant={ready ? 'outline' : 'default'}>
                           <a
                             href={step.href}
                             target="_blank"
@@ -179,7 +163,7 @@ export function HostGuide({
                             aria-hidden
                             className={cn(
                               'text-muted-foreground motion-safe:animate-spin',
-                              compact ? 'size-4' : 'size-5',
+                              'size-5',
                             )}
                           />
                           Waiting for {host.name} to connect…
@@ -187,7 +171,7 @@ export function HostGuide({
                       ) : (
                         <Button
                           type="button"
-                          size={size}
+
                           variant={ready ? 'default' : 'outline'}
                           onClick={() => go(index + 1)}
                         >
@@ -197,7 +181,7 @@ export function HostGuide({
                       {index > 0 && (
                         <Button
                           type="button"
-                          size={size}
+
                           variant="ghost"
                           className="text-muted-foreground"
                           onClick={() => go(index - 1)}
@@ -220,29 +204,22 @@ export function HostGuide({
 function Field({
   label,
   value,
-  compact,
   children,
 }: {
   label?: string;
   value: string;
-  compact: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <div className={cn('flex flex-col gap-1.5', label === 'Address' && !compact && '-mt-2')}>
+    <div className={cn('flex flex-col gap-1.5', label === 'Address' && '-mt-2')}>
       {label && <span className="text-[0.8125rem] font-medium">{label}</span>}
       <div
         className={cn(
           'flex items-center gap-2 rounded-xl border border-border bg-card',
-          compact ? 'py-1 pr-1 pl-3' : 'py-1.5 pr-1.5 pl-4',
+          'py-1.5 pr-1.5 pl-4',
         )}
       >
-        <code
-          className={cn(
-            'min-w-0 flex-1 font-mono break-all',
-            compact ? 'text-xs' : 'text-[0.8125rem]',
-          )}
-        >
+        <code className={cn('min-w-0 flex-1 font-mono break-all', 'text-[0.8125rem]')}>
           {value}
         </code>
         <span className="shrink-0">{children}</span>

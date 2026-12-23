@@ -19,6 +19,7 @@ import { Check, Download, FileText, Globe, Plus, Undo2 } from 'lucide-react';
 import { ApprovalAsk } from '@/features/backend/ApprovalAsk';
 import { can } from '@/features/projects/access';
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { CopyButton } from '@/components/common/CopyButton';
 import { ShimmerText } from '@/components/common/ShimmerText';
 import { InlineError } from '@/components/common/InlineError';
@@ -383,9 +384,7 @@ function AgentsAtWork({ working, now }: { working: readonly LogWorking[]; now: n
 export function ProjectLogPanel({
   projectId,
   lead,
-  another,
-  anotherOpen = false,
-  onToggleAnother,
+  connectPath,
   composer,
   menu,
   onSendNow,
@@ -393,12 +392,8 @@ export function ProjectLogPanel({
   projectId: string;
   /** Shown above the log and scrolled with it (the connect card), so who is at work always stays in view. */
   lead?: ReactNode;
-  /** MF3.9: the card for one more app, unfolding under the top bar. */
-  another?: ReactNode;
-  /** Whether that card is open: the top bar's "+" turns into a cross that closes it. */
-  anotherOpen?: boolean;
-  /** "Connect another AI" in the top bar (left out while the first connect card shows). */
-  onToggleAnother?: () => void;
+  /** MF3.9: where the top bar's "Connect another AI" leads (left out while the first connect card shows). */
+  connectPath?: string;
   /** YA3.3: the message field at the bottom, under an open question. */
   composer?: ReactNode;
   /** The top bar's menu. */
@@ -406,6 +401,7 @@ export function ProjectLogPanel({
   /** YA4: "Send now" on a queued message of the viewer's own opens the line to paste into their AI. */
   onSendNow?: () => void;
 }) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const query = useQuery(projectLogQuery(projectId));
   const [older, setOlder] = useState<LogEntryDto[]>([]);
@@ -722,25 +718,13 @@ export function ProjectLogPanel({
             >
               <Download aria-hidden className="size-4" />
             </HeaderButton>
-            {onToggleAnother && (
-              <HeaderButton
-                label={anotherOpen ? 'Close' : 'Connect another AI'}
-                expanded={anotherOpen}
-                onClick={onToggleAnother}
-              >
-                {/* The same button: "+" turns a quarter of the way round into a cross. */}
-                <Plus
-                  aria-hidden
-                  className={cn(
-                    'size-4 transition-transform duration-300 ease-out motion-reduce:transition-none',
-                    anotherOpen && 'rotate-45',
-                  )}
-                />
+            {connectPath && (
+              <HeaderButton label="Connect another AI" onClick={() => void navigate(connectPath)}>
+                <Plus aria-hidden className="size-4" />
               </HeaderButton>
             )}
           </div>
         )}
-        {another}
         {/* Room under the last message, so it never sits on the panel's edge (you, 2026-12-07). */}
         <div className="flex flex-col gap-3 px-3 pt-3 pb-8" aria-live="polite">
           {before && (
@@ -855,13 +839,11 @@ function latestOf(items: readonly LogItem[], item: Extract<LogItem, { type: 'wor
 function HeaderButton({
   label,
   disabled,
-  expanded,
   onClick,
   children,
 }: {
   label: string;
   disabled?: boolean;
-  expanded?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -872,7 +854,6 @@ function HeaderButton({
           size="icon-sm"
           variant="ghost"
           aria-label={label}
-          aria-expanded={expanded}
           disabled={disabled}
           onClick={onClick}
         >

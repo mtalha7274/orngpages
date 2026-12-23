@@ -1,7 +1,7 @@
 import { CalendarCheck, Image, Loader2, type LucideIcon, Users } from 'lucide-react';
-import { Navigate, useSearchParams } from 'react-router';
+import { Navigate } from 'react-router';
 import { Button } from '@/components/ui/button';
-import { useConnectSupabaseAccount } from '@/features/backend/api';
+import { useConnectSupabaseAccount } from '@/features/backend/connect';
 import { Problem } from '@/features/backend/ConnectSteps';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
 import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
@@ -23,14 +23,12 @@ const KEEPS: { icon: LucideIcon; label: string; tint: string }[] = [
  */
 export function Component() {
   const { setup } = useSetupContext();
-  const { connect, busy, error } = useConnectSupabaseAccount();
-  const [params] = useSearchParams();
+  const { connect, busy, finishing, cancelled, error } = useConnectSupabaseAccount();
   if (!setup.hasSupabase) return <Navigate to={setup.afterSupabase} replace />;
 
   if (setup.organization) {
     return (
       <SetupStep
-        key="done"
         link={<SetupLink done logo={<SupabaseMark className="size-8" />} />}
         title="Supabase is connected"
         line="Your data stays in your own account."
@@ -41,7 +39,7 @@ export function Component() {
   }
   return (
     <SetupStep
-      key="connect"
+      link={<SetupLink logo={<SupabaseMark className="size-8" />} />}
       title="Connect Supabase"
       line="It keeps your app’s data, in your own account."
       back={BACK}
@@ -67,11 +65,11 @@ export function Component() {
           ) : (
             <SupabaseMark className="size-5" />
           )}
-          {busy ? 'Opening Supabase' : 'Connect Supabase'}
+          {finishing ? 'Connecting Supabase' : busy ? 'Opening Supabase' : 'Connect Supabase'}
         </Button>
         {error ? (
           <Problem error={error} />
-        ) : params.has('cancelled') && !busy ? (
+        ) : cancelled && !busy ? (
           <output className="animate-rise text-center text-sm motion-reduce:animate-none">
             Supabase wasn’t approved. Try again, or do it later.
           </output>

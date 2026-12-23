@@ -8,22 +8,33 @@ import { cn } from '@/lib/utils';
  */
 export function AutoHeight({ children, className }: { children: ReactNode; className?: string }) {
   const inner = useRef<HTMLDivElement>(null);
-  const [height, setHeight] = useState<number | null>(null);
+  const [size, setSize] = useState<{ width: number; height: number; eased: boolean } | null>(null);
   useLayoutEffect(() => {
     const element = inner.current;
     if (!element || typeof ResizeObserver === 'undefined') return undefined;
-    setHeight(element.offsetHeight);
-    const observer = new ResizeObserver(() => setHeight(element.offsetHeight));
+    const measure = () => {
+      const { offsetWidth: width, offsetHeight: height } = element;
+      // The same content in another width (the window, a panel sliding open) is that tall at once.
+      setSize((last) =>
+        last?.width === width && last.height === height
+          ? last
+          : { width, height, eased: last?.width === width },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
   return (
     <div
       className={cn(
-        'overflow-hidden motion-safe:transition-[height] motion-safe:duration-300 motion-safe:ease-out',
+        'overflow-hidden',
+        size?.eased &&
+          'motion-safe:transition-[height] motion-safe:duration-300 motion-safe:ease-out',
         className,
       )}
-      style={height === null ? undefined : { height }}
+      style={size === null ? undefined : { height: size.height }}
     >
       {/* flow-root: the content's own margins count in the height, so nothing is cut off at the end. */}
       <div ref={inner} className="flow-root">

@@ -8,18 +8,14 @@ import type { Project } from '@repo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowUpRight, Check, Loader2 } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
+import { AutoHeight } from '@/components/common/AutoHeight';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
-import {
-  backendErrorMessage,
-  backendOptionsQuery,
-  needsReconnect,
-  useChooseBackend,
-  useConnectSupabase,
-} from './api';
+import { backendErrorMessage, backendOptionsQuery, needsReconnect, useChooseBackend } from './api';
+import { useConnectSupabase } from './connect';
 import { nearestRegion } from './words';
 import { SupabaseMark } from './SupabaseMark';
 
@@ -30,9 +26,9 @@ interface StepProps {
 
 /** The first look: what Supabase adds, what it costs, one button. */
 export function ConnectIntro({ project, returnTo }: StepProps) {
-  const { connect, busy, error } = useConnectSupabase(project.id, returnTo);
+  const { connect, busy, finishing, cancelled, error } = useConnectSupabase(project.id, returnTo);
   return (
-    <Card>
+    <>
       <div className="flex flex-col gap-1.5">
         <p className="text-base font-semibold tracking-tight">Connect your own Supabase</p>
         <p className="text-[15px] text-pretty text-muted-foreground">
@@ -41,13 +37,22 @@ export function ConnectIntro({ project, returnTo }: StepProps) {
           data you already have, or opens it to everyone.
         </p>
       </div>
-      <Button type="button" onClick={connect} disabled={busy}>
+      <Button type="button" className="w-full" onClick={connect} disabled={busy}>
         {busy && <Loader2 aria-hidden className="animate-spin" />}
-        Connect Supabase
+        {finishing ? 'Connecting Supabase' : 'Connect Supabase'}
       </Button>
-      {error && <Problem error={error} />}
+      {error ? (
+        <Problem error={error} />
+      ) : (
+        cancelled &&
+        !busy && (
+          <output className="animate-rise text-[13px] motion-reduce:animate-none">
+            Supabase wasn’t approved. Connect again when you’re ready.
+          </output>
+        )
+      )}
       <SupabaseCosts />
-    </Card>
+    </>
   );
 }
 
@@ -101,7 +106,7 @@ export function ChooseProject({
   if (!connection) return <ConnectIntro project={project} returnTo={returnTo} />;
 
   return (
-    <Card align="start">
+    <>
       <div className="flex flex-col gap-1">
         <p className="text-base font-semibold tracking-tight">Where should the data live?</p>
         <p className="text-[13px] text-muted-foreground">
@@ -131,10 +136,7 @@ export function ChooseProject({
         </div>
       )}
       {options.isPending ? (
-        <div className="flex w-full flex-col gap-3" aria-busy="true" aria-label="Loading">
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
+        <ChooseFormSkeleton />
       ) : options.isError ? (
         <>
           <Problem error={options.error} />
@@ -154,7 +156,23 @@ export function ChooseProject({
         <ChooseForm key={connection.id} project={project} options={options.data} />
       )}
       {again.error && <Problem error={again.error} />}
-    </Card>
+    </>
+  );
+}
+
+/** The form at about its size, while Supabase says which projects and regions there are. */
+function ChooseFormSkeleton() {
+  return (
+    <div className="flex w-full flex-col gap-4">
+      <output className="sr-only">Loading</output>
+      {['Name', 'Region'].map((label) => (
+        <div key={label} className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-medium">{label}</span>
+          <Skeleton className="h-9 w-full rounded-lg" />
+        </div>
+      ))}
+      <Skeleton className="h-9 w-full rounded-full" />
+    </div>
   );
 }
 
@@ -296,20 +314,20 @@ function ChooseForm({
   );
 }
 
-/** While Supabase sets it up: a minute or two, followed by itself. */
-export function Starting({ name }: { name: string }) {
+/** While Supabase sets it up: a minute or two, followed by itself. `linking`: it runs, and what's in it is loading. */
+export function Starting({ name, linking = false }: { name: string; linking?: boolean }) {
   return (
-    <Card align="start">
+    <>
       <p className="text-base font-semibold tracking-tight">Setting up {name}</p>
       <ul className="flex flex-col gap-2.5 text-[13px]">
         <Progress done>Connected to your Supabase account</Progress>
-        <Progress>Starting the database, sign-in and storage</Progress>
-        <Progress later>Linking it to your site</Progress>
+        <Progress done={linking}>Starting the database, sign-in and storage</Progress>
+        <Progress later={!linking}>Linking it to your site</Progress>
       </ul>
       <p className="text-xs text-muted-foreground">
         It takes a minute or two. You can leave this page; it carries on.
       </p>
-    </Card>
+    </>
   );
 }
 
@@ -338,26 +356,26 @@ function Progress({
   );
 }
 
-/** The card every step sits in, easing in as one follows the other. */
-export function Card({
-  align = 'center',
-  children,
-}: {
-  align?: 'center' | 'start';
-  children: ReactNode;
-}) {
+/**
+ * The card every step sits in (EB6.15). The card and its mark stay where they are from step to step: what's inside
+ * fades over, and the height eases to it.
+ */
+export function ConnectCard({ step, children }: { step: string; children: ReactNode }) {
   return (
-    <div className="flex flex-1 items-center justify-center p-6">
-      <div
-        className={cn(
-          'flex w-full max-w-lg animate-rise flex-col gap-5 rounded-2xl border border-foreground/[0.08] bg-card px-6 py-10 shadow-[0_1px_2px_rgb(46_53_64/0.04)] motion-reduce:animate-none sm:px-10 dark:shadow-none',
-          align === 'center' ? 'items-center text-center' : 'items-start',
-        )}
-      >
+    <div className="flex flex-1 items-start justify-center px-6 pt-[clamp(1.5rem,9vh,6rem)] pb-6">
+      <div className="w-full max-w-lg animate-rise rounded-2xl border border-foreground/[0.08] bg-card px-6 py-9 shadow-[0_1px_2px_rgb(46_53_64/0.04)] motion-reduce:animate-none sm:px-10 dark:shadow-none">
         <span className="flex size-12 items-center justify-center rounded-2xl border border-foreground/[0.08] bg-foreground/[0.03]">
           <SupabaseMark />
         </span>
-        {children}
+        {/* Room at the sides for the focus rings it would cut off. */}
+        <AutoHeight className="-mx-1">
+          <div
+            key={step}
+            className="flex flex-col items-start gap-5 px-1 pt-5 pb-1 motion-safe:animate-in motion-safe:duration-300 motion-safe:ease-out motion-safe:fade-in-0"
+          >
+            {children}
+          </div>
+        </AutoHeight>
       </div>
     </div>
   );

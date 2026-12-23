@@ -14,7 +14,6 @@ import {
   type SupabaseAccount,
 } from '@repo/shared/backend';
 import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
 import { isApiError } from '@/lib/api/errors';
 import { apiRequest } from '@/lib/api/http';
 import { queryKeys } from '@/lib/api/query-keys';
@@ -34,11 +33,16 @@ export const backendKeys = {
     [...queryKeys.backend(projectId), 'options', connectionId] as const,
 };
 
+export const readBackend = (projectId: string, signal?: AbortSignal) =>
+  apiRequest<ProjectBackendState>(base(projectId), { signal });
+export const readSupabaseAccount = (signal?: AbortSignal) =>
+  apiRequest<SupabaseAccount>('/integrations/supabase', { signal });
+
 /** EXTERNAL-BACKEND-PLAN EB6.1: how the project's Supabase is doing. Follows it by itself while it starts. */
 export const backendQuery = (projectId: string) =>
   queryOptions({
     queryKey: backendKeys.state(projectId),
-    queryFn: ({ signal }) => apiRequest<ProjectBackendState>(base(projectId), { signal }),
+    queryFn: ({ signal }) => readBackend(projectId, signal),
     staleTime: 60_000,
     refetchOnWindowFocus: true,
     refetchInterval: (query) =>
@@ -93,62 +97,16 @@ export function finishBackendConnect(body: FinishBackendConnect): Promise<Backen
 export const supabaseAccountQuery = () =>
   queryOptions({
     queryKey: queryKeys.supabaseAccount(),
-    queryFn: ({ signal }) => apiRequest<SupabaseAccount>('/integrations/supabase', { signal }),
+    queryFn: ({ signal }) => readSupabaseAccount(signal),
     refetchOnWindowFocus: true,
   });
 
-export function useConnectSupabase(projectId: string, returnTo: BackendReturnTo) {
-  return useLeaveForSupabase('project', () =>
-    apiRequest<BackendConnectStart>(`${base(projectId)}/connect`, {
-      method: 'POST',
-      body: { returnTo },
-    }),
-  );
-}
-
-export const useConnectSupabaseAccount = () =>
-  useLeaveForSupabase('setup', () =>
-    apiRequest<BackendConnectStart>('/integrations/supabase/connect', { method: 'POST' }),
-  );
-
-/** Where this tab's trip to Supabase started, for the way back when something goes wrong there. */
-const FROM_KEY = 'supabase-connect-from';
-export function leftFromSetup(): boolean {
-  try {
-    return sessionStorage.getItem(FROM_KEY) === 'setup';
-  } catch {
-    return false;
-  }
-}
-
-/** Off to Supabase to approve. Busy until the page leaves; Back from Supabase (from the browser's cache) frees it. */
-function useLeaveForSupabase(from: 'project' | 'setup', start: () => Promise<BackendConnectStart>) {
-  const [leaving, setLeaving] = useState(false);
-  const mutation = useMutation({
-    mutationFn: start,
-    meta: { suppressErrorToast: true },
-    onSuccess: ({ url }) => {
-      setLeaving(true);
-      try {
-        sessionStorage.setItem(FROM_KEY, from);
-      } catch {
-        // Storage blocked: the way back is the projects page.
-      }
-      window.location.assign(url);
-    },
-  });
-  useEffect(() => {
-    const onShow = (event: PageTransitionEvent) => {
-      if (event.persisted) setLeaving(false);
-    };
-    window.addEventListener('pageshow', onShow);
-    return () => window.removeEventListener('pageshow', onShow);
-  }, []);
-  return {
-    connect: () => mutation.mutate(),
-    busy: mutation.isPending || leaving,
-    error: mutation.error,
-  };
+/** The address on Supabase where the owner approves; the page it comes back to is remembered by `connect.ts`. */
+export function startBackendConnect(
+  projectId: string,
+  returnTo: BackendReturnTo,
+): Promise<BackendConnectStart> {
+  return apiRequest(`${base(projectId)}/connect`, { method: 'POST', body: { returnTo } });
 }
 
 /** Every step that answers with the new state: choose, wake up, try again. */

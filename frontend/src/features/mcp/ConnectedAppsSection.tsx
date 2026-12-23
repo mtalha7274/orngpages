@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { SettingsSection } from '@/components/common/SettingsSection';
 import { Button } from '@/components/ui/button';
 import { useHasFeature } from '@/features/auth/hooks';
+import { connectAiPath } from '@/features/onboarding/setup-paths';
 import { useMcpConnections, useRevokeMcpConnection } from './api';
 
 function since(iso: string | null): string {
@@ -87,6 +88,13 @@ export function ConnectedAppsSection() {
             <ConnectionRow key={connection.id} connection={connection} />
           ))}
         </ul>
+      )}
+      {connections.data && (
+        <Button asChild variant="outline" className="mt-4">
+          <Link to={connectAiPath()}>
+            {connections.data.connections.length > 0 ? 'Connect another app' : 'Connect an app'}
+          </Link>
+        </Button>
       )}
     </SettingsSection>
   );

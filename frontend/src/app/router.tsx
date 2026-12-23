@@ -8,6 +8,7 @@ import {
   requireAuthMiddleware,
   requireGuestMiddleware,
 } from '@/features/auth/guards';
+import { supabaseCallbackLoader } from '@/features/backend/connect';
 import {
   newProjectLoader,
   requireIntakeDoneLoader,
@@ -348,6 +349,7 @@ export function createRoutes(queryClient: QueryClient): RouteObject[] {
               // EXTERNAL-BACKEND-PLAN EB2.1: where Supabase sends the browser back after approving (signed in).
               path: 'connect/supabase/callback',
               handle: title('Connecting Supabase'),
+              loader: supabaseCallbackLoader(queryClient),
               lazy: () => import('@/routes/connect-supabase-callback'),
             },
             {

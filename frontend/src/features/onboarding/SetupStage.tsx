@@ -44,54 +44,64 @@ export function SetupStage({
       : null;
   const guided = step === 'ai' && !connected && host ? mcpHost(host) : null;
   return (
+    <StageFrame>
+      {guided ? (
+        <div key="guide" className="w-full max-w-[29rem] motion-safe:animate-page">
+          <GuideScene host={guided} step={guideSteps(guided, true)[guideAt]!} />
+        </div>
+      ) : (
+        <div
+          key="site"
+          className="flex w-full max-w-[27rem] flex-col items-center motion-safe:animate-page"
+        >
+          <Part state={ai} waiting={ai === 'now' && app !== null}>
+            {app ? (
+              <span key={app.id} className="flex motion-safe:animate-pop">
+                <AppLogo host={app} className="size-7" />
+              </span>
+            ) : (
+              <span className="flex -space-x-2">
+                {(['claude', 'chatgpt', 'gemini'] as const).map((id) => (
+                  <span
+                    key={id}
+                    className="grid size-8 place-items-center rounded-full bg-card ring-1 ring-border"
+                  >
+                    <AppLogo host={mcpHost(id)} className="size-4.5" />
+                  </span>
+                ))}
+              </span>
+            )}
+            <span className="line-clamp-2 min-w-0 flex-1 text-[0.9375rem] font-medium">
+              {setup.request ?? EXAMPLE}
+            </span>
+          </Part>
+          <Line state={ai} />
+          <Site awake={ai === 'done'} building={step === 'start' && ai === 'done'} />
+          {setup.hasSupabase && (
+            <>
+              <Line state={supabase} up />
+              <Part state={supabase}>
+                <SupabaseMark className="size-7" />
+                <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium">
+                  {setup.organization ?? 'Supabase'}
+                </span>
+              </Part>
+            </>
+          )}
+        </div>
+      )}
+    </StageFrame>
+  );
+}
+
+/** The right side's panel; empty while what's connected loads. */
+export function StageFrame({ children }: { children?: ReactNode }) {
+  return (
     <aside
       aria-hidden
       className="setup-stage relative isolate m-3 hidden min-h-0 overflow-hidden rounded-2xl ring-1 ring-border select-none lg:block"
     >
-      <div className="flex h-full flex-col items-center justify-center px-8 py-6">
-        {guided ? (
-          <div className="w-full max-w-[29rem]">
-            <GuideScene host={guided} step={guideSteps(guided, true)[guideAt]!} />
-          </div>
-        ) : (
-          <div className="flex w-full max-w-[27rem] flex-col items-center motion-safe:animate-page">
-            <Part state={ai} waiting={ai === 'now' && app !== null}>
-              {app ? (
-                <span key={app.id} className="flex motion-safe:animate-pop">
-                  <AppLogo host={app} className="size-7" />
-                </span>
-              ) : (
-                <span className="flex -space-x-2">
-                  {(['claude', 'chatgpt', 'gemini'] as const).map((id) => (
-                    <span
-                      key={id}
-                      className="grid size-8 place-items-center rounded-full bg-card ring-1 ring-border"
-                    >
-                      <AppLogo host={mcpHost(id)} className="size-4.5" />
-                    </span>
-                  ))}
-                </span>
-              )}
-              <span className="line-clamp-2 min-w-0 flex-1 text-[0.9375rem] font-medium">
-                {setup.request ?? EXAMPLE}
-              </span>
-            </Part>
-            <Line state={ai} />
-            <Site awake={ai === 'done'} building={step === 'start' && ai === 'done'} />
-            {setup.hasSupabase && (
-              <>
-                <Line state={supabase} up />
-                <Part state={supabase}>
-                  <SupabaseMark className="size-7" />
-                  <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium">
-                    {setup.organization ?? 'Supabase'}
-                  </span>
-                </Part>
-              </>
-            )}
-          </div>
-        )}
-      </div>
+      <div className="flex h-full flex-col items-center justify-center px-8 py-6">{children}</div>
     </aside>
   );
 }
