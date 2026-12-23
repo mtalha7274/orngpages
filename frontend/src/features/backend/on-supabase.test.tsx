@@ -133,7 +133,7 @@ describe('without our own backend (EB8)', () => {
       { route: `/projects/${project.id}/here`, queryClient },
     );
   };
-  it('isn’t in the picker, which says where it is when searched for (EB6.6)', async () => {
+  it('isn’t in the picker, which says where it is when searched for (EB6.7)', async () => {
     serve(true);
     show(<CapabilityPalette open onOpenChange={() => {}} />);
     const search = await screen.findByRole('textbox', { name: 'Search capabilities' });
@@ -159,7 +159,7 @@ describe('without our own backend (EB8)', () => {
     expect(screen.queryByRole('link', { name: 'Supabase tab' })).toBeNull();
   });
 
-  it('offers our own database when that is on, and finds Supabase by name (EB6.6)', async () => {
+  it('offers our own database when that is on, and finds Supabase by name (EB6.7)', async () => {
     server.use(
       http.get('*/api/v1/projects/:projectId/capabilities', () =>
         HttpResponse.json({

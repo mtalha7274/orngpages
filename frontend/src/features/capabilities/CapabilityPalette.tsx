@@ -22,7 +22,7 @@ import { capabilitiesQuery, useEnableCapability } from './api';
 import { CAPABILITY_ICONS } from './capability-icons';
 import { CAPABILITY_UI } from './capability-ui';
 
-/** EB6.6: Supabase is a tab under Settings, not a capability; searching for what it does says so. */
+/** EB6.7: Supabase is a tab under Settings, not a capability; searching for what it does says so. */
 const SUPABASE_WORDS = ['supabase', 'functions', 'server'];
 const BUILT_IN_WORDS = SUPABASE_WORDS.concat(
   [...BUILT_IN_BACKEND].flatMap((id) => CAPABILITIES[id].keywords.concat(CAPABILITIES[id].label)),
