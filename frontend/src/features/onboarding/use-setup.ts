@@ -50,6 +50,9 @@ export interface SetupContext {
   /** The app the owner is connecting. */
   host: McpHostId | null;
   pickHost: (id: McpHostId | null) => void;
+  /** The open step of that app's guide. */
+  guideAt: number;
+  setGuideAt: (at: number) => void;
 }
 
 export const useSetupContext = () => useOutletContext<SetupContext>();

@@ -8,7 +8,7 @@ import {
   mcpHost,
   mcpReadyPrompt,
 } from '@repo/shared/mcp';
-import { ArrowLeft, ChevronRight, Info, Loader2, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Info, MoreHorizontal } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -27,7 +27,8 @@ import { cn } from '@/lib/utils';
 import { useMcpConnections } from './api';
 import { AppLogo } from './AppLogo';
 import { readHostChoice, saveHostChoice } from './host-choice';
-import { CopyBlock, HostSteps } from './HostSteps';
+import { afterConnectingText, HostGuide } from './HostGuide';
+import { CopyBlock } from './HostSteps';
 
 /** The first connection that reaches this project, if any. */
 export function connectionFor(
@@ -158,6 +159,7 @@ function Picker({ onPick, hint }: { onPick: (id: McpHostId) => void; hint: boole
 }
 
 function HostFlow({ host, onPick }: { host: McpHost; onPick: (id: McpHostId) => void }) {
+  const [at, setAt] = useState(0);
   return (
     <>
       {host.limits && (
@@ -179,17 +181,14 @@ function HostFlow({ host, onPick }: { host: McpHost; onPick: (id: McpHostId) => 
         </div>
       )}
       <div className="mt-4">
-        <HostSteps host={host} />
+        <HostGuide key={host.id} host={host} at={at} onAt={setAt} compact />
       </div>
-      <div className="mt-4 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <output className="flex items-center gap-1.5">
-          <Loader2 className="size-3.5 animate-spin" aria-hidden />
-          Waiting for {host.name} to connect…
-        </output>
-        <Link to="/help/connect-ai-tools" className="hover:text-foreground">
-          Help
-        </Link>
-      </div>
+      <Link
+        to="/help/connect-ai-tools"
+        className="mt-2 inline-block text-xs text-muted-foreground hover:text-foreground"
+      >
+        Need help?
+      </Link>
     </>
   );
 }
@@ -215,6 +214,7 @@ function Connected({
   onAnother: () => void;
 }) {
   const names = [...new Set(connections.map((connection) => connection.appName))];
+  const first = names.length === 1 ? afterConnectingText(hostForClient(names[0]!)) : null;
   return (
     <>
       <div className="flex items-center gap-2.5">
@@ -253,6 +253,7 @@ function Connected({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {first && <p className="mt-3 text-sm text-pretty text-muted-foreground">{first}</p>}
       <p className="mt-3 text-sm text-muted-foreground">Paste this into your AI to start:</p>
       <CopyBlock text={mcpReadyPrompt(projectName)} label="Copy the message" mono={false} />
     </>

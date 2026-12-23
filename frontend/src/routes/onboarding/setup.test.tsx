@@ -48,6 +48,7 @@ const withSupabase = (connections: (typeof ACME)[] = []) =>
       HttpResponse.json({ available: true, connections }),
     ),
   );
+const step = (name: RegExp) => screen.getByRole('button', { name });
 const progress = async () => {
   const nav = await screen.findByRole('navigation', { name: 'Setup progress' }, timeout);
   return within(nav)
@@ -73,6 +74,14 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     // There's no project to pick yet.
     fireEvent.click(screen.getByRole('button', { name: /^Claude$/ }));
     expect(await screen.findByText(/sign in and pick all projects/)).toBeInTheDocument();
+    // One step at a time: Next opens the one after it, and a done one opens again.
+    expect(step(/^Open Connectors/)).toHaveAttribute('aria-expanded', 'true');
+    expect(step(/^Sign in/)).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getAllByRole('button', { name: 'Next' })[0]!);
+    expect(step(/^Open Connectors, done/)).toHaveAttribute('aria-expanded', 'false');
+    expect(step(/^Add orngpages-dev/)).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(step(/^Open Connectors, done/));
+    expect(step(/^Open Connectors$/)).toHaveAttribute('aria-expanded', 'true');
 
     fireEvent.click(screen.getByRole('link', { name: 'Skip for now' }));
     await screen.findByRole('heading', { name: 'Connect Supabase' }, timeout);

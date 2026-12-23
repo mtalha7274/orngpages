@@ -24,6 +24,7 @@ export function SetupLayout() {
   const setup = useSetup();
   const logout = useLogout();
   const [host, setHost] = useState<McpHostId | null>(() => readHostChoice(userId));
+  const [guideAt, setGuideAt] = useState(0);
   if (!setup.ready) return <FullPageSpinner />;
 
   const step = setupStepOf(pathname);
@@ -32,8 +33,11 @@ export function SetupLayout() {
     host,
     pickHost: (id) => {
       setHost(id);
+      setGuideAt(0);
       saveHostChoice(userId, id);
     },
+    guideAt,
+    setGuideAt,
   };
   return (
     <MarketingShell className="min-h-0">
@@ -64,7 +68,7 @@ export function SetupLayout() {
           <main className="flex min-h-0 flex-col">
             <Outlet context={context} />
           </main>
-          <SetupStage setup={setup} step={step} host={host} />
+          <SetupStage setup={setup} step={step} host={host} guideAt={guideAt} />
         </div>
       </div>
     </MarketingShell>

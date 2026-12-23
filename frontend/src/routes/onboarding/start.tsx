@@ -6,6 +6,7 @@ import { Navigate, useNavigate } from 'react-router';
 import { CopyButton } from '@/components/common/CopyButton';
 import { Button } from '@/components/ui/button';
 import { saveOwnerRequest } from '@/features/mcp/api';
+import { afterConnectingText } from '@/features/mcp/HostGuide';
 import { NEW_PROJECT_PROMPT, REQUEST_PROMPT } from '@/features/mcp/prompts';
 import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
 import { SetupCard, SetupStep } from '@/features/onboarding/SetupStep';
@@ -30,7 +31,9 @@ export function Component() {
   const [starting, setStarting] = useState(false);
   const { apps, request } = setup;
   const app = apps.length === 1 ? apps[0]! : 'your AI';
-  const chat = apps.length === 1 ? CHATS[hostForClient(app)?.id ?? ''] : undefined;
+  const host = apps.length === 1 ? hostForClient(app) : null;
+  const first = afterConnectingText(host);
+  const chat = CHATS[host?.id ?? ''];
   const canChat = Boolean(request) && setup.builderChat;
 
   // Everything was skipped, and nothing waits to be built.
@@ -94,6 +97,7 @@ export function Component() {
             </Button>
           )}
         </div>
+        {first && <p className="text-[0.9375rem] text-pretty text-muted-foreground">{first}</p>}
         <output className="flex items-center gap-2 border-t border-border pt-5 text-[0.9375rem] text-muted-foreground">
           <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />
           Waiting for your project…

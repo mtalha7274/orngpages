@@ -33,6 +33,7 @@ describe('the connect steps for each app (MCP-FIRST-PLAN MF3.1)', () => {
         true,
       ]);
       for (const step of steps) {
+        expect(step.title.length).toBeGreaterThan(0);
         expect(step.text).not.toContain('{url}');
         expect(step.copy ?? '').not.toContain('{url}');
         if (step.href) expect(step.href).toMatch(/^https:\/\//);
@@ -50,6 +51,14 @@ describe('the connect steps for each app (MCP-FIRST-PLAN MF3.1)', () => {
     expect(mcpHost('chatgpt')).toMatchObject({ limits: null, changesOnEveryPlan: true });
     expect(mcpHost('gemini').limits).toContain('US');
     expect(mcpHost('claude').changesOnEveryPlan).toBe(true);
+  });
+
+  it('the guide ends where the owner signs in: only later steps come after it', () => {
+    for (const host of MCP_HOSTS) {
+      const guided = host.steps.filter((step) => !step.afterConnecting);
+      expect([host.id, guided.at(-1)?.view.kind]).toEqual([host.id, 'approve']);
+      expect(guided).toEqual(host.steps.slice(0, guided.length));
+    }
   });
 
   it('owner copy has no em dashes', () => {
@@ -76,7 +85,7 @@ describe('the connect steps for each app (MCP-FIRST-PLAN MF3.1)', () => {
       'name it orngpages-dev',
     );
     for (const step of dev) {
-      expect(`${step.text} ${step.copy ?? ''}`).not.toMatch(
+      expect(`${step.title} ${step.text} ${step.name ?? ''} ${step.copy ?? ''}`).not.toMatch(
         /\{(url|name|title)\}|\borngpages(?!-dev)\b/,
       );
     }

@@ -3,7 +3,9 @@ import { Check, Loader2, ShoppingBag } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
 import { AppLogo } from '@/features/mcp/AppLogo';
+import { guideSteps } from '@/features/mcp/HostGuide';
 import { cn } from '@/lib/utils';
+import { GuideScene } from './GuideScene';
 import type { SetupStepId } from './setup-paths';
 import type { Setup } from './use-setup';
 
@@ -18,16 +20,19 @@ const PRODUCTS = [
 
 /**
  * The setup, drawn: the owner's AI, the site it builds, the Supabase that keeps the site's data. Each part wakes up as
- * it connects. Decorative (the steps say the same in words), and only beside them: phones go without.
+ * it connects. While the owner follows an app's guide, it shows what to look for in that app instead. Decorative (the steps say the same in words), and only beside them: phones go without.
  */
 export function SetupStage({
   setup,
   step,
   host,
+  guideAt,
 }: {
   setup: Setup;
   step: SetupStepId;
   host: McpHostId | null;
+  /** The open step of the picked app's guide. */
+  guideAt: number;
 }) {
   const connected = setup.apps[0];
   const ai: State = connected ? 'done' : step === 'ai' ? 'now' : 'off';
@@ -37,48 +42,55 @@ export function SetupStage({
     : host
       ? mcpHost(host)
       : null;
+  const guided = step === 'ai' && !connected && host ? mcpHost(host) : null;
   return (
     <aside
       aria-hidden
       className="setup-stage relative isolate m-3 hidden min-h-0 overflow-hidden rounded-2xl ring-1 ring-border select-none lg:block"
     >
       <div className="flex h-full flex-col items-center justify-center px-8 py-6">
-        <div className="flex w-full max-w-[27rem] flex-col items-center">
-          <Part state={ai} waiting={ai === 'now' && app !== null}>
-            {app ? (
-              <span key={app.id} className="flex motion-safe:animate-pop">
-                <AppLogo host={app} className="size-7" />
-              </span>
-            ) : (
-              <span className="flex -space-x-2">
-                {(['claude', 'chatgpt', 'gemini'] as const).map((id) => (
-                  <span
-                    key={id}
-                    className="grid size-8 place-items-center rounded-full bg-card ring-1 ring-border"
-                  >
-                    <AppLogo host={mcpHost(id)} className="size-4.5" />
-                  </span>
-                ))}
-              </span>
-            )}
-            <span className="line-clamp-2 min-w-0 flex-1 text-[0.9375rem] font-medium">
-              {setup.request ?? EXAMPLE}
-            </span>
-          </Part>
-          <Line state={ai} />
-          <Site awake={ai === 'done'} building={step === 'start' && ai === 'done'} />
-          {setup.hasSupabase && (
-            <>
-              <Line state={supabase} up />
-              <Part state={supabase}>
-                <SupabaseMark className="size-7" />
-                <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium">
-                  {setup.organization ?? 'Supabase'}
+        {guided ? (
+          <div className="w-full max-w-[29rem]">
+            <GuideScene host={guided} step={guideSteps(guided, true)[guideAt]!} />
+          </div>
+        ) : (
+          <div className="flex w-full max-w-[27rem] flex-col items-center motion-safe:animate-page">
+            <Part state={ai} waiting={ai === 'now' && app !== null}>
+              {app ? (
+                <span key={app.id} className="flex motion-safe:animate-pop">
+                  <AppLogo host={app} className="size-7" />
                 </span>
-              </Part>
-            </>
-          )}
-        </div>
+              ) : (
+                <span className="flex -space-x-2">
+                  {(['claude', 'chatgpt', 'gemini'] as const).map((id) => (
+                    <span
+                      key={id}
+                      className="grid size-8 place-items-center rounded-full bg-card ring-1 ring-border"
+                    >
+                      <AppLogo host={mcpHost(id)} className="size-4.5" />
+                    </span>
+                  ))}
+                </span>
+              )}
+              <span className="line-clamp-2 min-w-0 flex-1 text-[0.9375rem] font-medium">
+                {setup.request ?? EXAMPLE}
+              </span>
+            </Part>
+            <Line state={ai} />
+            <Site awake={ai === 'done'} building={step === 'start' && ai === 'done'} />
+            {setup.hasSupabase && (
+              <>
+                <Line state={supabase} up />
+                <Part state={supabase}>
+                  <SupabaseMark className="size-7" />
+                  <span className="min-w-0 flex-1 truncate text-[0.9375rem] font-medium">
+                    {setup.organization ?? 'Supabase'}
+                  </span>
+                </Part>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </aside>
   );
