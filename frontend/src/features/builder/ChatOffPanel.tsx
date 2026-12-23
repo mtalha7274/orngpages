@@ -11,6 +11,7 @@ import { useNow } from '@/features/agent/build-status';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
 import { ConnectYourAi } from '@/features/mcp/ConnectYourAi';
+import { connectAiPath } from '@/features/onboarding/setup-paths';
 import { projectLogQuery } from '@/features/project-log/api';
 import { LogComposer, type LogComposerHandle } from '@/features/project-log/LogComposer';
 import { ProjectLogPanel } from '@/features/project-log/ProjectLogPanel';
@@ -143,18 +144,6 @@ function YourAiLog({
   const log = useQuery(projectLogQuery(projectId));
   // MF3 + MF4: the connect card (then its ready prompt) stays on top until the connected AI has written in the log.
   const appStarted = (log.data?.entries ?? []).some((entry) => entry.author === 'APP');
-  // MF3.9: "Connect another AI" from the log's top bar brings the card back for one more app.
-  const [adding, setAdding] = useState(false);
-  // It unfolds when opened, and folds away before it goes (the AnimatedRow pattern).
-  const [closing, setClosing] = useState(false);
-  // Opening, closing, or opening again while it folds away.
-  const toggleAnother = () => {
-    if (!adding) setAdding(true);
-    else if (closing) setClosing(false);
-    // No transition to wait for when motion is reduced.
-    else if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) setAdding(false);
-    else setClosing(true);
-  };
   // YOUR-AI-PLAN YA3.3: the field to the owner's own AI, and files dropped anywhere on the panel.
   const composer = useRef<LogComposerHandle>(null);
   const drop = useFileDrop((files) => composer.current?.addFiles(files));
@@ -182,32 +171,8 @@ function YourAiLog({
         // Another project (the AI made one, MF3.8) starts its own log: no earlier entries carried over.
         key={projectId}
         projectId={projectId}
-        // MF3.9: the log's "+" turns into a cross while the card for one more app is open below its top bar.
-        onToggleAnother={canConnect && appStarted ? toggleAnother : undefined}
-        anotherOpen={adding && !closing}
-        another={
-          appStarted &&
-          adding && (
-            <div
-              inert={closing || undefined}
-              className={cn(
-                'grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none',
-                'starting:grid-rows-[0fr] starting:opacity-0',
-                closing ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100',
-              )}
-              onTransitionEnd={(event) => {
-                if (closing && event.target === event.currentTarget) {
-                  setAdding(false);
-                  setClosing(false);
-                }
-              }}
-            >
-              <div className="min-h-0 overflow-hidden border-b border-separator">
-                <ConnectYourAi projectId={projectId} projectName={project.name} another />
-              </div>
-            </div>
-          )
-        }
+        // MF3.9: the log's "+" opens the steps for one more app.
+        connectPath={canConnect && appStarted ? connectAiPath(projectId) : undefined}
         lead={
           <>
             {canConnect && !appStarted && (

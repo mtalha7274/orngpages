@@ -68,6 +68,13 @@ export function takeOverProject(projectId: string) {
   });
 }
 
+/** MF3.4: the approval page pre-ticks this project for the next 15 minutes. Best effort: it's only a convenience. */
+export function rememberConnecting(projectId: string): void {
+  void apiRequest('/mcp-connections/connecting', { method: 'POST', body: { projectId } }).catch(
+    () => undefined,
+  );
+}
+
 /** What the owner typed on the landing page before signing up, kept for their own AI (`null` clears it). */
 export function saveOwnerRequest(text: string | null): Promise<void> {
   return apiRequest('/mcp-connections/request', { method: 'PUT', body: { text } });

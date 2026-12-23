@@ -84,9 +84,10 @@ describe('the builder with the AI chat off (MCP-FIRST-PLAN MF1)', () => {
     seedProject();
     renderApp('/projects/project-1');
     await screen.findByRole('heading', { name: 'Connect your AI' }, timeout);
-    for (const name of ['Claude', 'ChatGPT', 'Gemini']) {
-      expect(screen.getByRole('button', { name: new RegExp(`^${name}`) })).toBeInTheDocument();
-    }
+    expect(screen.getByRole('link', { name: 'Connect' })).toHaveAttribute(
+      'href',
+      '/onboarding/connect?project=project-1',
+    );
     expect(screen.queryByPlaceholderText('Describe a change…')).not.toBeInTheDocument();
     // YOUR-AI-PLAN YA3.3: the message field to the owner's own AI instead of the chat's.
     expect(
@@ -419,20 +420,8 @@ describe('the Changes tab with the chat on (MCP-FIRST-PLAN MF4, MF11.9)', () => 
     expect(screen.queryByRole('heading', { name: 'Connect your AI' })).not.toBeInTheDocument();
     expect(screen.getByText(changesHeader)).toBeInTheDocument();
 
-    // MF3.9: "+" unfolds the card for one more app under the top bar and turns into a cross; pressed again, it
-    // folds the card away.
+    // MF3.9: "+" opens the full steps for one more app; nothing is connected inside the chat (you, 2026-12-23).
     fireEvent.click(screen.getByRole('button', { name: 'Connect another AI' }));
-    const heading = screen.getByRole('heading', { name: 'Connect another AI' });
-    const toggle = screen.getByRole('button', { name: 'Close' });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(toggle);
-    const folding = heading.closest('[inert]')!;
-    expect(folding).toHaveClass('grid-rows-[0fr]');
-    fireEvent.transitionEnd(folding);
-    expect(screen.queryByRole('heading', { name: 'Connect another AI' })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Connect another AI' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    await waitFor(() => expect(view.url()).toBe('/onboarding/connect?project=project-1'));
   });
 });

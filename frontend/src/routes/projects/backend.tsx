@@ -24,15 +24,15 @@ import {
   backendOverviewQuery,
   backendQuery,
   useCheckBackend,
-  useConnectSupabase,
   useDisconnectBackend,
   useWakeBackend,
 } from '@/features/backend/api';
 import { AccessList } from '@/features/backend/AccessList';
+import { useConnectSupabase } from '@/features/backend/connect';
 import { ChangeRequest } from '@/features/backend/ChangeRequest';
 import {
-  Card,
   ChooseProject,
+  ConnectCard,
   ConnectIntro,
   Problem,
   Starting,
@@ -52,6 +52,13 @@ export function Component() {
   const project = useProject();
   const state = useQuery(backendQuery(project.id));
   const [choosing, setChoosing] = useState(false);
+  // EB6.15: a project that started while the owner watched stays on "Setting up" until what's in it is loaded.
+  const [watched, setWatched] = useState(false);
+  const status = state.data?.backend?.status;
+  if (status === 'starting' && !watched) setWatched(true);
+  const linking = watched && status === 'ready' && can(project, 'code');
+  const overview = useQuery({ ...backendOverviewQuery(project.id), enabled: linking });
+  const changes = useQuery({ ...backendChangesQuery(project.id), enabled: linking });
   if (state.isPending) return <FullPageSpinner />;
   if (state.isError) {
     return (
@@ -62,7 +69,14 @@ export function Component() {
   }
   const { backend, canManage, available, blocked, connections } = state.data;
   if (backend && !(choosing && (backend.status === 'gone' || backend.status === 'failed'))) {
-    if (backend.status === 'starting') return <Starting name={backend.name} />;
+    const loading = linking && (overview.isPending || changes.isPending);
+    if (backend.status === 'starting' || loading) {
+      return (
+        <ConnectCard step="starting">
+          <Starting name={backend.name} linking={loading} />
+        </ConnectCard>
+      );
+    }
     return (
       <Connected project={project} state={state.data} backend={backend} onChoose={setChoosing} />
     );
@@ -78,21 +92,26 @@ export function Component() {
     );
   }
   if (blocked) return <Plain title="Supabase can’t be connected here">{blocked}</Plain>;
-  return connections.some((row) => row.status === 'ok') ? (
-    <ChooseProject project={project} returnTo="dashboard" connections={connections} />
-  ) : (
-    <ConnectIntro project={project} returnTo="dashboard" />
+  const approved = connections.some((row) => row.status === 'ok');
+  return (
+    <ConnectCard step={approved ? 'choose' : 'intro'}>
+      {approved ? (
+        <ChooseProject project={project} returnTo="dashboard" connections={connections} />
+      ) : (
+        <ConnectIntro project={project} returnTo="dashboard" />
+      )}
+    </ConnectCard>
   );
 }
 
 function Plain({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <Card>
+    <ConnectCard step="plain">
       <div className="flex flex-col gap-1.5">
         <p className="text-base font-semibold tracking-tight">{title}</p>
         <p className="text-[15px] text-pretty text-muted-foreground">{children}</p>
       </div>
-    </Card>
+    </ConnectCard>
   );
 }
 
@@ -135,7 +154,7 @@ function Connected({
   const loading = seesCode && (overview.isPending || changes.isPending);
 
   return (
-    <div className="@container flex min-w-0 flex-col">
+    <div className="@container flex min-w-0 flex-col motion-safe:animate-in motion-safe:duration-300 motion-safe:fade-in-0">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-3 px-9 pt-6 @lg:px-12">
         <SupabaseMark className="size-8" />
         <div className="flex min-w-0 flex-1 basis-40 flex-col">

@@ -2,6 +2,7 @@ import type { Project } from '@repo/shared';
 import type { LogEntryDto, LogPageDto } from '@repo/shared/mcp';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
+import { Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { buildProject, testSession } from '@/test/fixtures';
 import { server } from '@/test/msw/server';
@@ -436,16 +437,18 @@ describe('the shared log panel (MCP-FIRST-PLAN MF4.6)', () => {
     serve({
       connections: [...claude, { grantId: 'g2', clientName: 'Cursor', lastUsedAt: null }],
     });
-    const onToggleAnother = vi.fn<() => void>();
     renderWithProviders(
-      <ProjectLogPanel projectId="project-1" onToggleAnother={onToggleAnother} />,
+      <Routes>
+        <Route path="/" element={<ProjectLogPanel projectId="project-1" connectPath="/steps" />} />
+        <Route path="/steps" element="The steps" />
+      </Routes>,
       { session: testSession },
     );
     expect(await screen.findByText(changesFrom('Claude, Cursor'))).toBeInTheDocument();
     expect(screen.getByTitle('Claude')).toBeInTheDocument();
     expect(screen.getByTitle('Cursor')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Connect another AI' }));
-    expect(onToggleAnother).toHaveBeenCalledOnce();
+    expect(await screen.findByText('The steps')).toBeInTheDocument();
   });
 
   it('two apps at once: each on its own line at the bottom, and each keeps its own work line (MF4.14)', async () => {

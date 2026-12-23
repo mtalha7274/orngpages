@@ -9,7 +9,12 @@ import { FullPageSpinner } from '@/components/common/FullPageSpinner';
 import { InlineError } from '@/components/common/InlineError';
 import { Button } from '@/components/ui/button';
 import { backendQuery } from '@/features/backend/api';
-import { Card, ChooseProject, ConnectIntro, Starting } from '@/features/backend/ConnectSteps';
+import {
+  ChooseProject,
+  ConnectCard,
+  ConnectIntro,
+  Starting,
+} from '@/features/backend/ConnectSteps';
 import { projectQuery } from '@/features/projects/api';
 import { isApiError } from '@/lib/api/errors';
 
@@ -30,15 +35,19 @@ export function Component() {
 
   if (!projectId) {
     return (
-      <Notice title="This link isn’t complete">
-        Ask your AI for the link again, or open your project and choose Backend.
-      </Notice>
+      <ConnectCard step="link">
+        <Notice title="This link isn’t complete">
+          Ask your AI for the link again, or open your project and choose Supabase.
+        </Notice>
+      </ConnectCard>
     );
   }
   if (project.isError) {
     const { error } = project;
     return isApiError(error) && (error.status === 403 || error.status === 404) ? (
-      <NotYours />
+      <ConnectCard step="not-yours">
+        <NotYours />
+      </ConnectCard>
     ) : (
       <InlineError message="Your project didn’t load." onRetry={() => void project.refetch()} />
     );
@@ -57,15 +66,23 @@ export function Component() {
   );
 }
 
+/** One card for every step: what's inside changes, the card stays put (EB6.15). */
+const inCard = (step: string, inside: ReactNode) => <ConnectCard step={step}>{inside}</ConnectCard>;
+
 function Step({ project, state }: { project: Project; state: ProjectBackendState }) {
   const [choosing, setChoosing] = useState(false);
   const { backend, connections } = state;
-  if (!state.canManage) return <NotYours />;
-  if (backend?.status === 'starting') return <Starting name={backend.name} />;
-  if (backend?.status === 'ready') return <Ready project={project} name={backend.name} />;
-  if (backend?.status === 'revoked') return <ConnectIntro project={project} returnTo="ai" />;
+  if (!state.canManage) return inCard('not-yours', <NotYours />);
+  if (backend?.status === 'starting') return inCard('starting', <Starting name={backend.name} />);
+  if (backend?.status === 'ready') {
+    return inCard('ready', <Ready project={project} name={backend.name} />);
+  }
+  if (backend?.status === 'revoked') {
+    return inCard('intro', <ConnectIntro project={project} returnTo="ai" />);
+  }
   if (backend) {
-    return (
+    return inCard(
+      'look',
       <Notice
         title="Your backend needs a look"
         action={
@@ -75,29 +92,32 @@ function Step({ project, state }: { project: Project; state: ProjectBackendState
         }
       >
         {backend.name} is connected, but it isn’t running right now.
-      </Notice>
+      </Notice>,
     );
   }
   if (!state.available) {
-    return <Notice title="Not available">Supabase can’t be connected to this project.</Notice>;
+    return inCard(
+      'unavailable',
+      <Notice title="Not available">Supabase can’t be connected to this project.</Notice>,
+    );
   }
-  if (state.blocked) return <Notice title="Not possible here">{state.blocked}</Notice>;
+  if (state.blocked) {
+    return inCard('blocked', <Notice title="Not possible here">{state.blocked}</Notice>);
+  }
   if (!connections.some((row) => row.status === 'ok')) {
-    return <ConnectIntro project={project} returnTo="ai" />;
+    return inCard('intro', <ConnectIntro project={project} returnTo="ai" />);
   }
-  return choosing ? (
-    <ChooseProject project={project} returnTo="ai" connections={connections} />
-  ) : (
-    <Approved onChoose={() => setChoosing(true)} />
-  );
+  return choosing
+    ? inCard('choose', <ChooseProject project={project} returnTo="ai" connections={connections} />)
+    : inCard('approved', <Approved onChoose={() => setChoosing(true)} />);
 }
 
 /** The owner's part is done. */
 function Approved({ onChoose }: { onChoose: () => void }) {
   return (
-    <Card>
+    <>
       <div className="flex flex-col gap-1.5">
-        <p className="flex items-center justify-center gap-1.5 text-base font-semibold tracking-tight">
+        <p className="flex items-center gap-1.5 text-base font-semibold tracking-tight">
           <Check aria-hidden className="size-4 text-success" /> Supabase is connected
         </p>
         <p className="text-[15px] text-pretty text-muted-foreground">
@@ -105,16 +125,16 @@ function Approved({ onChoose }: { onChoose: () => void }) {
         </p>
       </div>
       <TellAi words={TELL_AI_TO_BUILD} />
-      <Button type="button" variant="ghost" size="sm" onClick={onChoose}>
+      <Button type="button" variant="outline" size="sm" onClick={onChoose}>
         Choose the Supabase project myself
       </Button>
-    </Card>
+    </>
   );
 }
 
 function TellAi({ words }: { words: string }) {
   return (
-    <div className="flex w-full max-w-sm items-center gap-2 rounded-xl bg-foreground/[0.04] py-1.5 pr-1.5 pl-4 text-left">
+    <div className="flex w-full items-center gap-2 rounded-xl bg-foreground/[0.04] py-1.5 pr-1.5 pl-4 text-left">
       <span className="min-w-0 flex-1 text-sm text-pretty">{words}</span>
       <CopyButton value={words} />
     </div>
@@ -123,9 +143,9 @@ function TellAi({ words }: { words: string }) {
 
 function Ready({ project, name }: { project: Project; name: string }) {
   return (
-    <Card>
+    <>
       <div className="flex flex-col gap-1.5">
-        <p className="flex items-center justify-center gap-1.5 text-base font-semibold tracking-tight">
+        <p className="flex items-center gap-1.5 text-base font-semibold tracking-tight">
           <Check aria-hidden className="size-4 text-success" /> Your backend is ready
         </p>
         <p className="text-[15px] text-pretty text-muted-foreground">
@@ -133,10 +153,10 @@ function Ready({ project, name }: { project: Project; name: string }) {
         </p>
       </div>
       <TellAi words={TELL_AI} />
-      <Button asChild variant="ghost" size="sm">
+      <Button asChild variant="outline" size="sm">
         <Link to={`/projects/${project.id}/backend`}>See the Supabase tab</Link>
       </Button>
-    </Card>
+    </>
   );
 }
 
@@ -165,12 +185,12 @@ function Notice({
   children: ReactNode;
 }) {
   return (
-    <Card>
+    <>
       <div className="flex flex-col gap-1.5">
         <h1 className="text-base font-semibold tracking-tight">{title}</h1>
         <p className="text-[15px] text-pretty text-muted-foreground">{children}</p>
       </div>
       {action}
-    </Card>
+    </>
   );
 }

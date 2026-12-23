@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { MarketingMark } from '@/components/marketing/MarketingBrand';
@@ -8,8 +8,9 @@ import { cn } from '@/lib/utils';
 const COLUMN = 'mx-auto w-full max-w-[33rem]';
 
 /**
- * One step's left side: a big title, one line on why and the one thing to do, in the middle of the screen; the ways
- * back and on in a bar that stays at the foot.
+ * One step's left side: what's being joined, a big title, one line on why and the one thing to do; the ways back and on
+ * in a bar that stays at the foot. The marks and the title sit at the same height on every step, whatever is below
+ * them, so going on (or an app connecting) changes the words and moves nothing.
  */
 export function SetupStep({
   link,
@@ -18,10 +19,9 @@ export function SetupStep({
   back,
   skip,
   next,
-  steady = false,
   children,
 }: {
-  link?: ReactNode;
+  link: ReactNode;
   title: string;
   line?: ReactNode;
   back?: { label: string } & ({ to: string } | { onClick: () => void });
@@ -29,30 +29,34 @@ export function SetupStep({
   skip?: { label: string; to: string };
   /** Once the step is done. */
   next?: string;
-  /** Held at the top: what's inside opens and folds, and the title shouldn't move with it. */
-  steady?: boolean;
   children?: ReactNode;
 }) {
   return (
     <>
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-5 sm:px-10">
         <div
-          className={cn(
-            COLUMN,
-            'flex flex-col gap-8 py-9 motion-safe:animate-page sm:py-12',
-            !steady && 'sm:my-auto',
-          )}
+          className={cn(COLUMN, 'flex flex-col gap-8 py-9 sm:pt-[clamp(2.5rem,9vh,6rem)] sm:pb-12')}
         >
           <div className="flex flex-col items-start gap-3.5">
             {link}
-            <h1 className="text-[2.125rem] leading-[1.06] outline-none sm:text-[3rem]">{title}</h1>
+            <h1
+              key={title}
+              className="text-[2.125rem] leading-[1.06] outline-none motion-safe:animate-page sm:text-[3rem]"
+            >
+              {title}
+            </h1>
             {line && (
-              <p className="text-[1.0625rem] leading-relaxed text-pretty text-muted-foreground sm:text-lg">
+              <div
+                key={`${title} line`}
+                className="text-[1.0625rem] leading-relaxed text-pretty text-muted-foreground motion-safe:animate-page sm:text-lg"
+              >
                 {line}
-              </p>
+              </div>
             )}
           </div>
-          {children}
+          {children && (
+            <div className="flex flex-col gap-8 motion-safe:animate-page">{children}</div>
+          )}
         </div>
       </div>
       <footer className="shrink-0 border-t border-border bg-card px-5 sm:px-10">
@@ -96,13 +100,16 @@ export function SetupStep({
   );
 }
 
-/** What's being joined: the app or Supabase on one side, us on the other. The tick lands once it's done. */
-export function SetupLink({ logo, done = false }: { logo: ReactNode; done?: boolean }) {
+/** What's being joined: the app or Supabase on one side, us on the other. The tick lands once it's done. Without a
+ * logo, the app isn't picked yet. */
+export function SetupLink({ logo, done = false }: { logo?: ReactNode; done?: boolean }) {
   const tile =
     'grid size-16 place-items-center rounded-[1.25rem] border border-border bg-card shadow-(--elevation-low)';
   return (
     <div aria-hidden className="mb-2.5 flex items-center">
-      <span className={tile}>{logo}</span>
+      <span className={tile}>
+        {logo ?? <Sparkles className="size-7 text-muted-foreground" strokeWidth={1.75} />}
+      </span>
       <span
         className={cn(
           'relative h-0.5 w-14',
