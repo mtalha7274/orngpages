@@ -12,6 +12,7 @@ export const queryKeys = {
   platformStatus: () => ['platform-status'] as const,
   /** MCP-SERVER-PLAN: Account → Connected apps, and a pending consent request. */
   mcpConnections: () => ['mcp-connections'] as const,
+  supabaseAccount: () => ['supabase-account'] as const,
   mcpConsent: (requestId: string) => ['mcp-consent', requestId] as const,
   mcpActivity: (projectId: string) => ['projects', projectId, 'mcp-activity'] as const,
   /** MCP-FIRST-PLAN MF4: the shared log with the owner's AI. */

@@ -188,6 +188,35 @@ describe('Supabase: connecting (EB2)', () => {
     expect(again.body.code ?? again.body.error?.code).toBe('BACKEND_CONNECT_EXPIRED');
   });
 
+  it('connects the account before it has a project; a project then finds the approval (EB6.8)', async () => {
+    const account = '/integrations/supabase';
+    expect((await api().get(account).expect(200)).body).toEqual({
+      available: true,
+      connections: [],
+    });
+    const { body } = await api().post(`${account}/connect`).expect(200);
+    const stranger = await owner('stranger@example.com');
+    const back = fake.approve(body.url as string);
+    const done = await api().post(`${account}/callback`).send(back).expect(200);
+    expect(done.body).toEqual({ projectId: null, returnTo: 'onboarding', outcome: 'connected' });
+
+    const { body: after } = await api().get(account).expect(200);
+    expect(after.connections).toHaveLength(1);
+    expect((await api().get(base()).expect(200)).body).toMatchObject({
+      connections: after.connections,
+      backend: null,
+    });
+    expect((await api(stranger.token).get(account).expect(200)).body.connections).toEqual([]);
+
+    // Without the feature there is nothing to see or start.
+    await db.getRepository(UserEntity).update({ email: 'owner@example.com' }, { features: [] });
+    expect((await api().get(account).expect(200)).body).toEqual({
+      available: false,
+      connections: [],
+    });
+    expect((await api().post(`${account}/connect`)).status).toBeGreaterThanOrEqual(400);
+  });
+
   it("doesn't let another account finish or see someone's connect", async () => {
     const stranger = await owner('stranger@example.com');
     const { body } = await api().post(`${base()}/connect`).send({}).expect(200);

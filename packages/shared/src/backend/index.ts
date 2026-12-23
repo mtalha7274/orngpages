@@ -98,6 +98,17 @@ export type ProjectBackendState = z.infer<typeof ProjectBackendStateSchema>;
 export const BackendReturnToSchema = z.enum(['dashboard', 'ai']);
 export type BackendReturnTo = z.infer<typeof BackendReturnToSchema>;
 
+/**
+ * EB6.8, `GET /integrations/supabase`: the account's approved organizations, before there is a project (the first
+ * steps after sign-up). `POST /integrations/supabase/connect` starts an approval that belongs to no project.
+ */
+export const SupabaseAccountSchema = z.object({
+  /** This server has a Supabase app, and the account has the feature. */
+  available: z.boolean(),
+  connections: z.array(BackendConnectionSchema),
+});
+export type SupabaseAccount = z.infer<typeof SupabaseAccountSchema>;
+
 /** `POST /projects/:projectId/backend/connect`: where to send the owner. */
 export const StartBackendConnectSchema = z
   .object({ returnTo: BackendReturnToSchema.default('dashboard') })
@@ -120,8 +131,9 @@ export const FinishBackendConnectSchema = z
   .strict();
 export type FinishBackendConnect = z.infer<typeof FinishBackendConnectSchema>;
 export interface BackendConnectResult {
-  projectId: string;
-  returnTo: BackendReturnTo;
+  /** Null for an approval that started before there was a project (`onboarding`). */
+  projectId: string | null;
+  returnTo: BackendReturnTo | 'onboarding';
   /** `cancelled`: the owner said no on Supabase's page; nothing changed. */
   outcome: 'connected' | 'cancelled';
 }

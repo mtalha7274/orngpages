@@ -13,6 +13,7 @@ import {
   type FinishBackendConnect,
   type ProjectBackendState,
   REPLACEABLE_BACKEND_STATUSES,
+  type SupabaseAccount,
   supabaseDashboardUrl,
 } from '@repo/shared/backend';
 import type Redis from 'ioredis';
@@ -89,6 +90,13 @@ const REGION_NAMES: Record<string, string> = {
 };
 const regionLabel = (code: string) => REGION_NAMES[code] ?? code;
 
+const toConnectionDto = (row: SupabaseConnectionEntity) => ({
+  id: row.id,
+  organizationName: row.organizationName,
+  organizationSlug: row.organizationSlug,
+  status: row.status,
+});
+
 const notConnected = () =>
   backendError(409, BACKEND_ERROR.NOT_CONNECTED, 'This project isn’t connected to Supabase.');
 
@@ -141,12 +149,7 @@ export class SupabaseBackendService {
       available,
       canManage,
       blocked: backend || !available ? null : await this.blockedReason(project),
-      connections: connections.map((row) => ({
-        id: row.id,
-        organizationName: row.organizationName,
-        organizationSlug: row.organizationSlug,
-        status: row.status,
-      })),
+      connections: connections.map(toConnectionDto),
       backend: backend ? await this.toDto(project, backend, connections, canManage) : null,
     };
   }
@@ -230,6 +233,23 @@ export class SupabaseBackendService {
 
   // --- Approving on Supabase -----------------------------------------------------------------------------------------
 
+  /** EB6.8: the account's own approvals, with no project in it yet (the steps after sign-up). */
+  async account(userId: string): Promise<SupabaseAccount> {
+    const available = await this.availableFor({ userId });
+    return {
+      available,
+      connections: available ? (await this.connections.list(userId)).map(toConnectionDto) : [],
+    };
+  }
+
+  /** EB6.8: approve before there is a project; each project picks its own Supabase project later. */
+  async startAccountConnect(userId: string): Promise<{ url: string }> {
+    await this.requireAvailable({ userId });
+    return {
+      url: await this.connections.start({ userId, projectId: null, returnTo: 'onboarding' }),
+    };
+  }
+
   async startConnect(
     project: ProjectEntity,
     userId: string,
@@ -258,17 +278,18 @@ export class SupabaseBackendService {
       throw backendError(
         400,
         BACKEND_ERROR.STATE_EXPIRED,
-        'This link was used already or is too old. Start again from your project.',
+        'This link was used already or is too old. Start again.',
       );
     }
     const { projectId, returnTo } = pending;
-    const project = await this.projects.findOne({ where: { id: projectId, userId } });
-    if (!project) throw new NotFoundException();
-    await this.requireAvailable(project);
+    const project =
+      projectId === null ? null : await this.projects.findOne({ where: { id: projectId, userId } });
+    if (projectId !== null && !project) throw new NotFoundException();
+    await this.requireAvailable({ userId });
     if (input.error || !input.code) return { projectId, returnTo, outcome: 'cancelled' };
     try {
       const connection = await this.connections.finish(pending, input.code);
-      await this.reattach(project, connection);
+      if (project) await this.reattach(project, connection);
     } catch (error) {
       this.logger.warn(`supabase.connect_failed ${describeSupabaseError(error)}`);
       if (error instanceof SupabaseApiError && error.kind === 'scopes') {
@@ -277,7 +298,9 @@ export class SupabaseBackendService {
       }
       throw toBackendError(error);
     }
-    this.logger.log(`supabase.connected projectId=${projectId}`);
+    this.logger.log(
+      `supabase.connected ${projectId === null ? 'onboarding' : `projectId=${projectId}`}`,
+    );
     return { projectId, returnTo, outcome: 'connected' };
   }
 
@@ -685,7 +708,7 @@ export class SupabaseBackendService {
 
   // ---------------------------------------------------------------------------------------------------------------
 
-  private async requireAvailable(project: ProjectEntity): Promise<void> {
+  private async requireAvailable(project: Pick<ProjectEntity, 'userId'>): Promise<void> {
     if (!(await this.availableFor(project))) {
       this.app.require();
       throw new NotFoundException();

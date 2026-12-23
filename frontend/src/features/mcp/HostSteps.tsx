@@ -37,7 +37,16 @@ export function CopyBlock({
 
 /** MCP-FIRST-PLAN MF3.1: one app's steps from `hosts.ts`, numbered, with copy buttons and links. Outside production the
  * server is named `orngpages-dev`, so a dev connection never replaces the real one. */
-export function HostSteps({ host, url = mcpUrl() }: { host: McpHost; url?: string }) {
+export function HostSteps({
+  host,
+  url = mcpUrl(),
+  allProjects = false,
+}: {
+  host: McpHost;
+  url?: string;
+  /** Right after sign-up there's no project to pick: the approval page then asks for all of them. */
+  allProjects?: boolean;
+}) {
   return (
     <ol className="space-y-3 text-sm">
       {mcpHostSteps(host, url, env.VITE_APP_ENV === 'production').map((step, index) => (
@@ -50,7 +59,7 @@ export function HostSteps({ host, url = mcpUrl() }: { host: McpHost; url?: strin
           </span>
           <div className="min-w-0 flex-1 pt-px">
             <p className="leading-snug">
-              {step.text}
+              {allProjects ? step.text.replace('this project', 'all projects') : step.text}
               {step.href && (
                 <a
                   href={step.href}
