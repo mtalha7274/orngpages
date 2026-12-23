@@ -18,6 +18,8 @@ if (!assetsOrigin) {
 const imgSrc = [
   "'self'",
   'data:',
+  // Private pictures (a message's images, a file just picked) are fetched with the sign-in and shown from memory.
+  'blob:',
   assetsOrigin,
   'https://images.pexels.com',
   'https://cdn.paddle.com',

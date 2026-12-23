@@ -112,7 +112,7 @@
 	handle {
 		root * /srv/web/frontend
 		header {
-			Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: {$APP_SCHEME:https}://assets.{$SITES_DOMAIN} https://images.pexels.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self' {$APP_SCHEME:https}://*.{$SITES_DOMAIN} https://www.google.com; frame-ancestors 'self'"
+			Content-Security-Policy "default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data: blob: {$APP_SCHEME:https}://assets.{$SITES_DOMAIN} https://images.pexels.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; frame-src 'self' {$APP_SCHEME:https}://*.{$SITES_DOMAIN} https://www.google.com; frame-ancestors 'self'"
 			# Browsers ignore it on a plain HTTP response (RFC 6797), so the local trial can keep it.
 			Strict-Transport-Security "max-age=63072000"
 			Referrer-Policy "strict-origin-when-cross-origin"
