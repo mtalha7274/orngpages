@@ -1,6 +1,6 @@
 import type { BackendConnectResult, FinishBackendConnect } from '@repo/shared/backend';
-import { PRODUCT_NAME } from '@repo/shared';
 import { useQueryClient } from '@tanstack/react-query';
+import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
@@ -10,7 +10,6 @@ import {
   finishBackendConnect,
   leftFromSetup,
 } from '@/features/backend/api';
-import { Progress } from '@/features/backend/ConnectSteps';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
 import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
 import { queryKeys } from '@/lib/api/query-keys';
@@ -81,14 +80,14 @@ export function Component() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center bg-background px-4">
-      <div className="flex w-full max-w-sm animate-rise flex-col items-center gap-4 text-center motion-reduce:animate-none">
-        <SupabaseMark className="size-8" />
+      <div className="flex w-full max-w-md animate-rise flex-col items-center gap-5 text-center motion-reduce:animate-none">
+        <SupabaseMark className="size-12" />
         {error ? (
           <>
-            <p role="alert" className="text-sm text-muted-foreground">
+            <p role="alert" className="text-lg font-medium text-balance">
               {error}
             </p>
-            <Button asChild variant="outline">
+            <Button asChild size="lg">
               {leftFromSetup() ? (
                 <Link to={SETUP_PATHS.supabase}>Back to setup</Link>
               ) : (
@@ -98,11 +97,11 @@ export function Component() {
           </>
         ) : (
           <>
-            <p className="text-sm font-medium">Connecting Supabase</p>
-            <ul className="flex flex-col gap-2.5 text-left text-[13px]">
-              <Progress done>Back from Supabase</Progress>
-              <Progress>Linking it to {PRODUCT_NAME}</Progress>
-            </ul>
+            <h1 className="text-2xl font-semibold">Connecting Supabase</h1>
+            <Loader2
+              aria-hidden
+              className="size-6 text-muted-foreground motion-safe:animate-spin"
+            />
           </>
         )}
       </div>

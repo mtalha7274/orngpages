@@ -5,4 +5,9 @@ export const SETUP_PATHS = {
   start: '/onboarding/start',
 } as const;
 
-export type SetupStep = keyof typeof SETUP_PATHS;
+export type SetupStepId = keyof typeof SETUP_PATHS;
+
+export function setupStepOf(pathname: string): SetupStepId {
+  if (pathname === SETUP_PATHS.supabase) return 'supabase';
+  return pathname === SETUP_PATHS.start ? 'start' : 'ai';
+}

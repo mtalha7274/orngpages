@@ -189,6 +189,23 @@
   --animate-drift: drift 18s ease-in-out infinite;
   --animate-marquee: marquee 50s linear infinite;
   --animate-progress: progress linear both;
+  /* The setup steps' stage: a dot running down the line to what's being connected. */
+  --animate-travel: travel 1.6s ease-in-out infinite;
+
+  @keyframes travel {
+    0% {
+      top: 0;
+      opacity: 0;
+    }
+    25%,
+    75% {
+      opacity: 1;
+    }
+    100% {
+      top: 100%;
+      opacity: 0;
+    }
+  }
 
   @keyframes drift {
     0%,
@@ -847,6 +864,22 @@
 }
 body:has(.marketing) {
   background: #fbfaf8;
+}
+/* The setup steps' stage (features/onboarding/SetupStage.tsx): a faint grid that fades to the edges. */
+.setup-stage {
+  background: color-mix(in oklab, var(--foreground) 2.5%, var(--background));
+}
+.setup-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  --line: color-mix(in oklab, var(--foreground) 7%, transparent);
+  background:
+    linear-gradient(to right, var(--line) 1px, transparent 1px) 0 0 / 40px 40px,
+    linear-gradient(to bottom, var(--line) 1px, transparent 1px) 0 0 / 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 45%, #000 35%, transparent 95%);
 }
 /* Dialogs, menus and tooltips opened from a public page carry `.marketing` for its tokens (they render in a portal,
  * outside the page), but keep their own surface: the page background and text color above don't apply to them. */

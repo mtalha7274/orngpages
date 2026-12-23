@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
+import type { McpHostId } from '@repo/shared/mcp';
 import { useState } from 'react';
+import { useOutletContext } from 'react-router';
 import { supabaseAccountQuery } from '@/features/backend/api';
 import { useBuilderChat, useHasFeature } from '@/features/auth/hooks';
 import { useMcpConnections } from '@/features/mcp/api';
@@ -30,9 +32,8 @@ export function useSetup() {
     /** The approved Supabase organization's name. */
     organization,
     hasSupabase,
-    checkingSupabase: mayUseSupabase && supabase.isPending,
-    /** Connections are known: before that, nothing says "not connected". */
-    ready: !connections.isPending,
+    /** What's connected is known: before that, nothing says "not connected". */
+    ready: !connections.isPending && !(mayUseSupabase && supabase.isPending),
     /** The description typed on the landing page before signing up. */
     request,
     builderChat,
@@ -42,3 +43,13 @@ export function useSetup() {
 }
 
 export type Setup = ReturnType<typeof useSetup>;
+
+/** What `SetupLayout` hands each step. */
+export interface SetupContext {
+  setup: Setup;
+  /** The app the owner is connecting. */
+  host: McpHostId | null;
+  pickHost: (id: McpHostId | null) => void;
+}
+
+export const useSetupContext = () => useOutletContext<SetupContext>();

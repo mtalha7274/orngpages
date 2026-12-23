@@ -62,15 +62,14 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     sessionStorage.clear();
   });
 
-  it('a new account sees each step with its reason, and can skip both', async () => {
+  it('a new account sees one thing to do per step, and can skip both', async () => {
     signIn(['mcp', 'supabase'], false);
     withSupabase();
     const app = renderApp('/onboarding');
     await screen.findByRole('heading', { name: 'Connect your AI' }, timeout);
     expect(app.url()).toBe('/onboarding/connect');
-    expect(screen.getByText('Why it matters.')).toBeVisible();
-    expect(screen.getByRole('button', { name: /Claude/ })).toBeInTheDocument();
-    expect(await progress()).toEqual(['Your AI', 'Supabase', 'Start building']);
+    expect(screen.getByText('It builds your site. You just ask.')).toBeVisible();
+    expect(await progress()).toEqual(['1Your AI', '2Supabase', '3Start building']);
 
     // There's no project to pick yet.
     fireEvent.click(screen.getByRole('button', { name: /^Claude$/ }));
@@ -80,7 +79,7 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     await screen.findByRole('heading', { name: 'Connect Supabase' }, timeout);
     expect(app.url()).toBe('/onboarding/supabase');
     expect(await screen.findByRole('button', { name: 'Connect Supabase' })).toBeEnabled();
-    expect(await progress()).toEqual(['Your AI· later', 'Supabase', 'Start building']);
+    expect(await progress()).toEqual(['1Your AIskipped', '2Supabase', '3Start building']);
 
     fireEvent.click(screen.getByRole('link', { name: 'Do it later' }));
     await waitFor(() => expect(app.url()).toBe('/projects'), timeout);
@@ -91,19 +90,23 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     withAi();
     withSupabase([ACME]);
     const app = renderApp('/onboarding/connect');
-    expect(await screen.findByText(/Claude connected/, undefined, timeout)).toBeVisible();
+    await screen.findByRole('heading', { name: 'Claude is connected' }, timeout);
     expect(screen.queryByRole('link', { name: 'Skip for now' })).toBeNull();
     expect(screen.queryByText(NEW_PROJECT_PROMPT)).toBeNull();
     fireEvent.click(screen.getByRole('link', { name: 'Continue' }));
 
-    expect(await screen.findByText('Acme connected', undefined, timeout)).toBeVisible();
+    await screen.findByRole('heading', { name: 'Supabase is connected' }, timeout);
     expect(screen.queryByRole('link', { name: 'Do it later' })).toBeNull();
-    expect(await progress()).toEqual(['Your AIdone', 'Supabasedone', 'Start building']);
+    expect(await progress()).toEqual(['Your AIdone', 'Supabasedone', '3Start building']);
     fireEvent.click(screen.getByRole('link', { name: 'Continue' }));
 
     expect(await screen.findByText(NEW_PROJECT_PROMPT, undefined, timeout)).toBeVisible();
     expect(app.url()).toBe('/onboarding/start');
-    expect(screen.getByText(/Waiting for Claude to make your project/)).toBeVisible();
+    expect(screen.getByText('Waiting for your project…')).toBeVisible();
+    expect(screen.getByRole('link', { name: /Open Claude/ })).toHaveAttribute(
+      'href',
+      'https://claude.ai/new',
+    );
   });
 
   it('leaves Supabase out for an account that can’t use it', async () => {
