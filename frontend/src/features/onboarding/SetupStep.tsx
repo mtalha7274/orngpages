@@ -18,6 +18,7 @@ export function SetupStep({
   back,
   skip,
   next,
+  steady = false,
   children,
 }: {
   link?: ReactNode;
@@ -28,6 +29,8 @@ export function SetupStep({
   skip?: { label: string; to: string };
   /** Once the step is done. */
   next?: string;
+  /** Held at the top: what's inside opens and folds, and the title shouldn't move with it. */
+  steady?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -36,7 +39,8 @@ export function SetupStep({
         <div
           className={cn(
             COLUMN,
-            'flex flex-col gap-8 py-9 motion-safe:animate-page sm:my-auto sm:py-12',
+            'flex flex-col gap-8 py-9 motion-safe:animate-page sm:py-12',
+            !steady && 'sm:my-auto',
           )}
         >
           <div className="flex flex-col items-start gap-3.5">
