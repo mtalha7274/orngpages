@@ -16,6 +16,9 @@ export class ApiError extends Error {
 
 export const SIGNED_OUT_EVENT = 'admin:signed-out';
 
+const UNREACHABLE =
+  'Couldn’t reach the server. Your sign-in may have expired: reload the page and try again.';
+
 type QueryValue = string | number | boolean | null | undefined;
 
 export function buildQuery(query: Record<string, QueryValue> = {}): string {
@@ -43,6 +46,9 @@ async function send(
       ...(init.body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  }).catch(() => {
+    // Cloudflare Access answers an expired sign-in with a redirect to its own site, which the browser refuses here.
+    throw new ApiError(0, UNREACHABLE, null, null);
   });
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as {

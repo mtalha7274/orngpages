@@ -127,6 +127,10 @@ function AccountSearch({
         >
           {found.isPending ? (
             <li className="px-3 py-2 text-[0.8125rem] text-muted">Searching…</li>
+          ) : found.isError ? (
+            <li role="alert" className="text-danger px-3 py-2 text-[0.8125rem]">
+              {found.error.message}
+            </li>
           ) : matches.length === 0 ? (
             <li className="px-3 py-2 text-[0.8125rem] text-muted">No accounts match.</li>
           ) : (
