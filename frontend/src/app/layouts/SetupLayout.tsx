@@ -61,7 +61,7 @@ export function SetupLayout() {
           </div>
         </header>
         <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.94fr)]">
-          <main className="min-h-0 overflow-y-auto px-5 sm:px-10">
+          <main className="flex min-h-0 flex-col">
             <Outlet context={context} />
           </main>
           <SetupStage setup={setup} step={step} host={host} />

@@ -50,6 +50,8 @@ interface CopyButtonProps extends Omit<ComponentProps<typeof Button>, 'onClick' 
   copiedLabel?: string;
   /** Just the icon: `label` becomes the accessible name ("Copy project ID") instead of visible text. */
   iconOnly?: boolean;
+  /** The text is on the clipboard. */
+  onCopied?: () => void;
 }
 
 export function CopyButton({
@@ -59,6 +61,7 @@ export function CopyButton({
   variant = 'outline',
   size,
   iconOnly = false,
+  onCopied,
   ...buttonProps
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
@@ -71,6 +74,7 @@ export function CopyButton({
   async function handleCopy() {
     if (await copyText(value)) {
       setCopied(true);
+      onCopied?.();
     } else {
       toast.error("Couldn't copy automatically. Select the text and copy it instead.");
     }

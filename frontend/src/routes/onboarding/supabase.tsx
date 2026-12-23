@@ -4,19 +4,17 @@ import { Button } from '@/components/ui/button';
 import { useConnectSupabaseAccount } from '@/features/backend/api';
 import { Problem } from '@/features/backend/ConnectSteps';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
-import {
-  SetupCard,
-  SetupContinue,
-  SetupSkip,
-  SetupStep,
-  SetupTick,
-} from '@/features/onboarding/SetupStep';
+import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
+import { SetupCard, SetupLink, SetupStep } from '@/features/onboarding/SetupStep';
 import { useSetupContext } from '@/features/onboarding/use-setup';
+import { cn } from '@/lib/utils';
 
-const KEEPS: { icon: LucideIcon; label: string }[] = [
-  { icon: Users, label: 'Customers' },
-  { icon: CalendarCheck, label: 'Bookings' },
-  { icon: Image, label: 'Files' },
+const BACK = { label: 'Back', to: SETUP_PATHS.ai };
+
+const KEEPS: { icon: LucideIcon; label: string; tint: string }[] = [
+  { icon: Users, label: 'Customers', tint: 'bg-(--sun-violet)/45' },
+  { icon: CalendarCheck, label: 'Bookings', tint: 'bg-(--sun-peach)/60' },
+  { icon: Image, label: 'Files', tint: 'bg-(--sun-pink)/50' },
 ];
 
 /**
@@ -33,12 +31,12 @@ export function Component() {
     return (
       <SetupStep
         key="done"
-        icon={<SetupTick />}
+        link={<SetupLink done logo={<SupabaseMark className="size-8" />} />}
         title="Supabase is connected"
         line="Your data stays in your own account."
-      >
-        <SetupContinue to={setup.afterSupabase} />
-      </SetupStep>
+        back={BACK}
+        next={setup.afterSupabase}
+      />
     );
   }
   return (
@@ -46,15 +44,19 @@ export function Component() {
       key="connect"
       title="Connect Supabase"
       line="It keeps your app’s data, in your own account."
+      back={BACK}
+      skip={{ label: 'Do it later', to: setup.afterSupabase }}
     >
       <SetupCard>
         <ul className="grid grid-cols-3 gap-3">
-          {KEEPS.map(({ icon: Icon, label }) => (
+          {KEEPS.map(({ icon: Icon, label, tint }) => (
             <li
               key={label}
-              className="flex flex-col items-center gap-2.5 rounded-xl bg-mist px-2 py-5 text-sm font-medium"
+              className="flex flex-col items-center gap-3 py-3 text-[0.9375rem] font-medium"
             >
-              <Icon aria-hidden className="size-6" strokeWidth={1.75} />
+              <span className={cn('grid size-14 place-items-center rounded-2xl', tint)}>
+                <Icon aria-hidden className="size-6.5" strokeWidth={1.75} />
+              </span>
               {label}
             </li>
           ))}
@@ -80,7 +82,6 @@ export function Component() {
           </p>
         )}
       </SetupCard>
-      <SetupSkip to={setup.afterSupabase}>Do it later</SetupSkip>
     </SetupStep>
   );
 }

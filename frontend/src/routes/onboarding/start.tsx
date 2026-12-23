@@ -7,7 +7,8 @@ import { CopyButton } from '@/components/common/CopyButton';
 import { Button } from '@/components/ui/button';
 import { saveOwnerRequest } from '@/features/mcp/api';
 import { NEW_PROJECT_PROMPT, REQUEST_PROMPT } from '@/features/mcp/prompts';
-import { SetupCard, SetupSkip, SetupStep } from '@/features/onboarding/SetupStep';
+import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
+import { SetupCard, SetupStep } from '@/features/onboarding/SetupStep';
 import { resumeHeldPrompt } from '@/features/onboarding/start-from-prompt';
 import { useSetupContext } from '@/features/onboarding/use-setup';
 
@@ -41,9 +42,11 @@ export function Component() {
     void navigate((await resumeHeldPrompt(queryClient)) ?? '/onboarding/new');
   };
 
+  const back = { label: 'Back', to: setup.hasSupabase ? SETUP_PATHS.supabase : SETUP_PATHS.ai };
+  const skip = { label: 'Go to my projects', to: '/projects' };
   if (apps.length === 0) {
     return (
-      <SetupStep title="Start building" line="Your request is ready.">
+      <SetupStep title="Start building" line="Your request is ready." back={back} skip={skip}>
         <SetupCard>
           <blockquote className="line-clamp-4 text-[1.0625rem] leading-relaxed">
             {request}
@@ -59,16 +62,20 @@ export function Component() {
             Build it by chatting
           </Button>
         </SetupCard>
-        <SetupSkip to="/projects">Go to my projects</SetupSkip>
       </SetupStep>
     );
   }
 
   const message = request ? REQUEST_PROMPT : NEW_PROJECT_PROMPT;
   return (
-    <SetupStep title="Start building" line={`Paste this into ${app}. Your project opens here.`}>
+    <SetupStep
+      title="Start building"
+      line={`Paste this into ${app}. Your project opens here.`}
+      back={back}
+      skip={skip}
+    >
       <SetupCard>
-        <blockquote className="rounded-xl bg-mist px-4 py-3.5 text-base leading-relaxed">
+        <blockquote className="rounded-2xl rounded-br-md bg-mist px-5 py-4 text-[1.0625rem] leading-relaxed">
           {message}
         </blockquote>
         <div className="flex flex-col gap-2.5 sm:flex-row">
@@ -87,7 +94,7 @@ export function Component() {
             </Button>
           )}
         </div>
-        <output className="flex items-center gap-2 border-t border-border pt-4 text-sm text-muted-foreground">
+        <output className="flex items-center gap-2 border-t border-border pt-5 text-[0.9375rem] text-muted-foreground">
           <Loader2 aria-hidden className="size-4 motion-safe:animate-spin" />
           Waiting for your project…
         </output>
@@ -103,7 +110,6 @@ export function Component() {
           Build it by chatting instead
         </Button>
       )}
-      <SetupSkip to="/projects">Go to my projects</SetupSkip>
     </SetupStep>
   );
 }
