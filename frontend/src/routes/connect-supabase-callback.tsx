@@ -27,7 +27,7 @@ function takeParamsOnce(): FinishBackendConnect | null {
   return taken;
 }
 
-/** Back to where the connect started: the project's Backend page, or the page the owner's AI sent them to. */
+/** Back to where the connect started: the project's Supabase tab, or the page the owner's AI sent them to. */
 function backTo(projectId: string, returnTo: BackendReturnTo): string {
   const id = encodeURIComponent(projectId);
   return returnTo === 'ai' ? `/connect/supabase?project=${id}` : `/projects/${id}/backend`;
@@ -44,7 +44,7 @@ export function Component() {
   const [error, setError] = useState<string | null>(() =>
     params
       ? null
-      : 'Nothing came back from Supabase. Connect again from your project’s Backend page.',
+      : 'Nothing came back from Supabase. Connect again from your project’s Supabase tab.',
   );
   const started = useRef(false);
 

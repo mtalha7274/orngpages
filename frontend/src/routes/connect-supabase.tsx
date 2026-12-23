@@ -18,7 +18,7 @@ const TELL_AI = 'My backend is connected.';
 
 /**
  * EXTERNAL-BACKEND-PLAN EB5.1: the page an owner's AI sends them to. The link holds no token: it works only for the
- * project's owner, signed in, so one that reaches someone else connects nothing. The same steps as the Backend page,
+ * project's owner, signed in, so one that reaches someone else connects nothing. The same steps as the Supabase tab,
  * and at the end the way back to the chat.
  */
 export function Component() {
@@ -68,7 +68,7 @@ function Step({ project, state }: { project: Project; state: ProjectBackendState
         title="Your backend needs a look"
         action={
           <Button asChild>
-            <Link to={`/projects/${project.id}/backend`}>Open the Backend page</Link>
+            <Link to={`/projects/${project.id}/backend`}>Open the Supabase tab</Link>
           </Button>
         }
       >
@@ -103,7 +103,7 @@ function Ready({ project, name }: { project: Project; name: string }) {
         <CopyButton value={TELL_AI} />
       </div>
       <Button asChild variant="ghost" size="sm">
-        <Link to={`/projects/${project.id}/backend`}>See the Backend page</Link>
+        <Link to={`/projects/${project.id}/backend`}>See the Supabase tab</Link>
       </Button>
     </Card>
   );

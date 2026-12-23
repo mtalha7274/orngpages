@@ -205,7 +205,7 @@ describe('the Supabase tools (EB4)', () => {
     expect(JSON.stringify(body)).not.toMatch(/sbp_|refresh_\d/);
   });
 
-  it('shows the owner the same on the Backend page, with a checklist only they tick off', async () => {
+  it('shows the owner the same on the Supabase tab, with a checklist only they tick off', async () => {
     await addNotes();
     await call('add_owner_steps', {
       steps: [{ key: 'open-twilio', title: 'Open a Twilio account', steps: ['Go to Twilio'] }],

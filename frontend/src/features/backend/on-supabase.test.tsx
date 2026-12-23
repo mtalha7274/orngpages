@@ -128,32 +128,38 @@ describe('without our own backend (EB8)', () => {
     renderWithProviders(
       <Routes>
         <Route path="/projects/:projectId/here" element={element} />
-        <Route path="/projects/:projectId/backend" element={<p>The Backend page</p>} />
+        <Route path="/projects/:projectId/backend" element={<p>The Supabase tab</p>} />
       </Routes>,
       { route: `/projects/${project.id}/here`, queryClient },
     );
   };
-  it('offers Supabase in the picker instead, found by the same words', async () => {
+  it('isn’t in the picker, which says where it is when searched for (EB6.6)', async () => {
     serve(true);
     show(<CapabilityPalette open onOpenChange={() => {}} />);
     const search = await screen.findByRole('textbox', { name: 'Search capabilities' });
-    expect(await screen.findByRole('button', { name: /^Supabase/ })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: /^(Database|Users|File storage)/ })).toBeNull();
+    expect(await screen.findByRole('button', { name: /^Secrets/ })).toBeVisible();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('button', { name: /^(Database|Users|File storage|Supabase)/ }),
+      ).toBeNull(),
+    );
+    expect(screen.queryByRole('link', { name: 'Supabase tab' })).toBeNull();
     await userEvent.type(search, 'login');
-    await userEvent.click(await screen.findByRole('button', { name: /^Supabase/ }));
-    expect(await screen.findByText('The Backend page')).toBeVisible();
+    await userEvent.click(await screen.findByRole('link', { name: 'Supabase tab' }));
+    expect(await screen.findByText('The Supabase tab')).toBeVisible();
   });
 
   it('leaves them out where Supabase can’t be connected either', async () => {
     serve(false);
     show(<CapabilityPalette open onOpenChange={() => {}} />);
     expect(await screen.findByRole('button', { name: /^Secrets/ })).toBeVisible();
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: /^(Database|Supabase)/ })).toBeNull(),
-    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Database/ })).toBeNull());
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search capabilities' }), 'database');
+    expect(await screen.findByText(/Nothing matches/)).toBeVisible();
+    expect(screen.queryByRole('link', { name: 'Supabase tab' })).toBeNull();
   });
 
-  it('offers Supabase next to our own database when that is on too (EB7.5)', async () => {
+  it('offers our own database when that is on, and finds Supabase by name (EB6.6)', async () => {
     server.use(
       http.get('*/api/v1/projects/:projectId/capabilities', () =>
         HttpResponse.json({
@@ -167,16 +173,17 @@ describe('without our own backend (EB8)', () => {
     );
     show(<CapabilityPalette open onOpenChange={() => {}} />);
     expect(await screen.findByRole('button', { name: /^Database/ })).toBeVisible();
-    await userEvent.click(await screen.findByRole('button', { name: /^Supabase/ }));
-    expect(await screen.findByText('The Backend page')).toBeVisible();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search capabilities' }), 'supabase');
+    await userEvent.click(await screen.findByRole('link', { name: 'Supabase tab' }));
+    expect(await screen.findByText('The Supabase tab')).toBeVisible();
   });
 
-  it('points an old link to the Backend page, with nothing to turn on', async () => {
+  it('points an old link to the Supabase tab, with nothing to turn on', async () => {
     serve(true);
     show(<DatabasePage />);
     expect(await screen.findByText('Database comes with Supabase')).toBeVisible();
     expect(screen.queryByRole('button', { name: /Turn on/ })).toBeNull();
     await userEvent.click(screen.getByRole('link', { name: 'Connect Supabase' }));
-    expect(await screen.findByText('The Backend page')).toBeVisible();
+    expect(await screen.findByText('The Supabase tab')).toBeVisible();
   });
 });

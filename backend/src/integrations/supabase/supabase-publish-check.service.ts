@@ -89,7 +89,7 @@ export class SupabasePublishCheckService {
     if (steps.length > 0) {
       warnings.push({
         code: 'SUPABASE_OWNER_STEPS',
-        message: `Still to do on the Backend page: ${listed(steps.slice(0, 3).map((step) => `“${step.title}”`))}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}.`,
+        message: `Still to do on the Supabase tab: ${listed(steps.slice(0, 3).map((step) => `“${step.title}”`))}${steps.length > 3 ? ` and ${steps.length - 3} more` : ''}.`,
       });
     }
     if (backend.freePlan) {

@@ -166,8 +166,8 @@ function open() {
   return project;
 }
 
-/** EXTERNAL-BACKEND-PLAN EB6.1: the Backend page in every state. */
-describe('the Backend page', () => {
+/** EXTERNAL-BACKEND-PLAN EB6.1: the Supabase tab in every state. */
+describe('the Supabase tab', () => {
   it('offers to connect, with what it costs and who approves it', async () => {
     serve(available);
     open();

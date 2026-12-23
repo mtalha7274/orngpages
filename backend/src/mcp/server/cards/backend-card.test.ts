@@ -198,7 +198,7 @@ describe('the backend card', () => {
 
   it('says what’s wrong in the owner’s words, and never opens an address that isn’t ours', async () => {
     app = await new FakeApp().shows({ status: 'paused', name: 'Pool Pros', pageUrl: PAGE });
-    expect(app.text()).toContain('Wake it up on your Backend page');
+    expect(app.text()).toContain('Wake it up on your Supabase tab');
     await app.shows({ status: 'paused', name: 'X', pageUrl: 'https://evil.example/backend' });
     expect(app.document.querySelector('a')).toBeNull();
     await app.shows({ status: 'not-connected', pageUrl: PAGE });
