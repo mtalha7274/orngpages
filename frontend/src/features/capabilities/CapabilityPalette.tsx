@@ -8,7 +8,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Check, CornerDownLeft, Loader2, Search } from 'lucide-react';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useBuilderChat } from '@/features/auth/hooks';
 import { useProject } from '@/features/projects/use-project';
@@ -17,30 +17,25 @@ import { toast } from '@/lib/toast';
 import { cn } from '@/lib/utils';
 import { SUPABASE_CAPABILITIES } from '@repo/shared/backend';
 import { useSupabase } from '@/features/backend/OnSupabase';
-import { SUPABASE_ICON } from '@/features/backend/SupabaseMark';
 import { useHasBackendPage } from '@/features/backend/use-backend-page';
 import { capabilitiesQuery, useEnableCapability } from './api';
 import { CAPABILITY_ICONS } from './capability-icons';
 import { CAPABILITY_UI } from './capability-ui';
 
-/** EB8: in place of our own database, sign-in and files where a project can't use them. */
-const SUPABASE_ITEM = {
-  label: 'Supabase',
-  summary: 'A database, sign-in, file storage and server code, in your own Supabase account.',
-  keywords: [...BUILT_IN_BACKEND]
-    .flatMap((id) => CAPABILITIES[id].keywords.concat(id))
-    .concat('functions', 'server'),
-};
-type Item = CapabilityId | 'supabase';
-const infoOf = (id: Item) => (id === 'supabase' ? SUPABASE_ITEM : CAPABILITIES[id]);
+/** EB6.7: Supabase is a tab under Settings, not a capability; searching for what it does says so. */
+const SUPABASE_WORDS = ['supabase', 'functions', 'server'];
+const BUILT_IN_WORDS = SUPABASE_WORDS.concat(
+  [...BUILT_IN_BACKEND].flatMap((id) => CAPABILITIES[id].keywords.concat(CAPABILITIES[id].label)),
+);
 
-function matches(id: Item, search: string): boolean {
+function found(words: readonly string[], search: string): boolean {
   const query = search.trim().toLowerCase();
-  if (!query) return true;
-  const info = infoOf(id);
-  return [info.label, info.summary, ...info.keywords].some((text) =>
-    text.toLowerCase().includes(query),
-  );
+  return words.some((text) => text.toLowerCase().includes(query));
+}
+
+function matches(id: CapabilityId, search: string): boolean {
+  const info = CAPABILITIES[id];
+  return found([info.label, info.summary, ...info.keywords], search);
 }
 
 /**
@@ -68,23 +63,23 @@ export function CapabilityPalette({
   const available = status.data?.available;
   const supabase = useSupabase(project.id);
   // EXTERNAL-BACKEND-PLAN EB6.5: the owner's Supabase does these; their page says where.
-  const onSupabase = (id: Item) =>
-    id !== 'supabase' &&
-    supabase !== null &&
-    SUPABASE_CAPABILITIES.has(id) &&
-    !enabled.includes(id);
+  const onSupabase = (id: CapabilityId) =>
+    supabase !== null && SUPABASE_CAPABILITIES.has(id) && !enabled.includes(id);
   // OFFER-PLAN OF1.12: retired capabilities (the store) only show for a project that already has them.
   const builtInOff = available !== undefined && !available.includes('database');
   const canConnect = useHasBackendPage(project.id);
-  const items = useMemo(() => {
-    const all: Item[] = offeredCapabilities(enabled).filter(
-      (id) => !(builtInOff && BUILT_IN_BACKEND.has(id) && !enabled.includes(id)),
-    );
-    // EB7.5 (2026-12-22): offered wherever the owner may connect one, our own database on or off; with it on, only the
-    // picker led to the Backend page, so an owner given Supabase saw no way in.
-    if (canConnect) all.splice(all.indexOf('chatbot') + 1, 0, 'supabase');
-    return all.filter((id) => matches(id, search));
-  }, [enabled, search, builtInOff, canConnect]);
+  const items = useMemo(
+    () =>
+      offeredCapabilities(enabled).filter(
+        (id) =>
+          !(builtInOff && BUILT_IN_BACKEND.has(id) && !enabled.includes(id)) && matches(id, search),
+      ),
+    [enabled, search, builtInOff],
+  );
+  const onSupabaseTab =
+    canConnect &&
+    search.trim() !== '' &&
+    found(builtInOff ? BUILT_IN_WORDS : SUPABASE_WORDS, search);
   const current = items[Math.min(active, items.length - 1)];
 
   const close = () => {
@@ -92,12 +87,7 @@ export function CapabilityPalette({
     setSearch('');
     setActive(0);
   };
-  const choose = (id: Item) => {
-    if (id === 'supabase') {
-      close();
-      void navigate(`/projects/${project.id}/backend`);
-      return;
-    }
+  const choose = (id: CapabilityId) => {
     const path = CAPABILITY_UI[id].path;
     if (enabled.includes(id) || onSupabase(id)) {
       close();
@@ -153,7 +143,11 @@ export function CapabilityPalette({
               setActive(0);
             }}
             onKeyDown={onKeyDown}
-            placeholder="Add a capability, like a database or sign-in…"
+            placeholder={
+              builtInOff
+                ? 'Add a capability, like leads or a chatbot…'
+                : 'Add a capability, like a database or sign-in…'
+            }
             aria-label="Search capabilities"
             aria-controls="capability-list"
             className="h-14 w-full min-w-0 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground"
@@ -164,17 +158,30 @@ export function CapabilityPalette({
           aria-label="Capabilities"
           className="max-h-[min(24rem,55vh)] overflow-y-auto p-2"
         >
-          {items.length === 0 && (
+          {onSupabaseTab && (
+            <li className="animate-rise px-3 py-3 text-[13px] text-pretty text-muted-foreground motion-reduce:animate-none">
+              A database, sign-in, files and server code are on the{' '}
+              <Link
+                to={`/projects/${project.id}/backend`}
+                onClick={close}
+                className="text-foreground underline underline-offset-2"
+              >
+                Supabase tab
+              </Link>
+              , under Settings.
+            </li>
+          )}
+          {items.length === 0 && !onSupabaseTab && (
             <li className="px-3 py-8 text-center text-[13px] text-muted-foreground">
               Nothing matches “{search.trim()}”.
               {builderChat && ' Ask the AI in the chat: it can tell you what’s possible.'}
             </li>
           )}
           {items.map((id, index) => {
-            const info = infoOf(id);
-            const on = id === 'supabase' ? supabase !== null : enabled.includes(id);
+            const info = CAPABILITIES[id];
+            const on = enabled.includes(id);
             const unavailable = Boolean(
-              id !== 'supabase' && available && !available.includes(id) && !on && !onSupabase(id),
+              available && !available.includes(id) && !on && !onSupabase(id),
             );
             const busy = enable.isPending && enable.variables === id;
             const selected = current === id;
@@ -204,7 +211,7 @@ export function CapabilityPalette({
                     )}
                   >
                     <img
-                      src={id === 'supabase' ? SUPABASE_ICON : CAPABILITY_ICONS[id]}
+                      src={CAPABILITY_ICONS[id]}
                       alt=""
                       aria-hidden
                       width={24}
@@ -237,11 +244,7 @@ export function CapabilityPalette({
                       !unavailable &&
                       selected && (
                         <>
-                          {onSupabase(id)
-                            ? 'Open'
-                            : id === 'chatbot' || id === 'supabase'
-                              ? 'Connect'
-                              : 'Turn on'}{' '}
+                          {onSupabase(id) ? 'Open' : id === 'chatbot' ? 'Connect' : 'Turn on'}{' '}
                           <CornerDownLeft aria-hidden className="size-3.5" />
                         </>
                       )

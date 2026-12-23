@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { nearestRegion, scheduleWords } from './words';
 
-describe('the Backend page’s words', () => {
+describe('the Supabase tab’s words', () => {
   it.each([
     ['0 18 * * *', 'Every day at 18:00 UTC'],
     ['5 7 * * 1', 'Every Monday at 07:05 UTC'],

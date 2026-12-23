@@ -25,7 +25,10 @@ export function AutoHeight({ children, className }: { children: ReactNode; class
       )}
       style={height === null ? undefined : { height }}
     >
-      <div ref={inner}>{children}</div>
+      {/* flow-root: the content's own margins count in the height, so nothing is cut off at the end. */}
+      <div ref={inner} className="flow-root">
+        {children}
+      </div>
     </div>
   );
 }

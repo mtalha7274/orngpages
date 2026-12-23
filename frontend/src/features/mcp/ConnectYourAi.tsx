@@ -1,5 +1,4 @@
 import {
-  isMcpHostId,
   MCP_HOSTS,
   type McpConnectionDto,
   type McpConnectionsResponse,
@@ -9,7 +8,7 @@ import {
   mcpHost,
   mcpReadyPrompt,
 } from '@repo/shared/mcp';
-import { ArrowLeft, ChevronRight, Info, Loader2, MoreHorizontal } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Info, MoreHorizontal } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -27,33 +26,9 @@ import { queryKeys } from '@/lib/api/query-keys';
 import { cn } from '@/lib/utils';
 import { useMcpConnections } from './api';
 import { AppLogo } from './AppLogo';
-import { CopyBlock, HostSteps } from './HostSteps';
-import { NEW_PROJECT_PROMPT } from './prompts';
-
-/** The app this account picked last (MF3.2: the next project opens on the same app). Kept in this browser. */
-function storageKey(userId: string): string {
-  return `mcp-host:${userId}`;
-}
-
-function readChoice(userId: string | undefined): McpHostId | null {
-  if (!userId) return null;
-  try {
-    const stored = localStorage.getItem(storageKey(userId));
-    return isMcpHostId(stored) ? stored : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveChoice(userId: string | undefined, id: McpHostId | null): void {
-  if (!userId) return;
-  try {
-    if (id) localStorage.setItem(storageKey(userId), id);
-    else localStorage.removeItem(storageKey(userId));
-  } catch {
-    // Private mode: the choice just isn't remembered.
-  }
-}
+import { readHostChoice, saveHostChoice } from './host-choice';
+import { afterConnectingText, HostGuide } from './HostGuide';
+import { CopyBlock } from './HostSteps';
 
 /** The first connection that reaches this project, if any. */
 export function connectionFor(
@@ -184,6 +159,7 @@ function Picker({ onPick, hint }: { onPick: (id: McpHostId) => void; hint: boole
 }
 
 function HostFlow({ host, onPick }: { host: McpHost; onPick: (id: McpHostId) => void }) {
+  const [at, setAt] = useState(0);
   return (
     <>
       {host.limits && (
@@ -205,17 +181,14 @@ function HostFlow({ host, onPick }: { host: McpHost; onPick: (id: McpHostId) => 
         </div>
       )}
       <div className="mt-4">
-        <HostSteps host={host} />
+        <HostGuide key={host.id} host={host} at={at} onAt={setAt} compact />
       </div>
-      <div className="mt-4 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <output className="flex items-center gap-1.5">
-          <Loader2 className="size-3.5 animate-spin" aria-hidden />
-          Waiting for {host.name} to connect…
-        </output>
-        <Link to="/help/connect-ai-tools" className="hover:text-foreground">
-          Help
-        </Link>
-      </div>
+      <Link
+        to="/help/connect-ai-tools"
+        className="mt-2 inline-block text-xs text-muted-foreground hover:text-foreground"
+      >
+        Need help?
+      </Link>
     </>
   );
 }
@@ -234,17 +207,14 @@ function all(names: readonly string[]): string {
 function Connected({
   connections,
   projectName,
-  prompt,
   onAnother,
 }: {
   connections: readonly McpConnectionDto[];
-  /** Absent on the account's setup page: the words then ask the AI to make the first project. */
-  projectName?: string;
-  /** The words to paste instead (the setup page with a request waiting). */
-  prompt?: string;
+  projectName: string;
   onAnother: () => void;
 }) {
   const names = [...new Set(connections.map((connection) => connection.appName))];
+  const first = names.length === 1 ? afterConnectingText(hostForClient(names[0]!)) : null;
   return (
     <>
       <div className="flex items-center gap-2.5">
@@ -283,17 +253,9 @@ function Connected({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+      {first && <p className="mt-3 text-sm text-pretty text-muted-foreground">{first}</p>}
       <p className="mt-3 text-sm text-muted-foreground">Paste this into your AI to start:</p>
-      <CopyBlock
-        text={prompt ?? (projectName ? mcpReadyPrompt(projectName) : NEW_PROJECT_PROMPT)}
-        label="Copy the message"
-        mono={false}
-      />
-      {!projectName && (
-        <p className="mt-2.5 text-xs text-muted-foreground">
-          It makes your project, and the project opens here by itself.
-        </p>
-      )}
+      <CopyBlock text={mcpReadyPrompt(projectName)} label="Copy the message" mono={false} />
     </>
   );
 }
@@ -307,20 +269,16 @@ function Connected({
 export function ConnectYourAi({
   projectId,
   projectName,
-  prompt,
   another = false,
 }: {
-  /** Absent on the account's setup page (`/onboarding/connect`): any connected app counts. */
-  projectId?: string;
-  projectName?: string;
-  /** The words to paste once connected, instead of the usual ones. */
-  prompt?: string;
+  projectId: string;
+  projectName: string;
   /** MF3.9: opened to connect one more app: the apps connected now don't count, the card waits for a new one. */
   another?: boolean;
 }) {
   const userId = useCurrentUser()?.id;
   const [chosen, setChosen] = useState<McpHostId | null>(() =>
-    another ? null : readChoice(userId),
+    another ? null : readHostChoice(userId),
   );
   // "Connect another app": the connections there were then don't count, so the card waits for a new one.
   const [earlier, setEarlier] = useState<ReadonlySet<string> | null>(null);
@@ -331,7 +289,7 @@ export function ConnectYourAi({
     const fresh = (data?.connections ?? []).filter(
       (candidate) => !ignored(data)?.has(candidate.id),
     );
-    return projectId ? connectionsFor(fresh, projectId) : fresh;
+    return connectionsFor(fresh, projectId);
   };
   const connections = useMcpConnections(true, (data) => reaching(data).length === 0);
   const connected = reaching(connections.data);
@@ -342,13 +300,13 @@ export function ConnectYourAi({
   const queryClient = useQueryClient();
   const connectedId = connection?.id;
   useEffect(() => {
-    if (connectedId && projectId) {
+    if (connectedId) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projectLog(projectId) });
     }
   }, [connectedId, projectId, queryClient]);
 
   useEffect(() => {
-    if (projectId) rememberConnecting(projectId);
+    rememberConnecting(projectId);
   }, [projectId]);
 
   // Picking an app slides its steps in from the right; going back slides the list in from the left. Nothing moves on
@@ -357,7 +315,7 @@ export function ConnectYourAi({
   const pick = (id: McpHostId | null) => {
     setSlide(id ? 'forward' : 'back');
     setChosen(id);
-    saveChoice(userId, id);
+    saveHostChoice(userId, id);
   };
 
   let body;
@@ -367,7 +325,6 @@ export function ConnectYourAi({
       <Connected
         connections={connected}
         projectName={projectName}
-        prompt={prompt}
         onAnother={() => {
           setEarlier(connectionIds(connections.data));
           setSlide('back');

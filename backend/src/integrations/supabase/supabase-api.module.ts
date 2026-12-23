@@ -18,7 +18,7 @@ import {
 } from './supabase.controller';
 import { SupabaseModule } from './supabase.module';
 
-/** EXTERNAL-BACKEND-PLAN EB2: the Backend page's routes and the way back from Supabase (api process). */
+/** EXTERNAL-BACKEND-PLAN EB2: the Supabase tab's routes and the way back from Supabase (api process). */
 @Module({
   imports: [
     TypeOrmModule.forFeature([ProjectEntity, ProjectBackendEntity]),

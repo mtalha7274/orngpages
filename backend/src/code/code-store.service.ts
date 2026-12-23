@@ -805,7 +805,7 @@ export class CodeStoreService {
           throw new EditError(
             'EDIT_FAILED',
             `${BACKEND_CONFIG_PATH} is set by the platform.`,
-            'The owner connects or changes the Supabase project on the Backend page.',
+            'The owner connects or changes the Supabase project on the Supabase tab.',
           );
         }
         for (const edit of edits) {

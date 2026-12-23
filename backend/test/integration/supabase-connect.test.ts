@@ -188,6 +188,35 @@ describe('Supabase: connecting (EB2)', () => {
     expect(again.body.code ?? again.body.error?.code).toBe('BACKEND_CONNECT_EXPIRED');
   });
 
+  it('connects the account before it has a project; a project then finds the approval (EB6.8)', async () => {
+    const account = '/integrations/supabase';
+    expect((await api().get(account).expect(200)).body).toEqual({
+      available: true,
+      connections: [],
+    });
+    const { body } = await api().post(`${account}/connect`).expect(200);
+    const stranger = await owner('stranger@example.com');
+    const back = fake.approve(body.url as string);
+    const done = await api().post(`${account}/callback`).send(back).expect(200);
+    expect(done.body).toEqual({ projectId: null, returnTo: 'onboarding', outcome: 'connected' });
+
+    const { body: after } = await api().get(account).expect(200);
+    expect(after.connections).toHaveLength(1);
+    expect((await api().get(base()).expect(200)).body).toMatchObject({
+      connections: after.connections,
+      backend: null,
+    });
+    expect((await api(stranger.token).get(account).expect(200)).body.connections).toEqual([]);
+
+    // Without the feature there is nothing to see or start.
+    await db.getRepository(UserEntity).update({ email: 'owner@example.com' }, { features: [] });
+    expect((await api().get(account).expect(200)).body).toEqual({
+      available: false,
+      connections: [],
+    });
+    expect((await api().post(`${account}/connect`)).status).toBeGreaterThanOrEqual(400);
+  });
+
   it("doesn't let another account finish or see someone's connect", async () => {
     const stranger = await owner('stranger@example.com');
     const { body } = await api().post(`${base()}/connect`).send({}).expect(200);
@@ -203,6 +232,35 @@ describe('Supabase: connecting (EB2)', () => {
       .post(theirs)
       .send({ mode: 'new', connectionId, name: 'Theirs', region: 'eu-central-1' })
       .expect(404);
+  });
+
+  it('says our app on Supabase lacks a permission, never that it is the owner’s role (2026-12-23)', async () => {
+    const all = fake.scope;
+    fake.scope = all.replace('projects:read projects:write ', '');
+    const { body } = await api().post(`${base()}/connect`).send({}).expect(200);
+    const back = fake.approve(body.url as string);
+    const refused = await api().post('/integrations/supabase/callback').send(back).expect(409);
+    expect(JSON.stringify(refused.body)).toContain('BACKEND_RECONNECT');
+    expect(JSON.stringify(refused.body)).toContain('(projects:read, projects:write)');
+    expect(await db.getRepository(SupabaseConnectionEntity).count()).toBe(0);
+
+    // One connected before the app lost a permission: Supabase refuses the call itself, in these words.
+    fake.scope = all;
+    const connectionId = await approve();
+    // The page asks for a few things at once; it's the list of projects that is refused.
+    const answer = fake.fetch.bind(fake);
+    vi.spyOn(fake, 'fetch').mockImplementation(async (input, init) =>
+      new URL(input instanceof Request ? input.url : input).pathname === '/v1/projects'
+        ? Response.json(
+            { message: 'OAuth token missing required scopes (projects_read) for GET /v1/projects' },
+            { status: 403 },
+          )
+        : answer(input, init),
+    );
+    const options = await api().get(`${base()}/options?connectionId=${connectionId}`).expect(409);
+    expect(JSON.stringify(options.body)).toContain('BACKEND_RECONNECT');
+    expect(JSON.stringify(options.body)).toContain('is missing a permission (projects_read)');
+    expect(JSON.stringify(options.body)).not.toContain('Your role');
   });
 
   it('is off for an account without the feature', async () => {

@@ -41,7 +41,7 @@ function SecretsView() {
   const [searchParams, setSearchParams] = useSearchParams();
   const secrets = useQuery(secretsQuery(project.id));
   const [editing, setEditing] = useState<Editing>(null);
-  // EXTERNAL-BACKEND-PLAN EB4: a step on the Backend page opens the dialog on the key it asks for.
+  // EXTERNAL-BACKEND-PLAN EB4: a step on the Supabase tab opens the dialog on the key it asks for.
   const asked = searchParams.get('add');
   const adding = asked && SECRET_NAME_RE.test(asked) ? asked : null;
   const doneAdding = () =>

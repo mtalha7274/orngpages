@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
+import { SETUP_PATHS } from '@/features/onboarding/setup-paths';
 import { queryKeys } from '@/lib/api/query-keys';
 import { useServerEvent } from '@/lib/events/use-server-event';
 import { toast } from '@/lib/toast';
@@ -9,8 +10,10 @@ export function opensCreatedProject(pathname: string): boolean {
   return (
     pathname === '/projects' ||
     pathname.startsWith('/projects/') ||
-    // The setup page after sign-up: its words ask the AI to make the first project.
-    pathname === '/onboarding/connect'
+    // The steps after sign-up: the last one's words ask the AI to make the first project. Not while the owner is
+    // connecting Supabase: a toast offers to open it.
+    pathname === SETUP_PATHS.ai ||
+    pathname === SETUP_PATHS.start
   );
 }
 

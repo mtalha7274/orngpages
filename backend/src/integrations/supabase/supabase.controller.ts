@@ -34,6 +34,7 @@ import {
   SetBackendStepSchema,
   type StartBackendConnect,
   StartBackendConnectSchema,
+  SupabaseAccountSchema,
 } from '@repo/shared/backend';
 import type { Request } from 'express';
 import { createZodDto, ZodSerializerDto, ZodValidationPipe } from 'nestjs-zod';
@@ -52,9 +53,10 @@ import { SupabaseStepsService } from './supabase-steps.service';
 class ProjectBackendStateDto extends createZodDto(ProjectBackendStateSchema) {}
 class BackendOverviewResponse extends createZodDto(BackendOverviewDtoSchema) {}
 class BackendOptionsDto extends createZodDto(BackendOptionsSchema) {}
+class SupabaseAccountDto extends createZodDto(SupabaseAccountSchema) {}
 
 /**
- * EXTERNAL-BACKEND-PLAN EB2.4: a project's Backend page. Anyone on the project sees how the backend is doing; only its
+ * EXTERNAL-BACKEND-PLAN EB2.4: a project's Supabase tab. Anyone on the project sees how the backend is doing; only its
  * owner connects, changes or disconnects, and never through "Open as user".
  */
 @Controller('projects/:projectId/backend')
@@ -189,10 +191,26 @@ export class ProjectBackendController {
   }
 }
 
-/** EB2.1: the callback page (`/connect/supabase/callback`) hands back what Supabase sent. */
+/** EB2.1: the callback page (`/connect/supabase/callback`) hands back what Supabase sent. EB6.8: the signed-in
+ * account's own approvals, for the steps after sign-up, when there is no project yet. */
 @Controller('integrations/supabase')
 export class SupabaseCallbackController {
   constructor(private readonly backends: SupabaseBackendService) {}
+
+  @Get()
+  @NoImpersonation()
+  @ZodSerializerDto(SupabaseAccountDto)
+  account(@CurrentUser() user: CurrentUserPayload) {
+    return this.backends.account(user.id);
+  }
+
+  @Post('connect')
+  @HttpCode(200)
+  @NoImpersonation()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  connect(@CurrentUser() user: CurrentUserPayload): Promise<BackendConnectStart> {
+    return this.backends.startAccountConnect(user.id);
+  }
 
   @Post('callback')
   @HttpCode(200)

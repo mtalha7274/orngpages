@@ -8,20 +8,20 @@ import {
   projectsQuery,
 } from '@/features/projects/api';
 import { useAuthStore } from '@/features/auth/auth-store';
-import { mcpSetupSeen } from '@/features/mcp/setup-seen';
 import { isApiError } from '@/lib/api/errors';
 import { queryKeys } from '@/lib/api/query-keys';
 import { createProject } from './api';
 
 /**
- * `/onboarding`: continue the newest site still being described, or start a new one. A new account that can connect
- * its own AI (no projects yet) sees the setup page first, once (you, 2026-12-07).
+ * `/onboarding`: continue the newest site still being described, or start a new one. An account without projects
+ * that can connect its own AI gets the setup steps, however often it's opened: signing in sends every open tab here, and
+ * a second tab once went past them and made an empty project (2026-12-23).
  */
 export function startOnboardingLoader(queryClient: QueryClient) {
   return async () => {
     const projects = await queryClient.ensureQueryData(projectsQuery());
     const user = useAuthStore.getState().user;
-    if (projects.length === 0 && user?.features.includes('mcp') && !mcpSetupSeen(user.id)) {
+    if (projects.length === 0 && user?.features.includes('mcp')) {
       return redirect('/onboarding/connect');
     }
     const unfinished = projects

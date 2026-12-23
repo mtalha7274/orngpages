@@ -18,11 +18,28 @@ export const MCP_HOST_IDS = [
 ] as const;
 export type McpHostId = (typeof MCP_HOST_IDS)[number];
 
+/** What the owner sees in the app at a step: the guide draws it beside the words. The labels are the app's own. */
+export type McpStepView =
+  | { kind: 'page'; title: string; button: string }
+  /** A form: the step's name and address, then these choices, then the button. */
+  | { kind: 'form'; title: string; choices?: readonly string[]; button?: string }
+  /** The step's command (or file) being typed. */
+  | { kind: 'terminal' }
+  /** Our own approval page. */
+  | { kind: 'approve' };
+
 /** One step. `copy`: text with a copy button (the address or a command); `href`: a page to open. */
 export interface McpHostStep {
+  /** A few words: its heading in the guide, which opens one step at a time. */
+  title: string;
   text: string;
+  /** The name to type into the app's form. */
+  name?: string;
   copy?: string;
   href?: string;
+  view: McpStepView;
+  /** Only once it's connected: the guide leaves it for the first chat. */
+  afterConnecting?: true;
 }
 
 export interface McpHost {
@@ -70,12 +87,29 @@ export const MCP_HOSTS: readonly McpHost[] = [
       'Every Claude plan. On Free you can add one custom connector. On a Team plan, an owner adds it once in Organization settings, then each member clicks Connect.',
     steps: [
       {
+        title: 'Open Connectors',
         text: 'Open Connectors and click "Add custom connector".',
         href: 'https://claude.ai/customize/connectors',
+        view: { kind: 'page', title: 'Connectors', button: 'Add custom connector' },
       },
-      { text: 'Name it {title}, paste this address and click Add.', copy: '{url}' },
-      { text: 'Click Connect, sign in and pick this project.' },
-      { text: 'In a chat, turn on {title} under + and Connectors.' },
+      {
+        title: 'Add {title}',
+        text: 'Name it {title}, paste this address and click Add.',
+        name: '{title}',
+        copy: '{url}',
+        view: { kind: 'form', title: 'Add custom connector', button: 'Add' },
+      },
+      {
+        title: 'Sign in',
+        text: 'Click Connect, sign in and pick this project.',
+        view: { kind: 'approve' },
+      },
+      {
+        title: 'Turn it on',
+        text: 'In a chat, turn on {title} under + and Connectors.',
+        view: { kind: 'page', title: 'Connectors', button: '{title}' },
+        afterConnecting: true,
+      },
     ],
     limits: null,
     changesOnEveryPlan: true,
@@ -88,13 +122,34 @@ export const MCP_HOSTS: readonly McpHost[] = [
     tagline: 'On chatgpt.com.',
     plans: 'Every ChatGPT plan, Free included.',
     steps: [
-      { text: 'Open Plugins and click +.', href: 'https://chatgpt.com/plugins' },
       {
-        text: 'Choose "Add custom MCP server", name it {title} and paste this address.',
-        copy: '{url}',
+        title: 'Open Plugins',
+        text: 'Open Plugins and click +.',
+        href: 'https://chatgpt.com/plugins',
+        view: { kind: 'page', title: 'Plugins', button: '+' },
       },
-      { text: 'Pick OAuth, tick "I understand" and create it.' },
-      { text: 'Install it, sign in and pick this project.' },
+      {
+        title: 'Add {title}',
+        text: 'Choose "Add custom MCP server", name it {title} and paste this address.',
+        name: '{title}',
+        copy: '{url}',
+        view: { kind: 'form', title: 'Add custom MCP server' },
+      },
+      {
+        title: 'Create it',
+        text: 'Pick OAuth, tick "I understand" and create it.',
+        view: {
+          kind: 'form',
+          title: 'Add custom MCP server',
+          choices: ['OAuth', 'I understand'],
+          button: 'Create',
+        },
+      },
+      {
+        title: 'Sign in',
+        text: 'Install it, sign in and pick this project.',
+        view: { kind: 'approve' },
+      },
     ],
     // MCP-FIRST-PLAN MF3.5 (you, 2026-12-07): custom MCP servers now work on ChatGPT Free too.
     limits: null,
@@ -110,11 +165,22 @@ export const MCP_HOSTS: readonly McpHost[] = [
       'A personal Google account in the US, 18 or older, using Gemini in English with History turned on.',
     steps: [
       {
+        title: 'Open Custom apps',
         text: 'In Gemini, open Settings, Connected Apps, Custom apps.',
         href: 'https://gemini.google.com',
+        view: { kind: 'page', title: 'Custom apps', button: 'Add a custom app' },
       },
-      { text: 'Click "Add a custom app" and paste this address.', copy: '{url}' },
-      { text: 'Sign in and pick this project.' },
+      {
+        title: 'Add {title}',
+        text: 'Click "Add a custom app" and paste this address.',
+        copy: '{url}',
+        view: { kind: 'form', title: 'Add a custom app' },
+      },
+      {
+        title: 'Sign in',
+        text: 'Sign in and pick this project.',
+        view: { kind: 'approve' },
+      },
     ],
     limits: `Only personal Google accounts in the US for now. ${SUGGEST_CLAUDE}`,
     changesOnEveryPlan: false,
@@ -128,10 +194,16 @@ export const MCP_HOSTS: readonly McpHost[] = [
     plans: 'Any Claude plan that includes Claude Code.',
     steps: [
       {
+        title: 'Add {title}',
         text: 'Run this in a terminal.',
+        view: { kind: 'terminal' },
         copy: 'claude mcp add --transport http {name} {url}',
       },
-      { text: 'In Claude Code, type /mcp, pick {name} and sign in.' },
+      {
+        title: 'Sign in',
+        text: 'In Claude Code, type /mcp, pick {name} and sign in.',
+        view: { kind: 'approve' },
+      },
     ],
     limits: null,
     changesOnEveryPlan: true,
@@ -144,8 +216,18 @@ export const MCP_HOSTS: readonly McpHost[] = [
     tagline: 'In a terminal.',
     plans: 'Any ChatGPT plan that includes Codex.',
     steps: [
-      { text: 'Run this in a terminal.', copy: 'codex mcp add {name} --url {url}' },
-      { text: 'Then sign in with this.', copy: 'codex mcp login {name}' },
+      {
+        title: 'Add {title}',
+        text: 'Run this in a terminal.',
+        copy: 'codex mcp add {name} --url {url}',
+        view: { kind: 'terminal' },
+      },
+      {
+        title: 'Sign in',
+        text: 'Then sign in with this.',
+        copy: 'codex mcp login {name}',
+        view: { kind: 'approve' },
+      },
     ],
     limits: null,
     changesOnEveryPlan: true,
@@ -158,8 +240,17 @@ export const MCP_HOSTS: readonly McpHost[] = [
     tagline: 'In a terminal.',
     plans: 'Any Antigravity account.',
     steps: [
-      { text: 'Run this in a terminal.', copy: 'agy mcp add --type http {name} {url}' },
-      { text: `Sign in to ${PRODUCT_NAME} when it asks.` },
+      {
+        title: 'Add {title}',
+        text: 'Run this in a terminal.',
+        copy: 'agy mcp add --type http {name} {url}',
+        view: { kind: 'terminal' },
+      },
+      {
+        title: 'Sign in',
+        text: `Sign in to ${PRODUCT_NAME} when it asks.`,
+        view: { kind: 'approve' },
+      },
     ],
     limits: null,
     changesOnEveryPlan: true,
@@ -173,10 +264,16 @@ export const MCP_HOSTS: readonly McpHost[] = [
     plans: 'Any VS Code with an AI chat that supports MCP.',
     steps: [
       {
+        title: 'Add {title}',
         text: 'Run this in a terminal.',
+        view: { kind: 'terminal' },
         copy: `code --add-mcp '{"name":"{name}","type":"http","url":"{url}"}'`,
       },
-      { text: `Start the server in VS Code and sign in to ${PRODUCT_NAME}.` },
+      {
+        title: 'Sign in',
+        text: `Start the server in VS Code and sign in to ${PRODUCT_NAME}.`,
+        view: { kind: 'approve' },
+      },
     ],
     limits: null,
     changesOnEveryPlan: true,
@@ -190,8 +287,15 @@ export const MCP_HOSTS: readonly McpHost[] = [
     plans: 'Any Cursor plan.',
     steps: [
       {
-        text: `Add this to ~/.cursor/mcp.json (or .cursor/mcp.json in a folder), then sign in to ${PRODUCT_NAME} when Cursor asks.`,
+        title: 'Add {title}',
+        text: 'Add this to ~/.cursor/mcp.json (or .cursor/mcp.json in a folder).',
         copy: '{"mcpServers":{"{name}":{"url":"{url}"}}}',
+        view: { kind: 'terminal' },
+      },
+      {
+        title: 'Sign in',
+        text: `Sign in to ${PRODUCT_NAME} when Cursor asks.`,
+        view: { kind: 'approve' },
       },
     ],
     limits: null,
@@ -220,7 +324,9 @@ export function mcpHostSteps(host: McpHost, url: string, production = true): Mcp
       .replaceAll(MCP_TITLE_PLACEHOLDER, production ? PRODUCT_NAME : name);
   return host.steps.map((step) => ({
     ...step,
+    title: fill(step.title),
     text: fill(step.text),
+    ...(step.name === undefined ? {} : { name: fill(step.name) }),
     ...(step.copy === undefined ? {} : { copy: fill(step.copy) }),
   }));
 }

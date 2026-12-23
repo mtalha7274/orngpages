@@ -20,7 +20,7 @@ interface SecretDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Editing this one (its value stays unless a new one is typed); null adds a new secret. */
   secret: ProjectSecret | null;
-  /** A new secret's name, when it's known (a step on the Backend page asks for it). */
+  /** A new secret's name, when it's known (a step on the Supabase tab asks for it). */
   name?: string;
   groups: string[];
   /** Prefilled group for a new secret (the group whose "Add" was pressed). */

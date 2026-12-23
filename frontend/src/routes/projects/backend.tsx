@@ -47,7 +47,7 @@ import { toast } from '@/lib/toast';
 
 const RECENT = 8;
 
-/** EXTERNAL-BACKEND-PLAN EB6.1: a project's Backend page: its owner's own Supabase, in every state it can be in. */
+/** EXTERNAL-BACKEND-PLAN EB6.1: a project's Supabase tab: its owner's own Supabase, in every state it can be in. */
 export function Component() {
   const project = useProject();
   const state = useQuery(backendQuery(project.id));

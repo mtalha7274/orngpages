@@ -5,7 +5,7 @@ import { AppConfigService } from '../../config/app-config.service';
 import { type MasterKeys, parseMasterKeys } from '../../secrets/site-secrets.crypto';
 import { type SupabaseAppSettings, SupabaseApiError } from './supabase-api';
 
-/** One failure as the error `code` the Backend page and the AI's tools turn into the one thing to do. */
+/** One failure as the error `code` the Supabase tab and the AI's tools turn into the one thing to do. */
 export function backendError(
   status: number,
   code: BackendErrorCode,
@@ -32,6 +32,12 @@ export function toBackendError(error: unknown): unknown {
         409,
         BACKEND_ERROR.SUPABASE_REFUSED,
         'That Supabase project isn’t there, or your Supabase account can’t open it.',
+      );
+    case 'scopes':
+      return backendError(
+        409,
+        BACKEND_ERROR.RECONNECT,
+        `${PRODUCT_NAME}’s app on Supabase is missing a permission${error.message ? ` (${error.message})` : ''}. That’s for whoever runs ${PRODUCT_NAME} to add; then connect Supabase again.`,
       );
     case 'denied':
       return backendError(

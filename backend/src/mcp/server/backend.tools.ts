@@ -225,8 +225,8 @@ export class McpBackendTools {
       return {
         status: 'not-connected',
         message: builtIn
-          ? 'This project uses the built-in database. Its owner can connect Supabase on the Backend page.'
-          : 'This project has no database, sign-in or file storage yet. Its owner connects Supabase on the Backend page.',
+          ? 'This project uses the built-in database. Its owner can connect Supabase on the Supabase tab.'
+          : 'This project has no database, sign-in or file storage yet. Its owner connects Supabase on the Supabase tab.',
       };
     }
     return {
@@ -502,7 +502,7 @@ export class McpBackendTools {
       name: 'add_owner_steps',
       title: "Add to the owner's checklist",
       description:
-        'Steps on the Backend page for what only the owner can do (an account at another service, a key to save, a webhook address to paste), each with exact clicks and values to copy. The same key rewrites a step. Holds no keys or passwords.',
+        'Steps on the Supabase tab for what only the owner can do (an account at another service, a key to save, a webhook address to paste), each with exact clicks and values to copy. The same key rewrites a step. Holds no keys or passwords.',
       scope: 'projects:write',
       right: 'code',
       effects: ['backend'],
@@ -600,6 +600,12 @@ export class McpBackendTools {
           status === null ? new BackendNotReady(null).message : NOT_READY[status],
           ctx.rights ? `The owner does that on ${url}.` : `Give the owner this link: ${url}`,
           { reason: status === null ? 'not-connected' : status, url },
+        );
+      }
+      if (error instanceof SupabaseApiError && error.kind === 'scopes') {
+        throw new McpToolError(
+          'NOT_AVAILABLE',
+          `${PRODUCT_NAME}’s app on Supabase is missing a permission (${error.message}). That’s for whoever runs ${PRODUCT_NAME} to add; then the owner connects Supabase again.`,
         );
       }
       if (error instanceof SupabaseApiError) {

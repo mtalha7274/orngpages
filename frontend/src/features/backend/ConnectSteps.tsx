@@ -45,24 +45,40 @@ export function ConnectIntro({ project, returnTo }: StepProps) {
         Connect Supabase
       </Button>
       {error && <Problem error={error} />}
+      <SupabaseCosts />
+    </Card>
+  );
+}
+
+/** Who can approve, and what it costs: said where a project's approval starts. */
+function SupabaseCosts() {
+  return (
+    <>
       <p className="text-xs text-pretty text-muted-foreground">
         {/* EB1.1: Auth, Projects and Secrets write need that role; Supabase sends nobody else back. */}
         An owner or administrator of your Supabase organization approves it.
       </p>
-      <p className="text-xs text-pretty text-muted-foreground">
-        Free to start. Supabase pauses a free project after a quiet week, so a live app needs their
-        paid plan.{' '}
-        <a
-          href={SUPABASE_PRICING_URL}
-          target="_blank"
-          rel="noreferrer"
-          className="whitespace-nowrap underline underline-offset-2"
-        >
-          Their prices
-          <ArrowUpRight aria-hidden className="inline size-3" />
-        </a>
-      </p>
-    </Card>
+      <SupabasePrice />
+    </>
+  );
+}
+
+/** Also where a new Supabase project is made: an account connected right after sign-up hasn't read it yet. */
+function SupabasePrice() {
+  return (
+    <p className="text-xs text-pretty text-muted-foreground">
+      Free to start. Supabase pauses a free project after a quiet week, so a live app needs their
+      paid plan.{' '}
+      <a
+        href={SUPABASE_PRICING_URL}
+        target="_blank"
+        rel="noreferrer"
+        className="whitespace-nowrap underline underline-offset-2"
+      >
+        Their prices
+        <ArrowUpRight aria-hidden className="inline size-3" />
+      </a>
+    </p>
   );
 }
 
@@ -274,6 +290,7 @@ function ChooseForm({
         {mode === 'new' ? 'Create it' : 'Use this one'}
       </Button>
       {choose.error && <Problem error={choose.error} />}
+      {mode === 'new' && <SupabasePrice />}
     </form>
   );
 }
