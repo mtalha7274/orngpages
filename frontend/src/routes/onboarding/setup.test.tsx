@@ -130,7 +130,8 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     signIn(['mcp', 'supabase'], false);
     withSupabase();
     const assign = vi.fn<(url: string) => void>();
-    vi.stubGlobal('location', { ...window.location, assign });
+    const { href, origin, hostname, pathname, search } = window.location;
+    vi.stubGlobal('location', { href, origin, hostname, pathname, search, assign });
     server.use(
       http.post('*/api/v1/integrations/supabase/connect', () =>
         HttpResponse.json({ url: 'https://api.supabase.com/v1/oauth/authorize?state=s' }),
