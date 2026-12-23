@@ -54,6 +54,8 @@ export const backendOverviewQuery = (projectId: string) =>
         timeoutMs: SUPABASE_WAIT_MS,
       }),
     staleTime: 30_000,
+    // EB6.14: once shown it stays, and only what changed is updated in place.
+    gcTime: Infinity,
     refetchOnWindowFocus: true,
   });
 

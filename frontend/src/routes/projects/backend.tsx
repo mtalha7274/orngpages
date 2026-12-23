@@ -17,7 +17,6 @@ import { InlineError } from '@/components/common/InlineError';
 import { SettingRow, SettingsGroup } from '@/components/common/SettingsLayout';
 import { StatusPill, type StatusTone } from '@/components/common/StatusPill';
 import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatExactTime, formatRelativeTime } from '@/features/agent/format-time';
 import {
   backendChangesQuery,
@@ -38,6 +37,7 @@ import {
   Problem,
   Starting,
 } from '@/features/backend/ConnectSteps';
+import { OverviewSkeleton, useKeepShape } from '@/features/backend/OverviewSkeleton';
 import { OwnerStep } from '@/features/backend/OwnerStep';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
 import { FUNCTION_STATE_WORDS, functionWords } from '@/features/backend/words';
@@ -126,7 +126,13 @@ function Connected({
   const open = all.filter((row) => row.status === 'waiting' || row.status === 'running');
   const past = all.filter((row) => !open.includes(row)).slice(0, RECENT);
   const steps = overview.data?.steps ?? [];
-  const now = overview.data?.now ?? null;
+  // EB6.14: what was shown stays when Supabase doesn't answer a later look; its changes come in place.
+  const latest = overview.data?.now ?? null;
+  const [shown, setShown] = useState(latest);
+  if (latest && latest !== shown) setShown(latest);
+  const now = latest ?? shown;
+  useKeepShape(project.id, latest);
+  const loading = seesCode && (overview.isPending || changes.isPending);
 
   return (
     <div className="@container flex min-w-0 flex-col">
@@ -179,7 +185,7 @@ function Connected({
           ))}
         </SettingsGroup>
       )}
-      {steps.length > 0 && (
+      {!loading && steps.length > 0 && (
         <SettingsGroup
           id="needs-you"
           title="Needs you"
@@ -193,16 +199,11 @@ function Connected({
 
       {seesCode && backend.status === 'ready' && (
         <>
-          {overview.isPending ? (
-            <div className="flex flex-col gap-3 px-9 pt-9 @lg:px-12" aria-busy="true">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="h-28 w-full rounded-2xl" />
-            </div>
-          ) : now ? (
-            <WhatsThere now={now} />
-          ) : (
+          {!loading && !latest && (
             <Note>
-              Supabase didn’t answer just now, so its tables and functions aren’t shown.{' '}
+              {now
+                ? 'Supabase didn’t answer just now, so this may be out of date.'
+                : 'Supabase didn’t answer just now, so its tables and functions aren’t shown.'}{' '}
               <button
                 type="button"
                 className="underline underline-offset-2"
@@ -212,10 +213,11 @@ function Connected({
               </button>
             </Note>
           )}
+          {loading ? <OverviewSkeleton projectId={project.id} /> : now && <WhatsThere now={now} />}
         </>
       )}
 
-      {past.length > 0 && (
+      {!loading && past.length > 0 && (
         <SettingsGroup id="changes" title="Recent changes">
           {past.map((change) => (
             <PastChange key={change.id} change={change} />

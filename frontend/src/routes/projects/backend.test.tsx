@@ -152,7 +152,9 @@ function serve(state: ProjectBackendState, changes: BackendChange[] = []) {
   return sent;
 }
 
-function open() {
+const open = () => openWith().project;
+
+function openWith() {
   const project = buildProject();
   const queryClient = createTestQueryClient();
   queryClient.setDefaultOptions({ queries: { retry: false, staleTime: Infinity } });
@@ -164,7 +166,7 @@ function open() {
     </Routes>,
     { route: `/projects/${project.id}/backend`, queryClient, session: testSession },
   );
-  return project;
+  return { project, queryClient };
 }
 
 /** EXTERNAL-BACKEND-PLAN EB6.1: the Supabase tab in every state. */
@@ -217,6 +219,35 @@ describe('the Supabase tab', () => {
         }),
       },
     ]);
+  });
+
+  it('draws the sections at the size they had, then only changes what changed (EB6.14)', async () => {
+    serve({ ...available, backend: connected });
+    const answers = [overview, { ...overview, now: null }];
+    const held = Promise.withResolvers<void>();
+    server.use(
+      http.get('*/api/v1/projects/:projectId/backend/overview', async () => {
+        await held.promise;
+        return HttpResponse.json(answers.shift() ?? overview);
+      }),
+    );
+    const { project, queryClient } = openWith();
+    expect(await screen.findByRole('heading', { name: 'Who can see what' })).toBeInTheDocument();
+    expect(screen.getByText('Loading')).toBeInTheDocument();
+    expect(screen.queryByText('Add your Twilio key')).not.toBeInTheDocument();
+    held.resolve();
+    expect(await screen.findByText('Add your Twilio key')).toBeInTheDocument();
+    expect(screen.queryByText('Loading')).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem(`backend-shape:${project.id}`)!)).toMatchObject({
+      tables: [3],
+      functions: 1,
+    });
+
+    // Supabase doesn't answer the next look: what's there stays, and it says so.
+    await queryClient.invalidateQueries();
+    expect(await screen.findByText(/so this may be out of date/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Who can see what' })).toBeInTheDocument();
+    expect(screen.queryByText('Loading')).not.toBeInTheDocument();
   });
 
   it('shows what waits, what needs the owner, who can see what, functions and sign-in', async () => {

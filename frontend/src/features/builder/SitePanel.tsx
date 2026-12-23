@@ -5,7 +5,7 @@ import { NavLink, Outlet } from 'react-router';
 import { CapabilityPalette } from '@/features/capabilities/CapabilityPalette';
 import { CAPABILITY_ICONS, SETTINGS_ICON } from '@/features/capabilities/capability-icons';
 import { SUPABASE_ICON } from '@/features/backend/SupabaseMark';
-import { useHasBackendPage } from '@/features/backend/use-backend-page';
+import { useHasBackendPage, useWarmBackend } from '@/features/backend/use-backend-page';
 import { CAPABILITY_UI } from '@/features/capabilities/capability-ui';
 import { SideResizeHandle } from '@/features/app-shell/SideResizeHandle';
 import { sideScaleStyle, useSideWidthStore } from '@/features/app-shell/side-width-store';
@@ -70,6 +70,7 @@ export function SitePanel({ projectId }: SitePanelProps) {
   );
   const canAdd = can(project, 'code');
   const backendPage = useHasBackendPage(projectId);
+  useWarmBackend(projectId, can(project, 'code'));
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -147,8 +148,9 @@ export function SitePanel({ projectId }: SitePanelProps) {
         }}
         className="min-h-0 min-w-0 flex-1 overflow-y-auto bg-background transition-[padding] duration-500 ease-smooth [--card:var(--rail)] motion-reduce:transition-none"
       >
-        {/* Some room on each side from tablets up, and a cap so the cards never stretch on very wide screens. */}
-        <div className="mx-auto flex min-h-full w-full max-w-4xl animate-page flex-col md:px-4 [&>*]:flex-1">
+        {/* Some room on each side from tablets up, and a cap so the cards never stretch on very wide screens. The page
+            fills the height; a note above it stays as tall as its words. */}
+        <div className="mx-auto flex min-h-full w-full max-w-4xl animate-page flex-col md:px-4 [&>:not([role=note])]:flex-1">
           <Outlet />
         </div>
       </div>
