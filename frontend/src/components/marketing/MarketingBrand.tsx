@@ -12,14 +12,24 @@ export function MarketingBrand({ className }: { className?: string }) {
         className,
       )}
     >
-      <span
-        aria-hidden
-        className="relative inline-flex size-7 items-center justify-center gap-[3px] [border-radius:58%_42%_48%_52%/52%_48%_52%_48%] bg-ink pb-0.5 group-hover/brand:motion-safe:animate-wiggle"
-      >
-        <span className="h-1.5 w-1 rounded-full bg-paper motion-safe:animate-blink" />
-        <span className="h-1.5 w-1 rounded-full bg-paper motion-safe:animate-blink" />
-      </span>
+      <MarketingMark />
       {PRODUCT_NAME}
     </Link>
+  );
+}
+
+/** The little blob with eyes on its own. */
+export function MarketingMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'relative inline-flex size-7 items-center justify-center gap-[3px] [border-radius:58%_42%_48%_52%/52%_48%_52%_48%] bg-ink pb-0.5 group-hover/brand:motion-safe:animate-wiggle',
+        className,
+      )}
+    >
+      <span className="h-[21%] w-[14%] rounded-full bg-paper motion-safe:animate-blink" />
+      <span className="h-[21%] w-[14%] rounded-full bg-paper motion-safe:animate-blink" />
+    </span>
   );
 }
