@@ -1,5 +1,5 @@
 import type { DataHomeDto } from '@repo/shared/app';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { apiUrl } from '@/test/fixtures';
@@ -10,8 +10,20 @@ import { DataHomeSettings, linkedSummary } from './DataHomeSettings';
 
 const PROJECT = '11111111-1111-4111-8111-111111111111';
 const HOME = { id: '22222222-2222-4222-8222-222222222222', name: 'Pool Pros' };
-const own: DataHomeDto = { home: null, linked: [], candidates: [HOME], blocked: null };
-const linked: DataHomeDto = { home: HOME, linked: [], candidates: [], blocked: null };
+const own: DataHomeDto = {
+  home: null,
+  linked: [],
+  candidates: [HOME],
+  blocked: null,
+  offered: true,
+};
+const linked: DataHomeDto = {
+  home: HOME,
+  linked: [],
+  candidates: [],
+  blocked: null,
+  offered: true,
+};
 
 function serve(states: DataHomeDto[]) {
   let current = 0;
@@ -50,6 +62,25 @@ describe('Settings, Data (SHARED-DATA-PLAN SD6)', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       "Its own 3 records are kept, hidden while it uses Pool Pros's data.",
     );
+  });
+
+  it('is gone while our own database is off, but a link made before can still be ended', async () => {
+    serve([{ ...own, offered: false }]);
+    const { queryClient } = renderWithProviders(<DataHomeSettings projectId={PROJECT} />);
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByRole('heading', { name: 'Data' })).toBeNull();
+
+    cleanup();
+    serve([{ ...linked, offered: false }]);
+    renderWithProviders(<DataHomeSettings projectId={PROJECT} />);
+    expect(await screen.findByRole('button', { name: 'Use its own data' })).toBeInTheDocument();
+  });
+
+  it('shows who uses its data, and offers no new link, with our own database off', async () => {
+    serve([{ ...own, linked: [HOME], offered: false }]);
+    renderWithProviders(<DataHomeSettings projectId={PROJECT} />);
+    expect(await screen.findByText('Used by')).toBeInTheDocument();
+    expect(screen.queryByText("Use another project's data")).toBeNull();
   });
 
   it("shows the server's reason when linking is refused", async () => {
@@ -100,6 +131,7 @@ describe('Settings, Data (SHARED-DATA-PLAN SD6)', () => {
         home: null,
         linked: [{ id: HOME.id, name: 'Staff dashboard' }],
         candidates: [],
+        offered: true,
         blocked: "Other projects use this project's data, so it keeps its own.",
       },
     ]);

@@ -376,6 +376,10 @@ describe('what an AI hears about backends (EXTERNAL-BACKEND-PLAN EB8)', () => {
     expect(backendInstructions(supabaseOnly)).toContain('before you build that part');
     expect(backendInstructions(supabaseOnly)).toContain('Work on your own');
     expect(backendInstructions(none)).not.toContain('Supabase');
+    // SD10: a second site on the same data is two projects on one Supabase project.
+    expect(kitReferenceTopic('guide', both)).toContain('use_project_data');
+    expect(kitReferenceTopic('guide', supabaseOnly)).not.toContain('use_project_data');
+    expect(kitReferenceTopic('guide', supabaseOnly)).toContain('the same Supabase project');
     expect(kitReferenceTopic('supabase', both)).toContain('app/schema.json');
     expect(kitReferenceTopic('supabase', supabaseOnly)).not.toContain('app/schema.json');
   });

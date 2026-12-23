@@ -182,20 +182,25 @@ export class McpServerFactory implements OnModuleDestroy {
 
   /** The ones this account has: a tool behind a feature isn't there without it. */
   private toolsFor(auth: McpAuth): McpToolDef[] {
-    const supabase = this.hasSupabase(auth);
-    return this.tools()
-      .filter(
-        ({ feature }) =>
-          !feature || (feature === 'supabase' ? supabase : auth.features?.includes(feature)),
-      )
-      .map((def) =>
-        def.name === 'get_kit_reference'
-          ? Object.assign({}, def, {
-              input: kitInput(supabase),
-              run: kitRun(this.backendsOf(auth)),
-            })
-          : def,
-      );
+    const backends = this.backendsOf(auth);
+    const { supabase } = backends;
+    return (
+      this.tools()
+        .filter(
+          ({ feature }) =>
+            !feature || (feature === 'supabase' ? supabase : auth.features?.includes(feature)),
+        )
+        // SD10: sharing data goes with our own database.
+        .filter(({ name }) => name !== 'use_project_data' || backends.builtIn)
+        .map((def) =>
+          def.name === 'get_kit_reference'
+            ? Object.assign({}, def, {
+                input: kitInput(supabase),
+                run: kitRun(backends),
+              })
+            : def,
+        )
+    );
   }
 
   private hasSupabase(auth: McpAuth): boolean {

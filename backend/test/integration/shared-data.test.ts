@@ -20,6 +20,7 @@ import {
   ENTITIES,
   ProjectEntity,
   ProjectLogEntryEntity,
+  UserEntity,
 } from '../../src/database/entities';
 import { previewUrlFor } from '../../src/preview/preview-token';
 import { ProjectLifecycleService } from '../../src/publishing/project-lifecycle.service';
@@ -293,6 +294,23 @@ describe('one database, two sites (SHARED-DATA-PLAN)', () => {
     await dataSource.getRepository(ProjectEntity).update(shop, { capabilities: ['store'] });
     await expect(links.link(user.id, shop, secondHome)).rejects.toThrow(/has a store/);
     expect(await homeIdOf(shop)).toBeNull();
+  });
+
+  it('makes no new link with our own database off, and keeps the ones there are (SD10)', async () => {
+    const user = await owner();
+    const homeId = await home(user.id);
+    const guestId = await project(user.id, 'Dashboard');
+    const third = await project(user.id, 'Another');
+    await links.link(user.id, guestId, homeId);
+    expect((await links.state(user.id, third)).offered).toBe(true);
+
+    await dataSource
+      .getRepository(UserEntity)
+      .update({ id: user.id }, { featuresOff: ['builtInBackend'] });
+    expect((await links.state(user.id, third)).offered).toBe(false);
+    await expect(links.link(user.id, third, homeId)).rejects.toThrow(/same Supabase project/);
+    expect((await links.state(user.id, guestId)).home?.id).toBe(homeId);
+    expect((await links.unlink(user.id, guestId)).home).toBeNull();
   });
 
   it("refuses, and undoes the link, when the linked project's pages don't work with the home's data", async () => {
