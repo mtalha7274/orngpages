@@ -91,7 +91,7 @@ export class SupabaseEmailsService {
   /**
    * Has Supabase ask us for its emails. `start`: sign-in was just set up. Later only a hook of ours that is out of date
    * is set again: one the owner switched off on Supabase stays off. Best effort, on its own: sign-in works without it,
-   * and the Backend page and the publish check say who sends.
+   * and the Supabase tab and the publish check say who sends.
    */
   async take(
     api: SupabaseApi,

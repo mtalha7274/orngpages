@@ -87,7 +87,7 @@ export class EnableCapabilityTool implements IAgentTool<EnableCapabilityInput> {
           error: {
             code: BUILT_IN_BACKEND_OFF.code,
             message: BUILT_IN_BACKEND_OFF.message,
-            hint: "Tell the owner plainly that this part is built on their own Supabase: they connect it on the project's Backend page and build it with their own connected AI. Build everything else, and don't fake it with static pages.",
+            hint: "Tell the owner plainly that this part is built on their own Supabase: they connect it on the project's Supabase tab and build it with their own connected AI. Build everything else, and don't fake it with static pages.",
           },
         };
       }

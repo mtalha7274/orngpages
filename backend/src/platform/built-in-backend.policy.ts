@@ -10,7 +10,7 @@ import { PlatformSettingsService } from './platform-settings.service';
 export const BUILT_IN_BACKEND_OFF = {
   code: 'BUILT_IN_BACKEND_OFF',
   message:
-    "The built-in database, sign-in and file storage are off for new projects. This project keeps them in the owner's own Supabase, connected on its Backend page.",
+    "The built-in database, sign-in and file storage are off for new projects. This project keeps them in the owner's own Supabase, connected on its Supabase tab.",
 } as const;
 
 /**

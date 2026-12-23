@@ -78,11 +78,11 @@ export const NOT_READY: Record<ProjectBackendEntity['status'], string> = {
   ready: '',
   starting: 'Supabase is still setting this project up. Try again in a minute.',
   paused:
-    'Supabase paused this project after a quiet week. The owner can wake it on the Backend page.',
-  revoked: 'The approval on Supabase ended. The owner reconnects on the Backend page.',
+    'Supabase paused this project after a quiet week. The owner can wake it on the Supabase tab.',
+  revoked: 'The approval on Supabase ended. The owner reconnects on the Supabase tab.',
   unreachable: 'Supabase isn’t answering right now. Try again in a few minutes.',
-  gone: 'This Supabase project is gone. The owner chooses another on the Backend page.',
-  failed: 'Supabase couldn’t start this project. The owner chooses another on the Backend page.',
+  gone: 'This Supabase project is gone. The owner chooses another on the Supabase tab.',
+  failed: 'Supabase couldn’t start this project. The owner chooses another on the Supabase tab.',
 };
 
 /** The connected backend isn't usable now; `status` says which card the owner sees. */

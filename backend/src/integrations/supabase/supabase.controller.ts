@@ -54,7 +54,7 @@ class BackendOverviewResponse extends createZodDto(BackendOverviewDtoSchema) {}
 class BackendOptionsDto extends createZodDto(BackendOptionsSchema) {}
 
 /**
- * EXTERNAL-BACKEND-PLAN EB2.4: a project's Backend page. Anyone on the project sees how the backend is doing; only its
+ * EXTERNAL-BACKEND-PLAN EB2.4: a project's Supabase tab. Anyone on the project sees how the backend is doing; only its
  * owner connects, changes or disconnects, and never through "Open as user".
  */
 @Controller('projects/:projectId/backend')

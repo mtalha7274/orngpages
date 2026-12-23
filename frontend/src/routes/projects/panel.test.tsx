@@ -1,11 +1,14 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { CapabilityId } from '@repo/shared/app';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import { registerChat, getRegisteredChat } from '@/features/agent/chat-registry';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { emitServerEvent } from '@/lib/events/event-bus';
 import { buildProject, seedPage, testSession } from '@/test/fixtures';
 import { getMockDb } from '@/test/msw/db';
+import { NO_BACKEND } from '@/test/msw/handlers/backend';
+import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render-app';
 import { setViewportWidth } from '@/test/viewport';
 
@@ -46,6 +49,22 @@ describe('project panel', () => {
     ).toEqual(['Settings']);
     // CAPABILITIES-PLAN CB4/CB18: Leads, Database and the rest appear once they're turned on.
     expect(within(panel).getByRole('button', { name: /Add capability/ })).toBeInTheDocument();
+  });
+
+  it('keeps Supabase right under Settings, connected or not (EB6.6)', async () => {
+    server.use(
+      http.get('*/api/v1/projects/:projectId/backend', () =>
+        HttpResponse.json({ ...NO_BACKEND, available: true, canManage: true }),
+      ),
+    );
+    setup(1280, '/projects/project-1/settings', ['leads']);
+    const panel = await screen.findByRole('navigation', { name: 'Project' }, { timeout: 5000 });
+    await within(panel).findByRole('link', { name: 'Supabase' });
+    expect(
+      within(panel)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Settings', 'Supabase', 'Leads']);
   });
 
   it('turns a capability on from ⌘K and lists it in the panel', async () => {

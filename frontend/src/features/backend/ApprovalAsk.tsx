@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 
 /**
  * EXTERNAL-BACKEND-PLAN EB4.3: at the bottom of the log while a change to the owner's Supabase waits for them. The
- * yes itself is given on the Backend page, beside the exact change.
+ * yes itself is given on the Supabase tab, beside the exact change.
  */
 export function ApprovalAsk({ projectId, title }: { projectId: string; title: string }) {
   return (
