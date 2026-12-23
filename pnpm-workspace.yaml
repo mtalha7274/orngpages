@@ -24,7 +24,9 @@ fetchRetries: 5
 
 # Security fixes for transitive packages the parents haven't picked up yet (pnpm check:audit, 2026-12-05):
 # ws via openai (GHSA-37g9-w4hg-h9qr), cross-spawn via @ai-sdk/mcp (GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f).
+# es-toolkit via @nestjs/* (GHSA-mc5p-3gj7-h877, 2026-12-23).
 # Drop each once its parent depends on a fixed version.
 overrides:
   'ws@>=8 <8.23.0': ^8.23.0
   'cross-spawn@>=7 <7.1.1': ^7.1.2
+  'es-toolkit@>=1 <1.53.1': ~1.53.2
