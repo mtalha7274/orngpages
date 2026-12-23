@@ -1,10 +1,9 @@
 import type { AuthSession } from '@repo/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { NEW_PROJECT_PROMPT } from '@/features/mcp/prompts';
-import { markMcpSetupSeen } from '@/features/mcp/setup-seen';
 import { holdPromptForSignup } from '@/features/onboarding/start-from-prompt';
 import { server } from '@/test/msw/server';
 import { testSession } from '@/test/fixtures';
@@ -138,11 +137,23 @@ describe('after sign-up: connect your AI and Supabase, or skip (you, 2026-12-07 
     vi.unstubAllGlobals();
   });
 
-  it('once seen, it goes straight to a new project', async () => {
-    signIn(['mcp']);
-    markMcpSetupSeen(testSession.user.id);
-    const app = renderApp('/onboarding');
-    await waitFor(() => expect(app.url()).toBe('/onboarding/new'), timeout);
+  it('a second tab that follows the sign-up gets the steps too, and makes no project', async () => {
+    signIn(['mcp'], false);
+    let made = 0;
+    server.use(
+      http.post('*/api/v1/projects', () => {
+        made += 1;
+        return new HttpResponse(null, { status: 500 });
+      }),
+    );
+    const first = renderApp('/onboarding');
+    await waitFor(() => expect(first.url()).toBe('/onboarding/connect'), timeout);
+    await screen.findByRole('heading', { name: 'Connect your AI' }, timeout);
+    cleanup();
+    const second = renderApp('/onboarding');
+    await screen.findByRole('heading', { name: 'Connect your AI' }, timeout);
+    expect(second.url()).toBe('/onboarding/connect');
+    expect(made).toBe(0);
   });
 
   it('without your own AI, as before', async () => {

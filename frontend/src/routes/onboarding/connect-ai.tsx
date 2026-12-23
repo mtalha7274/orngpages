@@ -11,11 +11,9 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { CopyButton } from '@/components/common/CopyButton';
 import { Button } from '@/components/ui/button';
-import { useCurrentUser } from '@/features/auth/hooks';
 import { saveOwnerRequest } from '@/features/mcp/api';
 import { AppLogo } from '@/features/mcp/AppLogo';
 import { mcpUrl } from '@/features/mcp/HostSteps';
-import { markMcpSetupSeen } from '@/features/mcp/setup-seen';
 import { SetupLink, SetupStep } from '@/features/onboarding/SetupStep';
 import { useSetupContext } from '@/features/onboarding/use-setup';
 import { TerminalStart } from '@/features/terminal/TerminalStart';
@@ -28,12 +26,8 @@ import { cn } from '@/lib/utils';
  * `read_messages`).
  */
 export function Component() {
-  const userId = useCurrentUser()?.id;
   const { setup, host, pickHost } = useSetupContext();
   const { request } = setup;
-  useEffect(() => {
-    if (userId) markMcpSetupSeen(userId);
-  }, [userId]);
   useEffect(() => {
     if (request) void saveOwnerRequest(request).catch(() => undefined);
   }, [request]);
