@@ -21,7 +21,7 @@ const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
  * write was sent and no answer came, so it may have happened.
  */
 export type SupabaseErrorKind =
-  'revoked' | 'denied' | 'gone' | 'limit' | 'busy' | 'refused' | 'uncertain';
+  'revoked' | 'denied' | 'scopes' | 'gone' | 'limit' | 'busy' | 'refused' | 'uncertain';
 
 export class SupabaseApiError extends Error {
   constructor(
@@ -111,7 +111,32 @@ const TokensSchema = z.object({
   access_token: z.string().min(1),
   refresh_token: z.string().min(1).optional(),
   expires_in: z.number().positive(),
+  /** What our app may do, space separated ("projects:read database:write"): set on the app, never by the owner. */
+  scope: z.string().optional(),
 });
+
+/** The permissions our calls need, as the self-hosting guide lists them. */
+const REQUIRED_SCOPES = [
+  'organizations:read',
+  'analytics:read',
+  ...['projects', 'database', 'auth', 'edge_functions', 'secrets'].flatMap((name) => [
+    `${name}:read`,
+    `${name}:write`,
+  ]),
+];
+
+/**
+ * The permissions our app lacks (EB1.1; production's lacked Projects on 2026-12-23). An answer without the words we know
+ * counts as fine: the calls themselves still say so.
+ */
+export function missingScopes(scope: string | undefined): string[] {
+  const granted = new Set(scope?.split(/[\s,]+/));
+  if (!REQUIRED_SCOPES.some((name) => granted.has(name))) return [];
+  return REQUIRED_SCOPES.filter((name) => !granted.has(name));
+}
+
+/** Supabase's own words for a call our app has no permission for; it's never about the owner's role. */
+const MISSING_SCOPES_RE = /missing required scopes?\s*(?:\(([^)]*)\))?/i;
 
 /** An approval's tokens, as they're sealed and stored. */
 export interface SupabaseTokens {
@@ -556,6 +581,8 @@ function errorFor(status: number, text: string, write: boolean): SupabaseApiErro
     return new SupabaseApiError('revoked', 'The approval on Supabase ended.', status);
   }
   if (status === 403) {
+    const scopes = MISSING_SCOPES_RE.exec(message);
+    if (scopes) return new SupabaseApiError('scopes', scopes[1] ?? '', status);
     return new SupabaseApiError('denied', message || 'Supabase doesn’t allow this.', status);
   }
   if (status === 404 || status === 410) {
@@ -626,6 +653,10 @@ async function tokenRequest(
     throw new SupabaseApiError('busy', 'Supabase isn’t answering.', response.status);
   }
   const tokens = parseAnswer(TokensSchema, text);
+  if (form.grant_type === 'authorization_code') {
+    const missing = missingScopes(tokens.scope);
+    if (missing.length > 0) throw new SupabaseApiError('scopes', missing.join(', '));
+  }
   return {
     accessToken: tokens.access_token,
     accessExpiresAt: new Date(Date.now() + tokens.expires_in * 1_000).toISOString(),
