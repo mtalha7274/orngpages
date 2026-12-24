@@ -41,6 +41,7 @@ export interface ProductSenderSettings {
   ASSISTANT_EMAIL_FROM?: string;
   ASSISTANT_EMAIL_REPLY_TO?: string;
   MAIL_FROM_NAME_BOT?: string;
+  SUPPORT_EMAIL?: string;
 }
 
 /**
@@ -49,7 +50,12 @@ export interface ProductSenderSettings {
  * product's name, as before. What the caller set itself wins.
  */
 export function withProductSender(message: MailMessage, mail: ProductSenderSettings): MailMessage {
-  if (message.product !== 'bot') return message;
+  if (message.product !== 'bot') {
+    // EMAIL_FROM's domain usually only sends, so an answer to it would bounce: it goes to SUPPORT_EMAIL. An app's
+    // email (its own `from`) is the business's, and never points at us.
+    const support = message.from || message.replyTo ? undefined : mail.SUPPORT_EMAIL;
+    return support ? { ...message, replyTo: support } : message;
+  }
   const from = message.from ?? mail.ASSISTANT_EMAIL_FROM;
   const fromName =
     message.fromName ??
