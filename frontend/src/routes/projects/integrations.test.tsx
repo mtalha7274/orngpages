@@ -118,6 +118,10 @@ describe('Integrations', () => {
       screen.getByRole('link', { name: `${ASSISTANT_PRODUCT_NAME}, Connected` }),
     ).toHaveAttribute('href', expect.stringMatching(/\/integrations\/chatbot$/));
     expect(screen.getByText('Pool Pros helper')).toBeInTheDocument();
+    // What each one is for stays once it's connected.
+    expect(screen.getByText('Database, sign-in and files for your app')).toBeInTheDocument();
+    expect(screen.getByText('Your code in your own repository')).toBeInTheDocument();
+    expect(screen.getByText('A chat that answers your visitors')).toBeInTheDocument();
   });
 
   it('leaves out what the server hasn’t set up', async () => {
