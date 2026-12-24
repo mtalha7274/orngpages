@@ -40,6 +40,7 @@ export function projectLayoutLines(
   return [
     '## The project',
     `- \`${SITE_MANIFEST_PATH}\`: the pages (address, file, title, description, menu label). Add a page by writing its file and adding it here ${addPage}.`,
+    '- `ogImage` on a page is its picture when its link is shared (an absolute https address). On a page with a parameter it can use it: `"path": "/c/:slug", "ogImage": "https://…/cards/:slug.png"` gives each address its own picture. Apps that show link previews never run the page, so this is the only way; the picture has to be public there already (saved to a public storage bucket when the row is saved, about 1200 by 630).',
     `- \`${THEME_PATH}\`: colours, fonts, corner radius, button style.`,
     `- \`${LAYOUT_PATH}\`: the header and footer on every page.`,
     '- `src/pages/*.tsx` render sections from `src/sections/*.tsx`. Each section file keeps a root element with a `data-section-id` attribute.',

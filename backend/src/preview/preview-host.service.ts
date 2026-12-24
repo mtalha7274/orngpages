@@ -12,6 +12,7 @@ import { renderCodeSite } from '../code/publish/render-code-site';
 import { AppConfigService } from '../config/app-config.service';
 import { ProjectBackendEntity, ProjectEntity } from '../database/entities';
 import { EMAIL_LINK_PATH, openedEmailLink } from '../integrations/supabase/email-link';
+import { addressShell, fillShell } from '../site-host/address-shells';
 import { buildCsp } from '../site-host/csp';
 import { PreviewChat, previewChatScriptTag } from '../edition/ports';
 import {
@@ -199,7 +200,10 @@ export class PreviewHostService {
     ) {
       filename = path.slice(1);
     }
-    if (!filename && !path.startsWith('/_') && site.files.has('app-shell.html'))
+    const shell =
+      !filename && !path.startsWith('/_') ? addressShell(site.files.keys(), path) : null;
+    if (shell) filename = shell.file;
+    else if (!filename && !path.startsWith('/_') && site.files.has('app-shell.html'))
       filename = 'app-shell.html';
     const file = site.files.get(filename ?? '404.html');
     if (!file) {
@@ -209,7 +213,8 @@ export class PreviewHostService {
     if (file.contentType.startsWith('text/html')) {
       res.setHeader('Content-Security-Policy', this.csp(site.cspHashes));
     }
-    this.send(res, filename ? 200 : 404, file.contentType, file.body, req.method === 'HEAD');
+    const body = shell ? fillShell(file.body, shell.params) : file.body;
+    this.send(res, filename ? 200 : 404, file.contentType, body, req.method === 'HEAD');
   }
 
   /** The published site's own CSP, plus the agent script (same origin) and framing by the dashboard only. */

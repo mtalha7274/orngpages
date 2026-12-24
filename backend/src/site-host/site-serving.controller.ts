@@ -4,6 +4,7 @@ import { All, Controller, Get, Head, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AppConfigService } from '../config/app-config.service';
 import { AnalyticsCollectorService } from '../analytics/collector.service';
+import { type AddressShell, addressShell, fillShell } from './address-shells';
 import { buildCsp } from './csp';
 import { DeploymentManifestCacheService } from './deployment-manifest-cache.service';
 import { HostResolverService, type ResolvedSite } from './host-resolver.service';
@@ -108,7 +109,7 @@ export class SiteServingController {
         resolved.liveStoragePrefix ?? undefined,
       );
     const path = req.path === '/' ? '/' : req.path.replace(/\/+$/, '') || '/';
-    let filename = FILE_BY_PATH[path];
+    let filename: string | undefined = FILE_BY_PATH[path];
     // C7.4: a code site's other pages live at `<path>/index.html`.
     if (!filename && /^\/[a-z0-9/-]+$/.test(path)) {
       const candidate = `${path.slice(1)}/index.html`;
@@ -134,12 +135,12 @@ export class SiteServingController {
       res.redirect(301, `${redirect.toPath}${query === -1 ? '' : req.originalUrl.slice(query)}`);
       return;
     }
-    if (
-      !filename &&
-      !path.startsWith('/_') &&
-      (await manifest()).files.some((f) => f.path === 'app-shell.html')
-    )
-      filename = 'app-shell.html';
+    let shell: AddressShell | null = null;
+    if (!filename && !path.startsWith('/_')) {
+      const files = (await manifest()).files.map((f) => f.path);
+      shell = addressShell(files, path);
+      filename = shell?.file ?? (files.includes('app-shell.html') ? 'app-shell.html' : undefined);
+    }
     const status = filename ? 200 : 404;
     const servedFilename = filename ?? '404.html';
 
@@ -191,14 +192,15 @@ export class SiteServingController {
       res.end();
       return;
     }
+    const body = shell ? fillShell(file.body.toString('utf8'), shell.params) : file.body;
     // O32: Turnstile can't run on a custom domain (not on the key's hostname list), so its widget would show
     // "Unable to connect" and block every lead. Without the widget the runtime never loads Turnstile, and
     // `FormIngestionController` skips the check on these hosts.
     if (file.contentType.startsWith('text/html') && !this.hostResolver.isPlatformHost(host)) {
-      res.send(file.body.toString('utf8').replace(TURNSTILE_WIDGET, ''));
+      res.send(body.toString('utf8').replace(TURNSTILE_WIDGET, ''));
       return;
     }
-    res.send(file.body);
+    res.send(body);
   }
 
   /** Any other method (POST/PUT/DELETE/…) than GET/HEAD, on any path this controller reaches, is a 405 —

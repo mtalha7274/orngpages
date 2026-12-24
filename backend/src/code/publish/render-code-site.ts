@@ -35,6 +35,7 @@ import {
 import { type PrerenderApp, SHELL_KEY } from '../build/prerender';
 import type { SiteBuildService } from '../build/site-build.service';
 import { usesOriginalCss } from '../build/original-css';
+import { markParams, pagesWithShells, shellFileFor } from '../../site-host/address-shells';
 import { type CloneOrigins, cloneOrigins } from '../../site-host/clone-origins';
 import { backendOf, SUPABASE_MODULE } from '@repo/shared/backend';
 import { islandsAssetPath, loadSupabaseBundle } from '../build/vendor';
@@ -571,20 +572,34 @@ export async function renderCodeSite(
         body: supabase.js,
       });
     const dynamic = manifest.pages.find((p) => p.render === 'app' && p.path.includes(':'));
-    if (dynamic)
+    const appShell = (
+      path: string,
+      about: Pick<DocumentInput, 'title' | 'description' | 'url' | 'image'>,
+    ) =>
       files.push({
-        path: 'app-shell.html',
+        path,
         contentType: HTML,
         body: document({
           ...common,
-          title: manifest.name,
-          description: pageDescription(home),
-          url: siteUrl,
+          ...about,
           noindex: true,
           body: appBody(''),
           appScripts,
           reportLink: reportFor(''),
         }),
+      });
+    if (dynamic)
+      appShell('app-shell.html', {
+        title: manifest.name,
+        description: pageDescription(home),
+        url: siteUrl,
+      });
+    for (const page of pagesWithShells(manifest))
+      appShell(shellFileFor(page), {
+        title: page.title,
+        description: pageDescription(page),
+        url: `${siteUrl}${markParams(page, page.path)}`,
+        image: page.ogImage ? markParams(page, page.ogImage) : home.ogImage,
       });
   }
   // AS1.4: a page's `lastmod` moves only when its content changed since the last render (Google ignores `lastmod`

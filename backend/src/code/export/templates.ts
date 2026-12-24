@@ -261,6 +261,8 @@ const script = \`<script type="module" src="\${base}/\${main}"></script>\`;
 const redirects = [];
 for (const page of site.pages.filter((entry) => entry.render === 'app')) {
   const dynamic = page.path.includes(':');
+  // One file answers every address of a dynamic page, so a picture per address can't be filled in here.
+  const image = dynamic && /:[a-zA-Z]/.test(page.ogImage ?? '') ? undefined : page.ogImage;
   const name = dynamic ? \`app-page-\${redirects.length + 1}\` : page.path.slice(1);
   if (dynamic) {
     redirects.push(\`\${base}\${page.path} \${base}/\${name}/ 200\`);
@@ -271,7 +273,7 @@ for (const page of site.pages.filter((entry) => entry.render === 'app')) {
       path: page.path,
       title: page.title,
       description: description(page),
-      image: page.ogImage ?? home?.ogImage,
+      image: image ?? home?.ogImage,
       noindex: page.path !== '/',
       body: \`<div id="root">\${renderShell(page.path)}</div>\`,
       script,
