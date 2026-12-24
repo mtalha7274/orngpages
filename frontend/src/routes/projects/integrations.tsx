@@ -53,7 +53,8 @@ export function Component() {
               to={integrationPath(project.id, 'supabase')}
               id="supabase"
               name="Supabase"
-              about={supabase.backend?.name ?? 'Database, sign-in and files'}
+              about="Database, sign-in and files for your app"
+              connected={supabase.backend?.name}
               mark={<SupabaseMark className="size-6" />}
               status={supabase.backend && BACKEND_STATUS_WORDS[supabase.backend.status]}
             />
@@ -63,7 +64,8 @@ export function Component() {
               to={integrationPath(project.id, 'github')}
               id="github"
               name="GitHub"
-              about={github.link?.repoFullName ?? 'Your code in your own repository'}
+              about="Your code in your own repository"
+              connected={github.link?.repoFullName}
               mark={<GitHubMark className="size-[22px]" />}
               status={github.link && gitHubStatus(github.link)}
             />
@@ -73,7 +75,8 @@ export function Component() {
               to={integrationPath(project.id, 'chatbot')}
               id="chatbot"
               name={ASSISTANT_PRODUCT_NAME}
-              about={(chatbot.connected && chatbot.botName) || 'A chat that answers your visitors'}
+              about="A chat that answers your visitors"
+              connected={chatbot.connected ? chatbot.botName : null}
               mark={<ChatbotMark className="size-5" />}
               status={chatbotStatus(chatbot)}
             />
@@ -92,20 +95,13 @@ export function Component() {
 const CARD =
   'flex aspect-square min-w-0 flex-col gap-1.5 rounded-2xl border border-foreground/[0.08] bg-card p-3 shadow-[0_1px_2px_rgb(46_53_64/0.04)] @md:gap-3 @md:p-4 dark:shadow-none';
 
-/** The settings pages' title and closing line, around a grid of square cards. */
 function Cards({ children }: { children: ReactNode }) {
   return (
-    <section aria-labelledby="integrations-title" className="px-5 pt-6 pb-8 @lg:px-8">
-      <h2 id="integrations-title" className="px-1 pb-2.5 text-[15px] font-semibold tracking-tight">
-        Integrations
-      </h2>
+    <div className="px-5 pt-6 pb-8 @lg:px-8">
       <div className="grid max-w-3xl gap-3 @min-[21rem]:grid-cols-2 @2xl:grid-cols-3">
         {children}
       </div>
-      <p className="px-1 pt-3 text-[13px] text-pretty text-muted-foreground">
-        Your own accounts, connected to this project. What’s in them stays yours.
-      </p>
-    </section>
+    </div>
   );
 }
 
@@ -114,13 +110,17 @@ function Card({
   id,
   name,
   about,
+  connected,
   mark,
   status,
 }: {
   to: string;
   id: IntegrationId;
   name: string;
+  /** What it's for. */
   about: string;
+  /** Which database, repository or bot it is, once there is one. */
+  connected?: string | null | undefined;
   mark: ReactNode;
   /** Null: not connected yet. */
   status: Status | null;
@@ -129,7 +129,7 @@ function Card({
     <Link
       to={to}
       aria-label={`${name}, ${status?.label ?? 'not connected'}`}
-      aria-describedby={`${id}-about`}
+      aria-describedby={connected ? `${id}-about ${id}-connected` : `${id}-about`}
       className={`${CARD} group transition-colors duration-200 outline-none hover:border-foreground/[0.16] hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none`}
     >
       <span className="flex items-start justify-between">
@@ -145,19 +145,30 @@ function Card({
         <span className="text-sm font-medium">{name}</span>
         <span
           id={`${id}-about`}
-          className="line-clamp-2 max-w-full text-[13px] leading-snug break-words text-muted-foreground"
+          className="line-clamp-2 max-w-full text-[13px] leading-snug text-balance break-words text-muted-foreground"
         >
           {about}
         </span>
       </span>
-      <span className="mt-auto flex h-5 max-w-full items-center">
-        {status ? (
-          <StatusPill tone={status.tone} className="-ml-0.5 px-2 @md:px-2.5">
-            {status.label}
-          </StatusPill>
-        ) : (
-          <span className="text-[13px] font-medium">Connect</span>
+      <span className="mt-auto flex min-w-0 flex-col items-start gap-1.5">
+        {connected && (
+          // A phone's card has no room for it: it's on the integration's own page.
+          <span
+            id={`${id}-connected`}
+            className="hidden max-w-full truncate text-[13px] font-medium @md:block"
+          >
+            {connected}
+          </span>
         )}
+        <span className="flex h-5 max-w-full items-center">
+          {status ? (
+            <StatusPill tone={status.tone} className="-ml-0.5 px-2 @md:px-2.5">
+              {status.label}
+            </StatusPill>
+          ) : (
+            <span className="text-[13px] font-medium">Connect</span>
+          )}
+        </span>
       </span>
     </Link>
   );
