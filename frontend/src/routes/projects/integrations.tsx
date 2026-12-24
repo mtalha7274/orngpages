@@ -90,7 +90,7 @@ export function Component() {
 }
 
 const CARD =
-  'flex aspect-square min-w-0 flex-col justify-between gap-1.5 rounded-2xl border border-foreground/[0.08] bg-card p-3 shadow-[0_1px_2px_rgb(46_53_64/0.04)] @md:p-4 dark:shadow-none';
+  'flex aspect-square min-w-0 flex-col gap-1.5 rounded-2xl border border-foreground/[0.08] bg-card p-3 shadow-[0_1px_2px_rgb(46_53_64/0.04)] @md:gap-3 @md:p-4 dark:shadow-none';
 
 /** The settings pages' title and closing line, around a grid of square cards. */
 function Cards({ children }: { children: ReactNode }) {
@@ -149,15 +149,15 @@ function Card({
         >
           {about}
         </span>
-        <span className="mt-1.5 flex h-5 max-w-full items-center">
-          {status ? (
-            <StatusPill tone={status.tone} className="-ml-0.5 px-2 @md:px-2.5">
-              {status.label}
-            </StatusPill>
-          ) : (
-            <span className="text-[13px] font-medium">Connect</span>
-          )}
-        </span>
+      </span>
+      <span className="mt-auto flex h-5 max-w-full items-center">
+        {status ? (
+          <StatusPill tone={status.tone} className="-ml-0.5 px-2 @md:px-2.5">
+            {status.label}
+          </StatusPill>
+        ) : (
+          <span className="text-[13px] font-medium">Connect</span>
+        )}
       </span>
     </Link>
   );
@@ -174,9 +174,9 @@ function CardSkeleton() {
         <span className="flex h-5 items-center">
           <Skeleton className="h-3 w-36 max-w-full" />
         </span>
-        <span className="mt-1.5 flex h-5 items-center">
-          <Skeleton className="h-3.5 w-16" />
-        </span>
+      </span>
+      <span className="mt-auto flex h-5 items-center">
+        <Skeleton className="h-3.5 w-16" />
       </span>
     </div>
   );
