@@ -63,7 +63,11 @@ describe('published sites (sites host)', () => {
     expect(result.ok).toBe(true);
   }
 
+  let previousApps: string | undefined;
+
   beforeAll(async () => {
+    previousApps = process.env.INTERACTIVE_APPS_ENABLED;
+    process.env.INTERACTIVE_APPS_ENABLED = 'true';
     testApp = await createTestApp();
     [siteA, siteB] = await Promise.all([
       createSitesTestApp(testApp.storage),
@@ -113,6 +117,8 @@ describe('published sites (sites host)', () => {
     await dataSource?.destroy();
     await testApp?.close();
     await closeResetStateConnection();
+    if (previousApps === undefined) delete process.env.INTERACTIVE_APPS_ENABLED;
+    else process.env.INTERACTIVE_APPS_ENABLED = previousApps;
   });
 
   it('serves every page with a strict CSP, plus 404, robots and sitemap (B10.7.1)', async () => {
@@ -641,5 +647,40 @@ export default function OrderACake() {
     expect(await deployments.rerenderLive(project.id, { force: true })).toBe('done');
     await waitFor(async () => (await get(siteA, '/old-page')).status === 301, 10_000);
     expect((await get(siteA, '/old-page')).headers.location).toBe('/pool-cleaning');
+  });
+
+  it('gives each address of a page its own share image', async () => {
+    const files = await code.readFiles(project.id);
+    const manifest = JSON.parse(files.get('site.json')!) as { pages: object[] };
+    manifest.pages.push({
+      path: '/c/:slug',
+      render: 'app',
+      file: 'src/pages/Card.tsx',
+      title: 'A card',
+      ogImage: 'https://files.example/cards/:slug.jpg',
+    });
+    const added = await code.applyEdits(
+      project.id,
+      project.userId,
+      [
+        {
+          kind: 'write',
+          path: 'src/pages/Card.tsx',
+          content: 'export default function Card() {\n  return <p>Card</p>;\n}\n',
+        },
+        { kind: 'write', path: 'site.json', content: JSON.stringify(manifest) },
+      ],
+      { source: 'OWNER', summary: 'card page' },
+    );
+    expect(added).toMatchObject({ ok: true });
+    await publish();
+    const image = 'property="og:image" content="https://files.example/cards/8e8339.jpg"';
+    const page = await get(siteA, '/c/8e8339').expect(200);
+    expect(page.text).toContain(image);
+    expect(page.text).toContain('/c/8e8339"/>');
+    expect((await get(siteA, '/c/%22%3E%3Cb%3E').expect(200)).text).not.toContain(
+      'files.example/cards/%22',
+    );
+    expect((await get(siteA, '/').expect(200)).text).not.toContain('files.example');
   });
 });

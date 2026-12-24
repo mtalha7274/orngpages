@@ -83,6 +83,16 @@ export function caseClash(paths: Iterable<string>): [string, string] | null {
   return null;
 }
 
+/** The parameter names in a page's path: `/c/:slug` has `slug`. */
+const pathParams = (path: string): string[] =>
+  path.split('/').flatMap((part) => (part.startsWith(':') ? [part.slice(1)] : []));
+
+/** The path's parameters that the page's share image uses, so it differs per address. */
+export function shareImageParams(page: { path: string; ogImage?: string }): string[] {
+  const used = new Set((page.ogImage ?? '').match(/:[a-zA-Z][a-zA-Z0-9]*/g));
+  return pathParams(page.path).filter((name) => used.has(`:${name}`));
+}
+
 export const SitePageSchema = z
   .object({
     path: z
@@ -99,7 +109,8 @@ export const SitePageSchema = z
     file: z.string().regex(/^src\/pages\/[A-Za-z0-9_-]+\.tsx$/),
     title: z.string().min(1).max(120),
     description: z.string().max(300).optional(),
-    /** Absolute https URL for social previews. */
+    /** Absolute https URL for social previews. On a page with parameters it can use them (`…/cards/:slug.png`): each
+     * address then has its own picture. */
     ogImage: z.string().url().optional(),
     inNav: z.boolean().default(true),
     /** Menu label; defaults to the title. */
@@ -114,6 +125,14 @@ export const SitePageSchema = z
         code: 'custom',
         message: 'Parameterized or protected pages require render: app',
       });
+    const names = pathParams(page.path);
+    for (const [, name] of (page.ogImage ?? '').matchAll(/\/:([a-zA-Z][a-zA-Z0-9]*)/g))
+      if (names.length > 0 && !names.includes(name!))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['ogImage'],
+          message: `The share image uses :${name}, which isn't in the page's path ${page.path}`,
+        });
     if (/^\/(?:_api|_assets)(?:\/|$)/.test(page.path))
       ctx.addIssue({ code: 'custom', message: 'This route is reserved for the platform' });
   });
