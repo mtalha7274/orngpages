@@ -15,6 +15,13 @@ describe('withProductSender (ORNGBOT-REBRAND-PLAN BR1.3)', () => {
     expect(withProductSender(message, { ASSISTANT_EMAIL_FROM: 'x@y.z' })).toEqual(message);
   });
 
+  it('sends answers to our own emails to SUPPORT_EMAIL, never those to an app’s', () => {
+    const mail = { SUPPORT_EMAIL: 'support@example.com' };
+    expect(withProductSender(message, mail).replyTo).toBe('support@example.com');
+    expect(withProductSender({ ...message, replyTo: 'lead@b.c' }, mail).replyTo).toBe('lead@b.c');
+    expect(withProductSender({ ...message, from: 'app@mail.b.c' }, mail).replyTo).toBeUndefined();
+  });
+
   it("sends a bot account's email from the bot product's own address, with its Reply-To", () => {
     expect(
       withProductSender(

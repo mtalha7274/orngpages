@@ -273,7 +273,8 @@ export const envGroups = {
       (value) => (value === '' ? undefined : value),
       z.string().min(3).optional(),
     ),
-    /** Z14.8: the address billing emails name for questions. Empty: EMAIL_FROM's address. */
+    /** Z14.8: the address billing emails name for questions, and where answers to our emails go (their Reply-To).
+     * Empty: EMAIL_FROM's address. */
     SUPPORT_EMAIL: z.email().optional(),
     /** ORNGBOT-AUTH-PLAN BS0.7: the sender name on OrngBot accounts' emails, from EMAIL_FROM's address. Empty: the
      * OrngBot product name. */
