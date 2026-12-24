@@ -3,7 +3,6 @@ import { ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { InlineError } from '@/components/common/InlineError';
-import { SettingsGroup } from '@/components/common/SettingsLayout';
 import { StatusPill, type StatusTone } from '@/components/common/StatusPill';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SupabaseMark } from '@/features/backend/SupabaseMark';
@@ -47,14 +46,10 @@ export function Component() {
         </div>
       )}
       {(loading || !none) && (
-        <SettingsGroup
-          id="integrations"
-          title="Integrations"
-          description="Your own accounts, connected to this project. What’s in them stays yours."
-        >
-          {loading && [0, 1, 2].slice(0, owner ? 3 : 1).map((row) => <RowSkeleton key={row} />)}
+        <Cards>
+          {loading && [0, 1, 2].slice(0, owner ? 3 : 1).map((card) => <CardSkeleton key={card} />)}
           {!loading && supabase && (
-            <Row
+            <Card
               to={integrationPath(project.id, 'supabase')}
               id="supabase"
               name="Supabase"
@@ -64,7 +59,7 @@ export function Component() {
             />
           )}
           {!loading && github && (
-            <Row
+            <Card
               to={integrationPath(project.id, 'github')}
               id="github"
               name="GitHub"
@@ -74,7 +69,7 @@ export function Component() {
             />
           )}
           {!loading && chatbot && (
-            <Row
+            <Card
               to={integrationPath(project.id, 'chatbot')}
               id="chatbot"
               name={ASSISTANT_PRODUCT_NAME}
@@ -83,7 +78,7 @@ export function Component() {
               status={chatbotStatus(chatbot)}
             />
           )}
-        </SettingsGroup>
+        </Cards>
       )}
       {!loading && !failed && none && (
         <p className="px-9 pt-6 text-[13px] text-muted-foreground @lg:px-12">
@@ -94,9 +89,27 @@ export function Component() {
   );
 }
 
-const ROW = 'flex items-center gap-3.5 px-4 py-3.5';
+const CARD =
+  'flex aspect-square min-w-0 flex-col justify-between gap-1.5 rounded-2xl border border-foreground/[0.08] bg-card p-3 shadow-[0_1px_2px_rgb(46_53_64/0.04)] @md:p-4 dark:shadow-none';
 
-function Row({
+/** The settings pages' title and closing line, around a grid of square cards. */
+function Cards({ children }: { children: ReactNode }) {
+  return (
+    <section aria-labelledby="integrations-title" className="px-5 pt-6 pb-8 @lg:px-8">
+      <h2 id="integrations-title" className="px-1 pb-2.5 text-[15px] font-semibold tracking-tight">
+        Integrations
+      </h2>
+      <div className="grid max-w-3xl gap-3 @min-[21rem]:grid-cols-2 @2xl:grid-cols-3">
+        {children}
+      </div>
+      <p className="px-1 pt-3 text-[13px] text-pretty text-muted-foreground">
+        Your own accounts, connected to this project. What’s in them stays yours.
+      </p>
+    </section>
+  );
+}
+
+function Card({
   to,
   id,
   name,
@@ -117,40 +130,52 @@ function Row({
       to={to}
       aria-label={`${name}, ${status?.label ?? 'not connected'}`}
       aria-describedby={`${id}-about`}
-      className={`${ROW} transition-colors outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.06]`}
+      className={`${CARD} group transition-colors duration-200 outline-none hover:border-foreground/[0.16] hover:bg-foreground/[0.03] focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none`}
     >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-foreground/[0.08] bg-foreground/[0.03]">
-        {mark}
+      <span className="flex items-start justify-between">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-foreground/[0.08] bg-foreground/[0.03] @md:size-12">
+          {mark}
+        </span>
+        <ChevronRight
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-0.5 motion-reduce:transition-none"
+        />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-col items-start gap-0.5">
         <span className="text-sm font-medium">{name}</span>
         <span
           id={`${id}-about`}
-          className="line-clamp-2 text-[13px] break-words text-muted-foreground"
+          className="line-clamp-2 max-w-full text-[13px] leading-snug break-words text-muted-foreground"
         >
           {about}
         </span>
+        <span className="mt-1.5 flex h-5 max-w-full items-center">
+          {status ? (
+            <StatusPill tone={status.tone} className="-ml-0.5 px-2 @md:px-2.5">
+              {status.label}
+            </StatusPill>
+          ) : (
+            <span className="text-[13px] font-medium">Connect</span>
+          )}
+        </span>
       </span>
-      {status ? (
-        <StatusPill tone={status.tone}>{status.label}</StatusPill>
-      ) : (
-        <span className="shrink-0 text-[13px] font-medium">Connect</span>
-      )}
-      <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground" />
     </Link>
   );
 }
 
-function RowSkeleton() {
+function CardSkeleton() {
   return (
-    <div className={ROW} aria-hidden>
-      <Skeleton className="size-10 shrink-0 rounded-xl" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className={CARD} aria-hidden>
+      <Skeleton className="size-10 shrink-0 rounded-xl @md:size-12" />
+      <span className="flex min-w-0 flex-col">
         <span className="flex h-5 items-center">
           <Skeleton className="h-3.5 w-20" />
         </span>
         <span className="flex h-5 items-center">
-          <Skeleton className="h-3 w-56 max-w-full" />
+          <Skeleton className="h-3 w-36 max-w-full" />
+        </span>
+        <span className="mt-1.5 flex h-5 items-center">
+          <Skeleton className="h-3.5 w-16" />
         </span>
       </span>
     </div>
