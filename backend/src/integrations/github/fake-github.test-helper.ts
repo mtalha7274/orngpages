@@ -17,13 +17,18 @@ export class FakeRequestError extends Error {
 const hash = (text: string) => createHash('sha1').update(text).digest('hex');
 
 /**
- * CE8.3: a tiny in-memory GitHub for the Git Data API routes the push uses. It refuses a ref update that isn't a fast
+ * CE8.3, GC10: a tiny in-memory GitHub for the Git Data API routes the push and the pull use. It refuses a ref update that isn't a fast
  * forward (422), and the Git Data API on an empty repo (409), like GitHub.
  */
 export class FakeGitHub {
-  blobs = new Set<string>();
+  blobs = new Map<string, Uint8Array>();
+  /** Paths that aren't regular files: `120000` a symlink, `160000` a submodule. */
+  modes = new Map<string, string>();
   trees = new Map<string, Map<string, string>>();
-  commits = new Map<string, { tree: string; parents: string[]; message: string }>();
+  commits = new Map<
+    string,
+    { tree: string; parents: string[]; message: string; author?: string }
+  >();
   refs = new Map<string, string>();
   calls: { route: string; params: Record<string, unknown> }[] = [];
   protectedBranches = new Set<string>();
@@ -35,11 +40,67 @@ export class FakeGitHub {
   seed(branch: string, files: Record<string, string>): string {
     const tree = new Map<string, string>();
     for (const [path, content] of Object.entries(files)) {
-      const sha = gitBlobSha(Buffer.from(content));
-      this.blobs.add(sha);
-      tree.set(path, sha);
+      tree.set(path, this.saveBlob(Buffer.from(content)));
     }
     return this.commit(branch, tree, 'seed');
+  }
+
+  /** Someone else's commit on top of the branch: these files changed (null: deleted), the rest as it was. */
+  commitAs(
+    author: string,
+    changes: Record<string, string | Uint8Array | null>,
+    message = 'Edit',
+    branch = 'main',
+  ): string {
+    const tree = new Map(this.refs.has(branch) ? this.filesAt(branch) : []);
+    for (const [path, content] of Object.entries(changes)) {
+      if (content === null) tree.delete(path);
+      else tree.set(path, this.saveBlob(Buffer.from(content as string)));
+    }
+    const sha = this.commit(branch, tree, message);
+    this.commits.get(sha)!.author = author;
+    return sha;
+  }
+
+  /** The files on the branch, as text. */
+  textsAt(branch = 'main'): Record<string, string> {
+    return Object.fromEntries(
+      [...this.filesAt(branch)].map(([path, sha]) => [
+        path,
+        Buffer.from(this.blobs.get(sha)!).toString(),
+      ]),
+    );
+  }
+
+  /** The branch's commit messages, newest first. */
+  log(branch = 'main'): string[] {
+    return this.ancestry(this.refs.get(branch)!).map((sha) => this.commits.get(sha)!.message);
+  }
+
+  private saveBlob(bytes: Uint8Array): string {
+    const sha = gitBlobSha(bytes);
+    this.blobs.set(sha, bytes);
+    return sha;
+  }
+
+  /** The commit and everything before it, newest first. */
+  private ancestry(sha: string): string[] {
+    const list: string[] = [];
+    for (let at: string | undefined = sha; at; at = this.commits.get(at)?.parents[0]) list.push(at);
+    return list;
+  }
+
+  private commitJson(sha: string) {
+    const commit = this.commits.get(sha)!;
+    return {
+      sha,
+      commit: {
+        message: commit.message,
+        author: { name: commit.author ?? 'bot' },
+        tree: { sha: commit.tree },
+      },
+      author: commit.author ? { login: commit.author } : null,
+    };
   }
 
   commit(branch: string, tree: Map<string, string>, message: string): string {
@@ -94,14 +155,69 @@ export class FakeGitHub {
           status: 200,
           data: {
             truncated: false,
-            tree: [...tree].map(([path, sha]) => ({ path, sha, type: 'blob', mode: '100644' })),
+            tree: [...tree].map(([path, sha]) => ({
+              path,
+              sha,
+              type: this.modes.get(path) === '160000' ? 'commit' : 'blob',
+              mode: this.modes.get(path) ?? '100644',
+              size: this.blobs.get(sha)?.byteLength ?? 0,
+            })),
           },
         };
       }
       case 'POST /repos/{owner}/{repo}/git/blobs': {
-        const sha = gitBlobSha(Buffer.from(String(params.content), 'base64'));
-        this.blobs.add(sha);
+        const sha = this.saveBlob(Buffer.from(String(params.content), 'base64'));
         return { status: 201, data: { sha } };
+      }
+      case 'GET /repos/{owner}/{repo}/git/blobs/{file_sha}': {
+        const bytes = this.blobs.get(String(params.file_sha));
+        if (!bytes) throw new FakeRequestError(404, 'Not Found');
+        return {
+          status: 200,
+          data: { content: Buffer.from(bytes).toString('base64'), encoding: 'base64' },
+        };
+      }
+      case 'GET /repos/{owner}/{repo}/compare/{basehead}': {
+        const [base, head] = String(params.basehead).split('...') as [string, string];
+        if (!this.commits.has(base) || !this.commits.has(head)) {
+          throw new FakeRequestError(404, 'Not Found');
+        }
+        const before = this.ancestry(base);
+        const after = this.ancestry(head);
+        const mergeBase = after.find((sha) => before.includes(sha));
+        if (!mergeBase) throw new FakeRequestError(404, 'No common ancestor');
+        const ahead = after.slice(0, after.indexOf(mergeBase));
+        const behind = before.indexOf(mergeBase);
+        const status = behind
+          ? ahead.length
+            ? 'diverged'
+            : 'behind'
+          : ahead.length
+            ? 'ahead'
+            : 'identical';
+        return {
+          status: 200,
+          data: {
+            status,
+            merge_base_commit: { sha: mergeBase },
+            total_commits: ahead.length,
+            commits: ahead.toReversed().map((sha) => this.commitJson(sha)),
+          },
+        };
+      }
+      case 'GET /repos/{owner}/{repo}/commits': {
+        if (empty) throw new FakeRequestError(409, 'Git Repository is empty.');
+        const path = params.path as string | undefined;
+        const start = (params.sha as string | undefined) ?? [...this.refs.values()][0]!;
+        const blobAt = (sha: string | undefined) =>
+          sha && path ? this.trees.get(this.commits.get(sha)!.tree)!.get(path) : undefined;
+        const list = this.ancestry(start).filter(
+          (sha) => !path || blobAt(sha) !== blobAt(this.commits.get(sha)!.parents[0]),
+        );
+        return {
+          status: 200,
+          data: list.slice(0, Number(params.per_page ?? 30)).map((sha) => this.commitJson(sha)),
+        };
       }
       case 'POST /repos/{owner}/{repo}/git/trees': {
         const base =
@@ -114,9 +230,7 @@ export class FakeGitHub {
         }[]) {
           if (entry.sha === null) tree.delete(entry.path);
           else if (entry.content !== undefined) {
-            const sha = gitBlobSha(Buffer.from(entry.content));
-            this.blobs.add(sha);
-            tree.set(entry.path, sha);
+            tree.set(entry.path, this.saveBlob(Buffer.from(entry.content)));
           } else {
             if (!this.blobs.has(entry.sha!)) throw new FakeRequestError(422, 'unknown blob');
             tree.set(entry.path, entry.sha!);
@@ -160,9 +274,7 @@ export class FakeGitHub {
       }
       case 'PUT /repos/{owner}/{repo}/contents/{path}': {
         const tree = new Map<string, string>();
-        const sha = gitBlobSha(Buffer.from(String(params.content), 'base64'));
-        this.blobs.add(sha);
-        tree.set(String(params.path), sha);
+        tree.set(String(params.path), this.saveBlob(Buffer.from(String(params.content), 'base64')));
         const commit = this.commit(String(params.branch), tree, String(params.message));
         return { status: 201, data: { commit: { sha: commit } } };
       }
@@ -220,5 +332,7 @@ export class FakeRedis {
 
   expire = async (): Promise<number> => 1;
 
-  eval = async (): Promise<number> => 1;
+  /** The one script in use: release a lock that's still ours. */
+  eval = async (_script: string, _keys: number, key: string, token: string): Promise<number> =>
+    this.strings.get(key) === token ? this.del(key) : 0;
 }

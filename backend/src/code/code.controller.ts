@@ -42,18 +42,12 @@ import { AppDbService } from '../apps/app-db.service';
 import { EntitlementService } from '../plans/entitlement.service';
 import { TooManyRequestsException } from '../common/exceptions/too-many-requests.exception';
 import { CodeSaveLimiter } from './code-save-limiter';
+import { reviewAccess } from './access-review';
 import { contentHash, etagMatches, treeEtag } from './code-tree-view';
 import { CodeTreeService } from './code-tree.service';
 import { CodeViewEnabledGuard } from './code-view-enabled.guard';
 import { LockPathError, LockPlanRequiredError } from './code-locks';
-import {
-  accessChange,
-  accessConfirmation,
-  APP_AUTH_FILE,
-  APP_SCHEMA_FILE,
-  ownerWording,
-  secretWarnings,
-} from './owner-save-checks';
+import { APP_AUTH_FILE, APP_SCHEMA_FILE, ownerWording, secretWarnings } from './owner-save-checks';
 import { createZodDto } from 'nestjs-zod';
 import { CurrentProject } from '../auth/current-project.decorator';
 import { previewUrlFor } from '../preview/preview-token';
@@ -362,22 +356,7 @@ export class CodeController {
     } catch {
       return null; // The save itself reports what's wrong.
     }
-    const change = accessChange(before, after);
-    if (!change) return null;
-    const names = change.removedCollections.map((collection) => collection.name);
-    const counts =
-      names.length === 0
-        ? new Map<string, number>()
-        : await this.appDb
-            .withDataScope(projectId, 'live', async (scope) => {
-              const rows = (await scope.manager.query(
-                `SELECT collection, count(*)::int AS n FROM app_records WHERE "projectId" = $1 AND env = $2 AND "deletedAt" IS NULL AND collection = ANY($3) GROUP BY collection`,
-                [scope.projectId, scope.env, names],
-              )) as { collection: string; n: number }[];
-              return new Map(rows.map((row) => [row.collection, row.n]));
-            })
-            .catch(() => new Map<string, number>());
-    return accessConfirmation(change, counts);
+    return reviewAccess(this.appDb, projectId, before, after);
   }
 
   /** The owner's Content panel: change a text, link, image or section style without the AI. Applied to the

@@ -25,6 +25,7 @@ import {
   usesTailwind,
   V3_DIRECTIVES_RE,
 } from '../build/tailwind';
+import { EXPORT_README_PATH } from '../code-tree-view';
 import { README_PATH, scaffoldFiles } from '../scaffold';
 import {
   EXPORT_IMAGE_LIMIT_BYTES,
@@ -57,11 +58,12 @@ import {
  */
 
 /** Bumped whenever the generated files change shape: part of the download cache key (CE3.2). */
-export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FORMAT_VERSION = 2;
 
 /** The generated folder inside `src/` (read-only in the Code view; each export rewrites it). */
 export const GENERATED_SRC_DIR = 'src/orngpages';
 const TAILWIND_CSS_IMPORT = '@import "./orngpages/tailwind.css";';
+const TAILWIND_CSS_IMPORT_RE = /@import\s+(["'])\.\/orngpages\/tailwind\.css\1[^;]*;?/;
 
 export interface ExportTreeOptions {
   projectId: string;
@@ -77,6 +79,12 @@ export interface ExportTreeOptions {
   kit?: KitExportFiles;
   /** CE6.2: the project's secret names, listed in `.env.example` and the README. Never values. */
   secretNames?: readonly string[];
+  /**
+   * GC10.4, GitHub only: images the repo already holds under a name someone else gave them (asset URL → path inside
+   * `public/images/`). The code points at that name and the file isn't sent again, so an image that came in from a
+   * commit doesn't come back out as a renaming commit.
+   */
+  repoImages?: ReadonlyMap<string, string>;
 }
 
 export interface ExportImageStats {
@@ -97,6 +105,12 @@ export interface ExportTreeResult {
   /** CE2.5: pages that need the platform and are left out of the static build. */
   outsidePages: string[];
   images: ExportImageStats;
+  /** GC10.4: which asset each image path in the tree stands for (`public/images/…` → its URL), the way back. */
+  imageUrls: Map<string, string>;
+  /** GC10.4: of those, the ones the repo already holds (`repoImages`), so they aren't in `files`. */
+  keptImages: string[];
+  /** The owner's README.md is at `docs/README.md` here (the root one is the export's own). */
+  ownReadme: boolean;
   formatVersion: number;
 }
 
@@ -106,6 +120,12 @@ export function swapTailwindImport(styles: string): string {
   return marked.includes('\0')
     ? marked.replace('\0', TAILWIND_CSS_IMPORT).replaceAll('\0', '')
     : `${TAILWIND_CSS_IMPORT}\n${styles}`;
+}
+
+/** GC10.4: the way back: the generated setup's import becomes the project's own again (`current`: its styles now). */
+export function restoreTailwindImport(styles: string, current: string | undefined): string {
+  const own = current?.match(TAILWIND_IMPORT_RE)?.[0] ?? '@import "tailwindcss";';
+  return styles.replace(TAILWIND_CSS_IMPORT_RE, () => own);
 }
 
 /** CE2.2: today's Tailwind prelude, scanning `src/**\/*.{ts,tsx}` only, like the live build. */
@@ -170,12 +190,21 @@ export async function exportTree(
   const own = refs.filter((ref) => ref.key !== null);
   const images = new Map<string, Uint8Array>();
   const replacements = new Map<string, string>();
+  const imageUrls = new Map<string, string>();
+  const keptImages: string[] = [];
   let bytes = 0;
   let withinLimit = own.length === 0 || options.readAsset !== undefined;
   if (options.readAsset && own.length > 0) {
     const limit = options.imageLimitBytes ?? EXPORT_IMAGE_LIMIT_BYTES;
-    const names = new Set<string>();
+    const names = new Set<string>(options.repoImages?.values());
     for (const ref of own) {
+      const kept = options.repoImages?.get(ref.url);
+      if (kept !== undefined) {
+        keptImages.push(`${EXPORT_IMAGES_DIR}/${kept}`);
+        imageUrls.set(`${EXPORT_IMAGES_DIR}/${kept}`, ref.url);
+        replacements.set(ref.url, `/images/${kept}`);
+        continue;
+      }
       // One at a time, in order: the total is checked before the next read.
       // eslint-disable-next-line no-await-in-loop
       const data = await options.readAsset(ref.key!);
@@ -193,12 +222,15 @@ export async function exportTree(
       }
       names.add(name);
       images.set(`${EXPORT_IMAGES_DIR}/${name}`, data);
+      imageUrls.set(`${EXPORT_IMAGES_DIR}/${name}`, ref.url);
       replacements.set(ref.url, `/images/${name}`);
     }
   }
   if (!withinLimit) {
     images.clear();
     replacements.clear();
+    imageUrls.clear();
+    keptImages.length = 0;
     bytes = 0;
   }
   rewriteUrls(owner, replacements);
@@ -210,7 +242,7 @@ export async function exportTree(
   }
   const ownReadme = owner.has(README_PATH);
   if (ownReadme) {
-    owner.set('docs/README.md', owner.get(README_PATH)!);
+    owner.set(EXPORT_README_PATH, owner.get(README_PATH)!);
     owner.delete(README_PATH);
   }
 
@@ -287,6 +319,9 @@ export async function exportTree(
       withinLimit,
       foreign: refs.length - own.length,
     },
+    imageUrls,
+    keptImages,
+    ownReadme,
     formatVersion: EXPORT_FORMAT_VERSION,
   };
 }

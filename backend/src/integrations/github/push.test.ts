@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { commitMessage, VERSION_TRAILER } from './commit-message';
 import { classifyPushError, GitHubPushError } from './errors';
 import { FakeGitHub, FakeRequestError } from './fake-github.test-helper';
-import { gitBlobSha, type PushInput, pushTree } from './push';
+import { gitBlobSha, HeadMovedError, type PushInput, pushTree } from './push';
 
 function input(
   github: FakeGitHub,
@@ -103,14 +103,21 @@ describe('pushTree (CE5.4)', () => {
     expect(github.count('POST /repos/{owner}/{repo}/git/blobs')).toBe(1);
   });
 
-  it('rereads and retries once when the branch moved meanwhile, without force', async () => {
+  it('never writes over a commit that reached the branch first (GC10.1)', async () => {
     const github = new FakeGitHub();
-    github.seed('main', { 'a.txt': 'a' });
-    github.beforePatch = () => github.commit('main', new Map([['owner.txt', sha('x')]]), 'theirs');
-    const result = await pushTree(input(github, { 'a.txt': 'b' }, ['a.txt']));
-    expect(result.kind).toBe('pushed');
-    expect(github.count('PATCH /repos/{owner}/{repo}/git/refs/{ref}')).toBe(2);
-    expect(text(github, 'a.txt')).toBe(sha('b'));
+    const head = github.seed('main', { 'a.txt': 'a' });
+    const theirs = new Map([['a.txt', sha('theirs')]]);
+    github.beforePatch = () => github.commit('main', theirs, 'theirs');
+    await expect(
+      pushTree({ ...input(github, { 'a.txt': 'b' }, ['a.txt']), expectedHead: head }),
+    ).rejects.toBeInstanceOf(HeadMovedError);
+    expect(text(github, 'a.txt')).toBe(sha('theirs'));
+    // Asked again with the old commit in mind, it stops before writing anything.
+    const writes = github.count('POST /repos/{owner}/{repo}/git/trees');
+    await expect(
+      pushTree({ ...input(github, { 'a.txt': 'b' }), expectedHead: head }),
+    ).rejects.toBeInstanceOf(HeadMovedError);
+    expect(github.count('POST /repos/{owner}/{repo}/git/trees')).toBe(writes);
     expect(
       github.calls
         .filter((call) => call.route === 'PATCH /repos/{owner}/{repo}/git/refs/{ref}')
@@ -118,16 +125,21 @@ describe('pushTree (CE5.4)', () => {
     ).toBe(true);
   });
 
-  it('gives up after one retry when the branch keeps moving', async () => {
+  it('says which commit it is about to put on the branch, and leaves kept paths alone (GC10.1)', async () => {
     const github = new FakeGitHub();
-    github.seed('main', { 'a.txt': 'a' });
-    const move = () => {
-      github.commit('main', new Map([['x', sha(String(Math.random()))]]), 'theirs');
-      github.beforePatch = move;
-    };
-    github.beforePatch = move;
-    await expect(pushTree(input(github, { 'a.txt': 'b' }))).rejects.toMatchObject({ status: 422 });
-    expect(github.count('PATCH /repos/{owner}/{repo}/git/refs/{ref}')).toBe(2);
+    github.seed('main', { 'a.txt': 'a', 'public/images/team.jpg': 'photo' });
+    const seen: [string, boolean][] = [];
+    const result = await pushTree({
+      ...input(github, { 'a.txt': 'b' }, ['a.txt', 'public/images/team.jpg']),
+      keep: ['public/images/team.jpg'],
+      onCommit: async (commit, _paths, first) => {
+        expect(github.refs.get('main')).not.toBe(commit);
+        seen.push([commit, first]);
+      },
+    });
+    expect(seen).toEqual([[result.commitSha, false]]);
+    expect(text(github, 'public/images/team.jpg')).toBe(sha('photo'));
+    expect(result.paths).toEqual(['a.txt']);
   });
 
   it('reports a protected branch in plain words', async () => {

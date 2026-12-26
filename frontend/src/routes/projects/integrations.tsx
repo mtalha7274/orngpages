@@ -23,12 +23,13 @@ interface Status {
 function gitHubStatus(link: GitHubLinkDto): Status {
   if (link.status === 'active') {
     return link.pending
-      ? { label: 'Pushing', tone: 'info' }
+      ? { label: 'Syncing', tone: 'info' }
       : { label: 'Connected', tone: 'success' };
   }
   if (link.status === 'paused') return { label: 'Paused', tone: 'warning' };
   if (link.status === 'disconnected') return { label: 'Reconnect needed', tone: 'warning' };
-  return { label: 'Push failed', tone: 'danger' };
+  if (link.hold) return { label: 'Needs your OK', tone: 'warning' };
+  return { label: 'Sync failed', tone: 'danger' };
 }
 
 /** EXTERNAL-BACKEND-PLAN EB6.17: the owner's own accounts this project works with, each on a page of its own. */

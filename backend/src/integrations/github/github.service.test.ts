@@ -657,6 +657,8 @@ describe('Creating a repo tells failures apart (GC3.1)', () => {
   });
 });
 
+const commit = (message: string) => ({ sha: 'c1', commit: { message, tree: { sha: 'tree-1' } } });
+
 describe('GitHub link an existing repo (CE5.3, GC4)', () => {
   it('refuses a repo the user cannot push to', async () => {
     const { service, links } = setup({ repos: [repoJson({ permissions: { push: false } })] });
@@ -718,12 +720,33 @@ describe('GitHub link an existing repo (CE5.3, GC4)', () => {
     expect(links.save.mock.calls[0]![0]).toMatchObject({ lastPushedPaths: [] });
   });
 
+  it('relinks when someone committed on top since: that work is pulled in, not refused (GC10.9)', async () => {
+    const id = '0190f0e4-7c39-7cc3-8f43-3b1c1b2a0d99';
+    const { service, links, versions } = setup({
+      repos: [repoJson({ size: 3 })],
+      routes: {
+        'GET /repos/{owner}/{repo}/commits': () => [
+          commit('Fix the phone number'),
+          commit(`Update hero\n\n${VERSION_TRAILER}: ${id}`),
+        ],
+      },
+    });
+    versions.ownVersions.add(id);
+    await service.link('user-a', project, { installationId: 11, repoId: 5 });
+    // No synced commit: the first sync compares with the version pushed last, and takes what's new.
+    expect(links.save.mock.calls[0]![0]).toMatchObject({
+      lastPushedVersionId: id,
+      syncedCommitSha: null,
+      lastPushedPaths: [],
+    });
+  });
+
   it("replaces another repo's files when asked, keeping .github and history (GC0.3)", async () => {
     const { service, links } = setup({
       repos: [repoJson({ size: 3 })],
       routes: {
         'GET /repos/{owner}/{repo}/commits': () => [
-          { commit: { message: 'Initial commit', tree: { sha: 'tree-1' } } },
+          { sha: 'c1', commit: { message: 'Initial commit', tree: { sha: 'tree-1' } } },
         ],
         'GET /repos/{owner}/{repo}/git/trees/{tree_sha}': () => ({
           tree: [
@@ -738,6 +761,8 @@ describe('GitHub link an existing repo (CE5.3, GC4)', () => {
     await service.link('user-a', project, { installationId: 11, repoId: 5, replace: true });
     expect(links.save.mock.calls[0]![0]).toMatchObject({
       lastPushedPaths: ['README.md', 'src/index.js'],
+      // What they chose to replace counts as seen.
+      syncedCommitSha: 'c1',
     });
   });
 
@@ -776,6 +801,206 @@ describe('GitHub link an existing repo (CE5.3, GC4)', () => {
     world.reposError = new FakeRequestError(404, 'Not Found');
     await expect(service.repos('user-a', 11)).rejects.toMatchObject({
       response: { code: GITHUB_ERROR.INSTALLATION_GONE, details: { account: 'ana' } },
+    });
+  });
+});
+
+describe('Push anyway (CE1.19)', () => {
+  const KEY = 'a'.repeat(64);
+  const held = {
+    id: 'link-1',
+    projectId: PROJECT,
+    userId: 'user-a',
+    repoFullName: 'ana/site',
+    status: 'error',
+    errorCode: 'public_secret',
+    hold: { kind: 'public_secret', key: KEY, files: ['src/a.ts'], findings: ['hash-2'] },
+    confirmedSecrets: ['hash-1'],
+  };
+
+  it('allows exactly the findings shown and pushes at once', async () => {
+    const { service, links, queue } = setup();
+    links.findOne.mockResolvedValue(held as never);
+    const state = await service.pushAnyway('user-a', project, { key: KEY });
+    expect(links.update).toHaveBeenCalledWith('link-1', {
+      confirmedSecrets: ['hash-1', 'hash-2'],
+    });
+    expect(queue.push).toHaveBeenCalledWith(PROJECT, { now: true });
+    // The card gets the files and the key to answer with, never the findings.
+    expect(state.link?.hold).toEqual({ kind: 'public_secret', key: KEY, files: ['src/a.ts'] });
+  });
+
+  it('refuses a yes to something else than what is held', async () => {
+    const { service, links, queue } = setup();
+    links.findOne.mockResolvedValue(held as never);
+    await expect(
+      service.pushAnyway('user-a', project, { key: 'b'.repeat(64) }),
+    ).rejects.toMatchObject({ response: { code: GITHUB_ERROR.HOLD_CHANGED } });
+    links.findOne.mockResolvedValue({ ...held, hold: null } as never);
+    await expect(service.pushAnyway('user-a', project, { key: KEY })).rejects.toMatchObject({
+      response: { code: GITHUB_ERROR.HOLD_CHANGED },
+    });
+    expect(links.update).not.toHaveBeenCalled();
+    expect(queue.push).not.toHaveBeenCalled();
+  });
+
+  it('a link to another repo starts with nothing allowed', async () => {
+    const { service, links } = setup({ repos: [repoJson({ private: false })] });
+    await service.link('user-a', project, { installationId: 11, repoId: 5 });
+    expect(links.save).toHaveBeenCalledWith(
+      expect.objectContaining({ hold: null, confirmedSecrets: [] }),
+    );
+  });
+});
+
+const SHA = 'c'.repeat(40);
+const linked = {
+  id: 'link-1',
+  projectId: PROJECT,
+  userId: 'user-a',
+  repoFullName: 'ana/site',
+  defaultBranch: 'main',
+  installationId: 11,
+  repoId: 5,
+  status: 'active',
+  errorCode: null,
+  hold: null,
+  decision: null,
+  confirmedSecrets: [],
+  syncedCommitSha: 'a'.repeat(40),
+  pendingPush: null,
+  lastPull: null,
+};
+
+describe('Opening the card looks for new commits (GC10.1)', () => {
+  function withBranchAt(sha: string | Error, link: Record<string, unknown> = {}) {
+    const world = setup();
+    world.links.findOne.mockResolvedValue({ ...linked, ...link } as never);
+    const request = mockFn(async () => {
+      if (sha instanceof Error) throw sha;
+      return { status: 200, data: { object: { sha } } };
+    });
+    Object.assign(world.app, { repoRequest: mockFn(async () => request) });
+    return { ...world, request };
+  }
+
+  it('queues a sync for a commit it has not seen, at most one look a minute', async () => {
+    const { service, queue, request } = withBranchAt(SHA);
+    expect((await service.state('user-a', project)).link?.pending).toBe(true);
+    await service.state('user-a', project);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(queue.push).toHaveBeenCalledTimes(1);
+    expect(queue.push).toHaveBeenCalledWith(PROJECT, { now: true });
+  });
+
+  it('a branch we know, a commit already asked about, or GitHub down: nothing', async () => {
+    const hold = { kind: 'pull_blocked', headSha: SHA, commit: null, file: null, line: null };
+    for (const [sha, link] of [
+      [SHA, { syncedCommitSha: SHA }],
+      [SHA, { pendingPush: { sha: SHA } }],
+      [SHA, { status: 'error', errorCode: 'pull_blocked', hold }],
+      [new FakeRequestError(502, 'Bad Gateway'), {}],
+    ] as const) {
+      const { service, queue } = withBranchAt(sha, link);
+      // eslint-disable-next-line no-await-in-loop -- one case at a time
+      expect((await service.state('user-a', project)).link?.pending).toBe(false);
+      expect(queue.push).not.toHaveBeenCalled();
+    }
+  });
+
+  it('a paused link is not looked at', async () => {
+    const { service, request } = withBranchAt(SHA, { status: 'paused', errorCode: 'plan' });
+    await service.state('user-a', project);
+    expect(request).not.toHaveBeenCalled();
+  });
+});
+
+describe('Answering what a pull waits for (GC10.5 to GC10.7)', () => {
+  const conflict = {
+    kind: 'conflict',
+    headSha: SHA,
+    files: [
+      { path: 'src/a.tsx', change: 'both', ours: 'o1', theirs: 't1' },
+      { path: 'src/b.tsx', change: 'deleted_here', ours: null, theirs: 't2' },
+    ],
+  };
+  const answer = async (hold: unknown, body: unknown, decision: unknown = null) => {
+    const world = setup();
+    world.links.findOne.mockResolvedValue({
+      ...linked,
+      status: 'error',
+      errorCode: 'conflict',
+      hold,
+      decision,
+    } as never);
+    const state = world.service.resolve('user-a', project, body as never);
+    return { ...world, state };
+  };
+  const files = { 'src/a.tsx': 'github', 'src/b.tsx': 'ours' };
+
+  it('a choice for every file is stored with the version of ours they saw, and synced at once', async () => {
+    const { links, queue, state } = await answer(conflict, {
+      kind: 'conflict',
+      headSha: SHA,
+      files: { ...files, 'src/not-asked.tsx': 'github' },
+    });
+    // The card gets paths only, no content ids.
+    expect((await state).link?.hold).toEqual({
+      kind: 'conflict',
+      headSha: SHA,
+      files: [
+        { path: 'src/a.tsx', change: 'both' },
+        { path: 'src/b.tsx', change: 'deleted_here' },
+      ],
+    });
+    expect(links.update).toHaveBeenCalledWith('link-1', {
+      decision: {
+        headSha: SHA,
+        files: {
+          'src/a.tsx': { choice: 'github', ours: 'o1' },
+          'src/b.tsx': { choice: 'ours', ours: null },
+        },
+      },
+    });
+    expect(queue.push).toHaveBeenCalledWith(PROJECT, { now: true });
+  });
+
+  it('another commit, a missing file or an answer to something else is refused', async () => {
+    const access = { kind: 'access_confirm', headSha: SHA, key: 'k'.repeat(64), details: [] };
+    for (const [hold, body] of [
+      [conflict, { kind: 'conflict', headSha: 'd'.repeat(40), files }],
+      [conflict, { kind: 'conflict', headSha: SHA, files: { 'src/a.tsx': 'github' } }],
+      [conflict, { kind: 'access', key: 'k'.repeat(64) }],
+      [conflict, { kind: 'replace', headSha: 'd'.repeat(40) }],
+      [access, { kind: 'access', key: 'x'.repeat(64) }],
+      [null, { kind: 'replace', headSha: SHA }],
+      [
+        { kind: 'public_secret', key: SHA, files: [] },
+        { kind: 'replace', headSha: SHA },
+      ],
+    ]) {
+      // eslint-disable-next-line no-await-in-loop -- one case at a time
+      const { links, queue, state } = await answer(hold, body);
+      // eslint-disable-next-line no-await-in-loop -- as above
+      await expect(state).rejects.toMatchObject({ response: { code: GITHUB_ERROR.HOLD_CHANGED } });
+      expect(links.update).not.toHaveBeenCalled();
+      expect(queue.push).not.toHaveBeenCalled();
+    }
+  });
+
+  it('answers to the same commit add up; one to an older commit is dropped', async () => {
+    const access = { kind: 'access_confirm', headSha: SHA, key: 'e'.repeat(64), details: [] };
+    const body = { kind: 'access', key: 'e'.repeat(64) };
+    const chosen = { 'src/a.tsx': { choice: 'github', ours: 'o1' } };
+    const same = await answer(access, body, { headSha: SHA, files: chosen });
+    await same.state;
+    expect(same.links.update).toHaveBeenCalledWith('link-1', {
+      decision: { headSha: SHA, files: chosen, accessKey: body.key },
+    });
+    const older = await answer(access, body, { headSha: 'd'.repeat(40), files: chosen });
+    await older.state;
+    expect(older.links.update).toHaveBeenCalledWith('link-1', {
+      decision: { headSha: SHA, accessKey: body.key },
     });
   });
 });
