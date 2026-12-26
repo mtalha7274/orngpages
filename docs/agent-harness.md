@@ -201,6 +201,13 @@ note and the full backend reference only when the project has data or asks for i
 `prompts/fragments.ts`: an app, `app/schema.json`, or a requirement beyond pages), not for every account with the apps
 flag; a planned change may finish several plan steps in one write.
 
+**The MCP server's tools** (EXTERNAL-BACKEND-PLAN EB9.1, EB9.2): what a connected AI can do with a project, our own chat
+can do too, with one implementation each. `sharedTool` (`chat/tools/shared/shared-tool.ts`) runs an `McpToolDef` in a run:
+the project is the run's own (no `projectId` to send), the rights are those of the person who sent the message, and what
+visitors wrote is marked as data. Each tool's look in the chat is a spec in `backend-chat.tools.ts` or
+`project-chat.tools.ts`. `mcp-parity.test.ts` lists the rest: the chat's own tool for the same thing, or why it has none.
+A new MCP tool fails that test until it's decided.
+
 **Adding a tool:** write a `@AgentTool()` provider in `backend/src/chat/tools/`, add its input schema to
 `packages/shared/src/tools`, and register it in `chat/tools/index.ts`. The worker's `ChatToolsModule` picks
 it up. Give it a friendly `label()`: owners see that string, never the tool name.
