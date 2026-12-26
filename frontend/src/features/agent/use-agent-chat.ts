@@ -7,6 +7,7 @@ import type {
   AgentUIMessage,
   DetailsAnswer,
   SectionRef,
+  SubmitMessageRequest,
   TextFileUpload,
 } from '@repo/shared/agent';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
@@ -23,6 +24,7 @@ import {
   sessionMessagesQuery,
   submitMessage,
   textFileKey,
+  textFileQuery,
 } from './api';
 import {
   getRegisteredChat,
@@ -35,6 +37,7 @@ import {
 import { useLiveStore } from './live-store';
 import { toMeta } from './text-files';
 import { AgentChatTransport } from './transport';
+import { sendInputOf, unansweredMessage, unsentMessages, withServerMessages } from './unsent';
 
 export interface SendInput {
   text: string;
@@ -158,14 +161,10 @@ export function useAgentChat(projectId: string, sessionId: string) {
       return;
     }
     const page = await getMessages(projectId, sessionId, null);
-    const olderLoaded = current.chat.messages.filter(
-      (message) => !page.items.some((item) => item.id === message.id),
-    );
-    const oldestNew = page.items[0]?.metadata?.createdAt ?? '';
-    updateMessages(current.chat, () => [
-      ...olderLoaded.filter((message) => (message.metadata?.createdAt ?? '') < oldestNew),
-      ...page.items,
-    ]);
+    for (const item of page.items) {
+      unsentMessages.sent(item.id);
+    }
+    updateMessages(current.chat, (loaded) => withServerMessages(loaded, page.items));
   }, [projectId, sessionId]);
 
   // Runs started elsewhere (another tab, a queued message coming up, an approval) and runs finishing.
@@ -184,76 +183,18 @@ export function useAgentChat(projectId: string, sessionId: string) {
     }
   });
 
-  const send = useCallback(
-    async ({
-      text,
-      attachments = [],
-      sectionRefs = [],
-      optionId,
-      details,
-      textFiles = [],
-    }: SendInput) => {
+  /** Submits a message that's already in the conversation, and follows the run it starts. */
+  const deliver = useCallback(
+    async (request: SubmitMessageRequest) => {
       if (!registered) {
         return;
       }
       const { chat, transport } = registered;
-      const id = crypto.randomUUID();
-      const fileMeta = toMeta(textFiles);
-      // The viewer opens a just-sent file from here, before (and without) asking the server for it (FA4.2).
-      for (const [index, file] of textFiles.entries()) {
-        queryClient.setQueryData(textFileKey(projectId, sessionId, id, file.id), {
-          ...fileMeta[index]!,
-          text: file.text,
-        });
-      }
-      const message: AgentUIMessage = {
-        id,
-        role: 'user',
-        parts: [
-          { type: 'text', text },
-          ...attachments.map((attachment) => ({
-            type: 'file' as const,
-            url: attachment.url,
-            mediaType: attachment.mimeType,
-            filename: attachment.name,
-          })),
-        ],
-        metadata: {
-          createdAt: new Date().toISOString(),
-          runId: null,
-          // Into a busy chat it waits above the message box until the AI takes it in (or it starts the next run).
-          status: ACTIVE.has(chat.status) ? 'steered' : 'complete',
-          sectionRefs,
-          attachmentAssetIds: attachments.map((attachment) => attachment.id),
-          textFiles: fileMeta,
-          optionId: optionId ?? null,
-          ...(details ? { details } : {}),
-        },
-      };
-      insertMessage(chat, message, ACTIVE.has(chat.status));
-      clearError();
-
+      const { id } = request.message;
+      unsentMessages.keep(request);
       try {
-        const response = await submitMessage(projectId, sessionId, {
-          message: {
-            id,
-            text,
-            sectionRefs,
-            attachmentAssetIds: attachments.map((attachment) => attachment.id),
-            textFiles,
-            optionId: optionId ?? null,
-            ...(details ? { details } : {}),
-            files: attachments.map((attachment) => ({
-              url: attachment.url,
-              mediaType: attachment.mimeType,
-              filename: attachment.name,
-            })),
-          },
-          idempotencyKey: idempotencyKey(),
-          clientTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-          // AI-SETTINGS-PLAN AM2: the model picked in the chat.
-          tier: useModelTierStore.getState().tier,
-        });
+        const response = await submitMessage(projectId, sessionId, request);
+        unsentMessages.sent(id);
         const messageStatus =
           response.disposition === 'steered'
             ? 'steered'
@@ -295,8 +236,133 @@ export function useAgentChat(projectId: string, sessionId: string) {
         throw sendError;
       }
     },
-    [registered, projectId, sessionId, clearError, queryClient],
+    [registered, projectId, sessionId, queryClient],
   );
+
+  const send = useCallback(
+    async ({
+      text,
+      attachments = [],
+      sectionRefs = [],
+      optionId,
+      details,
+      textFiles = [],
+    }: SendInput) => {
+      if (!registered) {
+        return;
+      }
+      const { chat } = registered;
+      const id = crypto.randomUUID();
+      const fileMeta = toMeta(textFiles);
+      // The viewer opens a just-sent file from here, before (and without) asking the server for it (FA4.2).
+      for (const [index, file] of textFiles.entries()) {
+        queryClient.setQueryData(textFileKey(projectId, sessionId, id, file.id), {
+          ...fileMeta[index]!,
+          text: file.text,
+        });
+      }
+      const message: AgentUIMessage = {
+        id,
+        role: 'user',
+        parts: [
+          { type: 'text', text },
+          ...attachments.map((attachment) => ({
+            type: 'file' as const,
+            url: attachment.url,
+            mediaType: attachment.mimeType,
+            filename: attachment.name,
+          })),
+        ],
+        metadata: {
+          createdAt: new Date().toISOString(),
+          runId: null,
+          // Into a busy chat it waits above the message box until the AI takes it in (or it starts the next run).
+          status: ACTIVE.has(chat.status) ? 'steered' : 'complete',
+          sectionRefs,
+          attachmentAssetIds: attachments.map((attachment) => attachment.id),
+          textFiles: fileMeta,
+          optionId: optionId ?? null,
+          ...(details ? { details } : {}),
+        },
+      };
+      insertMessage(chat, message, ACTIVE.has(chat.status));
+      clearError();
+
+      await deliver({
+        message: {
+          id,
+          text,
+          sectionRefs,
+          attachmentAssetIds: attachments.map((attachment) => attachment.id),
+          textFiles,
+          optionId: optionId ?? null,
+          ...(details ? { details } : {}),
+          files: attachments.map((attachment) => ({
+            url: attachment.url,
+            mediaType: attachment.mimeType,
+            filename: attachment.name,
+          })),
+        },
+        idempotencyKey: idempotencyKey(),
+        clientTimezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        // AI-SETTINGS-PLAN AM2: the model picked in the chat.
+        tier: useModelTierStore.getState().tier,
+      });
+    },
+    [registered, projectId, sessionId, clearError, queryClient, deliver],
+  );
+
+  /** "Send again" on a message that didn't go through: the same request, so the server never runs it twice. */
+  const resend = useCallback(
+    async (messageId: string) => {
+      const request = unsentMessages.get(messageId);
+      const message = registered?.chat.messages.find((entry) => entry.id === messageId);
+      if (!registered || !request || message?.metadata?.status !== 'failed') {
+        return;
+      }
+      const { chat } = registered;
+      const streaming = ACTIVE.has(chat.status);
+      // It goes to the end, like any new message: a reply is written into the last message when that one is the AI's.
+      const again = withStatus(message, streaming ? 'steered' : 'complete');
+      const metadata = { ...again.metadata!, createdAt: new Date().toISOString() };
+      insertMessage(chat, { ...again, metadata }, streaming);
+      clearError();
+      await deliver(request);
+      // The first try had arrived after all and its run is long over: show what it did.
+      if (!streaming && unansweredMessage(chat.messages)) {
+        await refresh();
+      }
+    },
+    [registered, clearError, deliver, refresh],
+  );
+
+  /**
+   * "Try again" after a reply broke off. The message itself usually arrived, so first the chat is read again and its
+   * run followed if it's still going; only a message nothing answers is sent again, with everything it had.
+   */
+  const retry = useCallback(async () => {
+    if (!registered) {
+      return;
+    }
+    const { chat } = registered;
+    const last = chat.messages.findLast((message) => message.role === 'user');
+    clearError();
+    if (last?.metadata?.status === 'failed') {
+      await resend(last.id);
+      return;
+    }
+    await refresh();
+    const read = () => unansweredMessage(chat.messages);
+    if (read()) {
+      await chat.resumeStream();
+    }
+    const message = chat.status === 'error' ? null : read();
+    if (message) {
+      const readFile = (fileId: string) =>
+        queryClient.fetchQuery(textFileQuery(projectId, sessionId, message.id, fileId));
+      await send(await sendInputOf(message, readFile));
+    }
+  }, [registered, clearError, resend, refresh, send, queryClient, projectId, sessionId]);
 
   const stop = useCallback(async () => {
     const runId = registered?.transport.currentRunId;
@@ -362,6 +428,8 @@ export function useAgentChat(projectId: string, sessionId: string) {
     isLoadingOlder: history.isFetchingNextPage,
     loadOlder,
     send,
+    resend,
+    retry,
     stop,
     approve,
     cancelQueued,

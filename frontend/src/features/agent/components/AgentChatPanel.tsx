@@ -173,12 +173,13 @@ export function Conversation({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per prefill
   }, [appliedPrefill]);
 
+  const sendFailed = (error: unknown) => {
+    toast.error(sendErrorCopy(error));
+  };
   const send = (input: Parameters<typeof chat.send>[0]) => {
     // MF1.7: nothing goes from a chat kept to read (a card's button in an old message does nothing).
     if (readOnly) return;
-    chat.send(input).catch((error: unknown) => {
-      toast.error(sendErrorCopy(error));
-    });
+    chat.send(input).catch(sendFailed);
   };
 
   useEffect(() => {
@@ -294,6 +295,7 @@ export function Conversation({
             onCancelQueued={(messageId, runId) =>
               void chat.cancelQueued(messageId, runId).catch(() => undefined)
             }
+            onResend={(messageId) => void chat.resend(messageId).catch(sendFailed)}
           />
         )}
 
@@ -302,16 +304,7 @@ export function Conversation({
             <InlineError
               title="The AI ran into a problem"
               message={chatErrorCopy('UNKNOWN', chat.error.message)}
-              onRetry={() => {
-                chat.clearError();
-                const lastUser = chat.messages.findLast((message) => message.role === 'user');
-                const text = lastUser?.parts
-                  .flatMap((part) => (part.type === 'text' ? [part.text] : []))
-                  .join('\n');
-                if (text) {
-                  send({ text });
-                }
-              }}
+              onRetry={() => void chat.retry().catch(sendFailed)}
             />
           </div>
         )}

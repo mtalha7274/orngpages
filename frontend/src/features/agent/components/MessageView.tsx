@@ -42,6 +42,8 @@ export interface MessageActions {
   onSendText: (text: string) => void;
   onRedoComposer: (text: string) => void;
   onCancelQueued: (messageId: string, runId: string) => void;
+  /** A message that didn't go through, sent again as it was. */
+  onResend: (messageId: string) => void;
 }
 
 interface MessageViewProps extends MessageActions {
@@ -447,9 +449,11 @@ function MessageFiles({
 function UserMessage({
   message,
   onCancelQueued,
+  onResend,
 }: {
   message: AgentUIMessage;
   onCancelQueued: MessageActions['onCancelQueued'];
+  onResend: MessageActions['onResend'];
 }) {
   const metadata = message.metadata;
   const text = message.parts
@@ -514,7 +518,18 @@ function UserMessage({
         {status === 'cancelled' && (
           <span className="px-1 text-[11px] text-muted-foreground">Cancelled</span>
         )}
-        {status === 'failed' && <span className="px-1 text-[11px] text-destructive">Not sent</span>}
+        {status === 'failed' && (
+          <span className="flex animate-in items-center gap-1.5 px-1 text-[11px] text-destructive duration-200 fade-in motion-reduce:animate-none">
+            Not sent
+            <button
+              type="button"
+              onClick={() => onResend(message.id)}
+              className="rounded-sm font-medium underline underline-offset-2 hover:no-underline"
+            >
+              Send again
+            </button>
+          </span>
+        )}
         <MessageFooter createdAt={metadata?.createdAt} copy={text} />
       </div>
     </div>
@@ -530,7 +545,13 @@ export function MessageView({
   ...actions
 }: MessageViewProps) {
   if (message.role === 'user') {
-    return <UserMessage message={message} onCancelQueued={actions.onCancelQueued} />;
+    return (
+      <UserMessage
+        message={message}
+        onCancelQueued={actions.onCancelQueued}
+        onResend={actions.onResend}
+      />
+    );
   }
   const { blocks, plan, planDraft, credits, changes, live } = toBlocks(message.parts);
   if (blocks.length === 0 && !plan) {
