@@ -1,13 +1,9 @@
 import type { ApprovalData, ApprovalKind } from '@repo/shared/agent';
-
-const PUBLISH_RE =
-  /\b(publish|go live|goes live|going live|put (?:it|my site|the site|this) (?:live|online|up)|make (?:it|my site|the site) live|launch (?:it|my site|the site))\b/i;
-const NEGATED_PUBLISH_RE =
-  /\b(?:don'?t|do not|not yet|never|no need to|hold off(?: on)?|wait (?:to|before))\b[^.!?]{0,25}\b(?:publish|go live|launch)/i;
+import { asksToPublishNow } from './publish-intent';
 
 /** A4.6: the owner's own words asked to publish ("publish it", "go live"), so no confirmation card is needed. */
 export function hasExplicitPublishIntent(texts: string[]): boolean {
-  return texts.some((text) => PUBLISH_RE.test(text) && !NEGATED_PUBLISH_RE.test(text));
+  return texts.some(asksToPublishNow);
 }
 
 export interface ApprovalState {

@@ -139,6 +139,7 @@ import {
   unsavedTitle,
 } from './stages/finish';
 import { RunAppSeed } from './stages/app-seed';
+import { answerCard } from './stages/approved-action';
 import { type MakeRealOutcome, RunMakeReal } from './stages/make-real';
 import { RunSampleMode, startsOnSampleData } from './stages/sample-mode';
 import { RunStoreSetup, storeWanted } from './stages/store-setup';
@@ -583,7 +584,29 @@ export class AgentRunner {
     };
     const executeReply = async ({ writer }: { writer: AgentWriter }): Promise<void> => {
       if (!charge.ok) {
-        await this.charging.writeOutOfCredits(writer, run, charge);
+        const answered = await answerCard(run.pendingApproval, toolList, {
+          context: {
+            user: { id: project.userId, email: '' },
+            rights,
+            project,
+            runId: run.id,
+            sessionId: session.id,
+            clientTimezone: run.clientTimezone,
+            sectionRefs: [],
+            explicitPublishIntent: false,
+          },
+          writer,
+          state,
+          assistantMessageId: run.id,
+          explicitPublishIntent: false,
+          liveUrl: project.customDomain,
+          preApproved: new Set(),
+          onMutation: (change) => this.settling.afterMutation(project, change.changeSetId),
+        });
+        if (answered) writeText(writer, answered.text);
+        if (answered?.approved !== false) {
+          await this.charging.writeOutOfCredits(writer, run, charge);
+        }
         return;
       }
       this.charging.writeCredits(writer, run, charge);
@@ -598,10 +621,12 @@ export class AgentRunner {
           publishing,
         });
         writeText(writer, outcome.text);
-        if (outcome.ok && publishing) {
-          await this.makeReal.publish(run, project, writer);
+        if (outcome.ok && publishing && !controller.signal.aborted) {
+          await this.makeReal.publish(run, project, writer, rights);
         }
-        await this.charging.settleCharge(run, charge, 'done');
+        // Nothing set up is on us, unless the owner stopped it.
+        const settleAs = outcome.ok || controller.signal.aborted ? 'done' : 'failed';
+        await this.charging.settleCharge(run, charge, settleAs);
         this.charging.writeCredits(writer, run, charge);
         return;
       }
