@@ -52,6 +52,7 @@ const LINK: GitHubLinkDto = {
   pending: false,
   settingsUrl: null,
   hold: null,
+  lastPull: null,
 };
 
 function repo(id: number, overrides: Partial<GitHubRepoDto> = {}): GitHubRepoDto {
