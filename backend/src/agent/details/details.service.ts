@@ -28,7 +28,12 @@ export class DetailsService {
     private readonly messages: MessageStore,
   ) {}
 
-  async save(project: ProjectEntity, raw: DetailsSubmission): Promise<{ answer: DetailsAnswer }> {
+  /** `owner`: whether the owner fills it in; the store's own details are theirs alone, as in `update_store_settings`. */
+  async save(
+    project: ProjectEntity,
+    raw: DetailsSubmission,
+    owner: boolean,
+  ): Promise<{ answer: DetailsAnswer }> {
     const submission = DetailsSubmissionSchema.parse(raw);
     // DY4.2: a key pasted into a text field never reaches storage or a model.
     const values = Object.fromEntries(
@@ -56,11 +61,13 @@ export class DetailsService {
         await saveSiteSettings(manager, locked, patch);
       }
       // PROTOTYPE-QUALITY-PLAN PQ1.9: the store's own details (bank transfer, pickup address) are saved here too.
-      const store = storePatchFromDetails(
-        submission.fields,
-        checked.values,
-        parseStoreSettings(locked.storeSettings),
-      );
+      const store = owner
+        ? storePatchFromDetails(
+            submission.fields,
+            checked.values,
+            parseStoreSettings(locked.storeSettings),
+          )
+        : null;
       if (store) {
         await manager.update(ProjectEntity, project.id, { storeSettings: store.settings });
         saved.push(...store.saved);

@@ -1,9 +1,10 @@
 import type { AgentUIMessage } from '@repo/shared/agent';
 
-const MAX_TEXT = 1_500;
+/** A reply's words; the owner's are never cut (they can send 4,000 characters): what the notes miss is forgotten. */
+const MAX_REPLY_TEXT = 1_500;
 
 function clip(text: string): string {
-  return text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}…` : text;
+  return text.length > MAX_REPLY_TEXT ? `${text.slice(0, MAX_REPLY_TEXT)}…` : text;
 }
 
 /** Plain-text rendering of a chat slice for the compaction model: what was said, and what changed. */
@@ -39,21 +40,12 @@ export function renderTranscript(messages: AgentUIMessage[]): string {
       );
     }
     if (texts.length > 0) {
-      lines.push(`${speaker}: ${clip(texts.join('\n'))}`);
+      const said = texts.join('\n');
+      lines.push(`${speaker}: ${message.role === 'user' ? said : clip(said)}`);
     }
     if (changes.length > 0) {
       lines.push(`  Changes: ${changes.join('; ')}`);
     }
   }
   return lines.join('\n');
-}
-
-/** Pulls the "New facts about the business" section out of a compaction summary; `null` when there are none. */
-export function extractNewFacts(summary: string): string | null {
-  const match = /##\s*New facts about the business\s*\n([\s\S]*?)(?=\n##\s|$)/i.exec(summary);
-  const body = match?.[1]?.trim() ?? '';
-  if (!body || /^none\.?$/i.test(body)) {
-    return null;
-  }
-  return body;
 }
