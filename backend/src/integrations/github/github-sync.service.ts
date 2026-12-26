@@ -17,10 +17,16 @@ import { commitMessage } from './commit-message';
 import { classifyPushError, describeError, errorStatus, GitHubPushError } from './errors';
 import { GitHubAppService } from './github-app.service';
 import { GitHubExportSource } from './export-source';
+import type { ExportTreeResult } from '../../code/export';
 import { GitHubQueue, type GitHubWebhookJob } from './github-queue';
 import { GitHubUserCache } from './github-user-cache';
 import { GitHubLinkStates } from './link-states';
-import { type GitHubRequest, pushTree } from './push';
+import { gitBlobSha, type GitHubRequest, HeadMovedError, pushTree, readHead } from './push';
+import { heldImages } from './pull/bring-images';
+import { type PullContext, GitHubPullService } from './pull/pull.service';
+import { RepoReader } from './pull/repo-reader';
+import { isOwnerRepoPath } from './pull/repo-paths';
+import { isHeld } from './held-codes';
 import { namedFiles, publicSecretHold } from './secret-hold';
 import { upsertInstallation } from './upsert-installation';
 
@@ -32,11 +38,11 @@ const LOCK_TTL_MS = 10 * 60_000;
 const MAX_SUMMARIES = 200;
 /** GITHUB-CONNECT-PLAN GC7.6: a transient failure shows on the card from this failure in a row on. */
 export const SHOW_TRANSIENT_AFTER = 3;
+/** GC10.1: how often one job pulls again because the branch moved while it pushed. */
+const MAX_ROUNDS = 3;
 
-/** CE1.19: a link whose push waits for the owner. It's checked again on every save, so removing the key is enough. */
-export function isHeld(link: ProjectGitHubLinkEntity): boolean {
-  return link.status === 'error' && link.errorCode === 'public_secret';
-}
+/** Outside a Supabase project its paths are never in the export, so one rule serves both. */
+const owned = (path: string) => isOwnerRepoPath(path, true);
 
 /** Thrown when another worker is pushing the same project; BullMQ retries it with backoff. */
 export class PushLockedError extends Error {
@@ -69,11 +75,13 @@ export class GitHubSyncService {
     @InjectRepository(GitHubUserTokenEntity)
     private readonly userTokens: Repository<GitHubUserTokenEntity>,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly pulls: GitHubPullService,
   ) {}
 
   /**
-   * CE5.6: one push. `finalAttempt`: a transient failure now marks the link instead of retrying. `attempt`: which try
-   * this is (from 1), so a transient failure shows on the card only from the third in a row (GC7.6).
+   * CE5.6, GC10.1: one sync: whatever is new on the branch comes in, then the project's changes go out.
+   * `finalAttempt`: a transient failure now marks the link instead of retrying. `attempt`: which try this is (from 1),
+   * so a transient failure shows on the card only from the third in a row (GC7.6).
    */
   async push(projectId: string, finalAttempt = false, attempt = 1): Promise<void> {
     if (!this.app.available) return;
@@ -93,14 +101,13 @@ export class GitHubSyncService {
       await this.linkStates.setProblem(link, 'plan');
       return;
     }
-    const headVersionId = project.codeVersionId;
-    if (!headVersionId || headVersionId === link.lastPushedVersionId) return;
+    if (!project.codeVersionId) return;
 
     const release = await this.lock(projectId);
     if (!release) throw new PushLockedError();
     let pushedVersionId: string | null = null;
     try {
-      pushedVersionId = await this.pushLocked(link, headVersionId);
+      pushedVersionId = await this.syncLocked(link);
     } catch (error) {
       const code = classifyPushError(error);
       if (code || finalAttempt) {
@@ -130,7 +137,8 @@ export class GitHubSyncService {
     }
   }
 
-  private async pushLocked(link: ProjectGitHubLinkEntity, headVersionId: string): Promise<string> {
+  /** The version the repo holds now; null when the sync has to wait (asked again shortly) or the link is gone. */
+  private async syncLocked(link: ProjectGitHubLinkEntity): Promise<string | null> {
     let request: GitHubRequest;
     try {
       request = await this.app.repoRequest(link.installationId, link.repoId);
@@ -171,13 +179,87 @@ export class GitHubSyncService {
     }
     if (repo.archived) throw new GitHubPushError('repo_archived', 'archived');
 
+    // Sync now, Retry and a resumed link (they clear the check): compared file by file even without a new version.
+    const thorough = link.accessCheckedAt === null;
     await this.checkAccess(link, request, repo.owner.login, repo.name);
 
-    const files = await this.exportSource.load(link.projectId);
+    const place = { request, owner: repo.owner.login, repo: repo.name };
+    for (let round = 1; ; round += 1) {
+      try {
+        // eslint-disable-next-line no-await-in-loop -- another round only when the branch moved under us
+        return await this.syncOnce(link, place, repo.private, thorough);
+      } catch (error) {
+        // Someone pushed while we did: their commit comes in first.
+        if (!(error instanceof HeadMovedError) || round >= MAX_ROUNDS) throw error;
+      }
+    }
+  }
+
+  private async syncOnce(
+    link: ProjectGitHubLinkEntity,
+    place: Pick<PullContext, 'request' | 'owner' | 'repo'>,
+    isPrivate: boolean,
+    thorough: boolean,
+  ): Promise<string | null> {
+    const { request, owner, repo } = place;
+    const branch = link.defaultBranch;
+    const reader = new RepoReader(request, owner, repo);
+    const found = await readHead(request, owner, repo, branch);
+    const head = found === 'empty' ? null : found;
+    if (head && head.commitSha !== link.syncedCommitSha) {
+      await this.adoptPendingPush(link, reader, head.commitSha);
+    }
+
+    // GC10.1: never a push on top of work we haven't read.
+    const behind = head !== null && head.commitSha !== link.syncedCommitSha;
+    if (behind) {
+      const outcome = await this.pulls.pull({
+        ...place,
+        link,
+        project: await this.projects.findOneOrFail({ where: { id: link.projectId } }),
+        head,
+      });
+      if (outcome === 'gone') return null;
+      if (outcome === 'busy') {
+        await this.queue.pushAgain(link.projectId);
+        return null;
+      }
+    }
+
+    const { codeVersionId } = await this.projects.findOneOrFail({
+      where: { id: link.projectId },
+      select: { id: true, codeVersionId: true },
+    });
+    const headVersionId = codeVersionId!;
+    const settled = {
+      status: 'active',
+      errorCode: null,
+      lastError: null,
+      notifiedErrorCode: null,
+      hold: null,
+      lastPushedVersionId: headVersionId,
+    } as const;
+    if (head && !behind && !thorough && headVersionId === link.lastPushedVersionId) {
+      // Nothing new on either side. A link that waited for something is fine again.
+      if (link.errorCode) await this.links.update(link.id, settled);
+      return headVersionId;
+    }
+
+    const names = Object.keys(link.importedImages);
+    const inRepo = head && (behind || names.length) ? await reader.tree(head.commitSha) : null;
+    const held = heldImages(link.importedImages, (path) => inRepo?.get(path)?.sha);
+    const tree = await this.exportSource.load(link.projectId, undefined, held.byUrl);
+    // GC10.8, no ping-pong: after a pull only the owner's own files are worth a commit. What our export writes by
+    // itself follows with their next change.
+    if (behind && inRepo && !this.ownerFilesDiffer(link, tree, inRepo)) {
+      await this.links.update(link.id, settled);
+      return headVersionId;
+    }
+
     // CE1.19: before anything leaves, a public repo never gets what looks like a secret key without the owner's yes.
-    const hold = repo.private
+    const hold = isPrivate
       ? null
-      : publicSecretHold(link.projectId, files, link.confirmedSecrets);
+      : publicSecretHold(link.projectId, tree.files, link.confirmedSecrets);
     if (hold) {
       const detail = `files=${hold.files.length}`;
       throw new GitHubPushError('public_secret', detail, namedFiles(hold.files), hold);
@@ -187,29 +269,80 @@ export class GitHubSyncService {
       commitMessage(await this.summaries(link, headVersionId), headVersionId),
     ).text;
     const result = await pushTree({
-      request,
-      owner: repo.owner.login,
-      repo: repo.name,
-      branch: link.defaultBranch,
-      files,
+      ...place,
+      branch,
+      files: tree.files,
       lastPushedPaths: link.lastPushedPaths,
       message,
+      expectedHead: head?.commitSha ?? null,
+      keep: tree.keptImages,
+      // GC10.1: known before the branch moves, so a crash right after can't make our own commit look like theirs.
+      onCommit: async (sha, paths, first) => {
+        const patch = first
+          ? { syncedCommitSha: sha }
+          : { pendingPush: { sha, versionId: headVersionId, paths } };
+        await this.links.update(link.id, patch);
+        Object.assign(link, patch);
+      },
     });
     await this.links.update(link.id, {
-      status: 'active',
-      errorCode: null,
-      lastError: null,
-      notifiedErrorCode: null,
-      hold: null,
-      lastPushedVersionId: headVersionId,
+      ...settled,
       lastPushedPaths: result.paths,
-      ...(result.commitSha ? { lastCommitSha: result.commitSha } : {}),
+      pendingPush: null,
+      ...(result.commitSha
+        ? { lastCommitSha: result.commitSha, syncedCommitSha: result.commitSha }
+        : {}),
       ...(result.kind === 'pushed' ? { lastPushedAt: new Date() } : {}),
     });
     this.logger.log(
       `github.push_${result.kind} projectId=${link.projectId} files=${result.paths.length}`,
     );
     return headVersionId;
+  }
+
+  /**
+   * GC10.1: the branch isn't where we left it, but our last commit may have landed without us hearing back. It's known
+   * by the id stored before the push, never by its author or message, which anyone can copy.
+   */
+  private async adoptPendingPush(
+    link: ProjectGitHubLinkEntity,
+    reader: RepoReader,
+    headSha: string,
+  ): Promise<void> {
+    const pending = link.pendingPush;
+    if (!pending) return;
+    const landed =
+      headSha === pending.sha || (await reader.compare(pending.sha, headSha))?.status === 'ahead';
+    const patch = {
+      pendingPush: null,
+      ...(landed
+        ? {
+            syncedCommitSha: pending.sha,
+            lastCommitSha: pending.sha,
+            lastPushedVersionId: pending.versionId,
+            lastPushedPaths: pending.paths,
+            lastPushedAt: new Date(),
+          }
+        : {}),
+    };
+    await this.links.update(link.id, patch);
+    Object.assign(link, patch);
+  }
+
+  /** Whether the branch lacks something of the owner's: a file that differs, or one they deleted here. */
+  private ownerFilesDiffer(
+    link: ProjectGitHubLinkEntity,
+    tree: ExportTreeResult,
+    inRepo: ReadonlyMap<string, { sha: string }>,
+  ): boolean {
+    const kept = new Set(tree.keptImages);
+    for (const [path, content] of tree.files) {
+      const bytes = typeof content === 'string' ? Buffer.from(content) : content;
+      if (owned(path) && inRepo.get(path)?.sha !== gitBlobSha(bytes)) return true;
+    }
+    return link.lastPushedPaths.some(
+      (path) => owned(path) && inRepo.has(path) && !tree.files.has(path) && !kept.has(path),
+    );
   }
 
   /**
@@ -268,15 +401,16 @@ export class GitHubSyncService {
         projectId: link.projectId,
         createdAt: Between(last.createdAt, head.createdAt),
       },
-      select: { id: true, summary: true, createdAt: true },
+      select: { id: true, summary: true, createdAt: true, externalClient: true },
       order: { createdAt: 'DESC' },
       take: MAX_SUMMARIES,
     });
     const summaries = rows
-      .filter((row) => row.createdAt > last.createdAt)
+      // What came in from GitHub is on the branch already.
+      .filter((row) => row.createdAt > last.createdAt && row.externalClient !== 'GitHub')
       .toReversed()
       .map((row) => row.summary);
-    return summaries.length ? summaries : [head.summary];
+    return summaries;
   }
 
   /** CE5.7: GitHub's events. Links are keyed by repo id, so a rename only updates the name. */
@@ -329,6 +463,20 @@ export class GitHubSyncService {
       } else if (job.action === 'added') {
         // GC1.5: the owner gave the app the repo again.
         await this.linkStates.resume({ repoId: In(job.repositories), errorCode: 'repo_removed' });
+      }
+      return;
+    }
+    // GC10.1: a commit on the branch we follow, unless it's the one we just made.
+    if (job.event === 'push' && job.repo && job.push) {
+      const { branch, sha } = job.push;
+      const linked = await this.links.find({
+        where: { repoId: job.repo.id, defaultBranch: branch },
+      });
+      for (const link of linked) {
+        if (link.syncedCommitSha === sha || link.pendingPush?.sha === sha) continue;
+        if (link.status !== 'active' && !isHeld(link)) continue;
+        // eslint-disable-next-line no-await-in-loop -- one link per repo, as a rule
+        await this.queue.push(link.projectId, { now: true });
       }
       return;
     }

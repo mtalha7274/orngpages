@@ -959,7 +959,8 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
   const planPaused = !state.allowed || link.errorCode === 'plan';
   const problem = link.status !== 'active';
   const fix: Fix | null = planPaused ? null : problem ? fixFor(link) : null;
-  const hold = planPaused ? null : link.hold;
+  // What a pull waits for (GC10.5 to GC10.7) is answered in the next change; until then the line says it.
+  const hold = !planPaused && link.hold?.kind === 'public_secret' ? link.hold : null;
   const pushing = push.isPending || anyway.isPending || link.pending;
   const connectBusy = connect.isPending || reconciling;
   const settingsUrl = linkSettingsUrl(state, link);

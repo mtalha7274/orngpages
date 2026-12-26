@@ -120,7 +120,61 @@ export interface GitHubSecretHoldDto {
   /** The files' names, never what was found in them. */
   files: string[];
 }
-export type GitHubHoldDto = GitHubSecretHoldDto;
+
+/** GC10.1: a commit someone made on GitHub or on their computer. */
+export interface GitHubCommitDto {
+  sha: string;
+  url: string;
+  /** The message's first line. */
+  message: string;
+  author: string;
+}
+
+/** GC10.5: files changed both here and on GitHub. Nothing came in or went out; the owner picks a version of each. */
+export interface GitHubConflictHoldDto {
+  kind: 'conflict';
+  /** The commit they were shown: the choice is for this one only. */
+  headSha: string;
+  files: { path: string; change: 'both' | 'deleted_on_github' | 'deleted_here' }[];
+}
+
+/** GC10.6: a commit the site can't take (it doesn't build, or breaks a rule). Pushes wait, so it isn't buried. */
+export interface GitHubBlockedHoldDto {
+  kind: 'pull_blocked';
+  headSha: string;
+  commit: GitHubCommitDto | null;
+  file: string | null;
+  line: number | null;
+  /** What to fix, in plain words. */
+  message: string;
+}
+
+/** GC10.7: a commit that changes who can see the app's data, waiting for the yes a hand save asks for (CE1.18). */
+export interface GitHubAccessHoldDto {
+  kind: 'access_confirm';
+  headSha: string;
+  key: string;
+  details: string[];
+}
+
+export type GitHubHoldDto =
+  GitHubSecretHoldDto | GitHubConflictHoldDto | GitHubBlockedHoldDto | GitHubAccessHoldDto;
+
+/** GC10.8: what the last pull brought into the draft. */
+export interface GitHubPullDto {
+  at: string;
+  /** Newest last; the first few of `total`. */
+  commits: GitHubCommitDto[];
+  total: number;
+  /** Files that changed in the project. */
+  files: string[];
+  /** Files that didn't come in, and why. */
+  ignored: { path: string; reason: string }[];
+  /** CE1.19: files that came in and look like they contain a secret key. */
+  secretFiles: string[];
+  /** The version it was saved as (Undo is there); null when nothing changed. */
+  versionId: string | null;
+}
 
 export interface GitHubLinkDto {
   repoFullName: string;
@@ -138,8 +192,10 @@ export interface GitHubLinkDto {
   pending: boolean;
   /** The linked installation's settings page on GitHub; null when the installation is gone. */
   settingsUrl: string | null;
-  /** What the push waits for the owner to decide; null when nothing. */
+  /** What the sync waits for the owner to decide; null when nothing. */
   hold: GitHubHoldDto | null;
+  /** GC10.8: null until something came in from GitHub. */
+  lastPull: GitHubPullDto | null;
 }
 
 export interface GitHubInstallationDto {
@@ -288,3 +344,19 @@ export type GitHubLinkRequest = z.infer<typeof GitHubLinkRequestSchema>;
 /** CE1.19: `POST /projects/:projectId/github/push-anyway`: yes to the secret-looking files `key` stands for. */
 export const GitHubPushAnywayRequestSchema = z.object({ key: z.string().regex(/^[0-9a-f]{64}$/) });
 export type GitHubPushAnywayRequest = z.infer<typeof GitHubPushAnywayRequestSchema>;
+
+/**
+ * GC10.5 to GC10.7: `POST /projects/:projectId/github/resolve`: the owner's answer to what a pull waits for, bound to the
+ * commit they were shown. `replace`: this project's version goes on top as a new commit; the other work stays in the
+ * repo's history.
+ */
+export const GitHubResolveRequestSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('conflict'),
+    headSha: z.string().regex(/^[0-9a-f]{40}$/),
+    files: z.record(z.string().max(300), z.enum(['github', 'ours'])),
+  }),
+  z.object({ kind: z.literal('access'), key: z.string().regex(/^[0-9a-f]{64}$/) }),
+  z.object({ kind: z.literal('replace'), headSha: z.string().regex(/^[0-9a-f]{40}$/) }),
+]);
+export type GitHubResolveRequest = z.infer<typeof GitHubResolveRequestSchema>;
