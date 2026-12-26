@@ -8,7 +8,6 @@ import {
 import { alternativeOptionId, mergeProjectIntent } from '@repo/shared/app';
 import { MAKE_REAL_PUBLISH_OPTION } from '@repo/shared/publish';
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentTool } from '../../chat/tools/agent-tool.interface';
 import { PresentOptionsTool } from '../../chat/tools/present-options.tool';
 import { agreesToCost, BACKEND_COST_YES, costAsk } from '../../chat/tools/shared/backend-cost';
 import { CONTINUE_FIRST_BUILD_ID, MAKE_REAL_ID } from '../runner/status-answers';
@@ -40,7 +39,7 @@ async function presented(options: { id: string; label: string }[]): Promise<Opti
     onMutation: vi.fn<ToolRunEnv['onMutation']>(),
   };
   await executeAgentTool(
-    new PresentOptionsTool() as AgentTool,
+    new PresentOptionsTool(),
     { question: 'Pick a colour', options, purpose: 'backend-cost' },
     'call',
     env,
