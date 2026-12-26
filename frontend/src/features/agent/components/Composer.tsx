@@ -25,6 +25,7 @@ import { edition } from '@/edition/registry';
 import {
   type ReactElement,
   type Ref,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useRef,
@@ -69,6 +70,19 @@ const MAX_LENGTH = 4000;
 const COUNTER_THRESHOLD = 3500;
 const MAX_LINES_PX = 160;
 const LIMITS_NOTE = `Up to ${MAX_IMAGE_ATTACHMENTS} images and ${MAX_TEXT_ATTACHMENTS} files per message.`;
+
+/** A picked image, shown from the browser's memory, which is given back once it's off the message. */
+function LocalImage({ file }: { file: File }) {
+  const show = useCallback(
+    (image: HTMLImageElement) => {
+      const url = URL.createObjectURL(file);
+      image.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [file],
+  );
+  return <img ref={show} alt="" className="size-full object-cover" />;
+}
 
 interface PendingAttachment {
   localId: string;
@@ -500,11 +514,7 @@ export function Composer({
               key={attachment.localId}
               className="relative size-14 shrink-0 animate-pop overflow-hidden rounded-lg border"
             >
-              <img
-                src={URL.createObjectURL(attachment.file)}
-                alt=""
-                className="size-full object-cover"
-              />
+              <LocalImage file={attachment.file} />
               {!attachment.asset && !attachment.error && !attachment.deferred && (
                 <Progress
                   value={attachment.progress * 100}
