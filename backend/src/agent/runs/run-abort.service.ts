@@ -2,6 +2,13 @@ import { Inject, Injectable } from '@nestjs/common';
 import type Redis from 'ioredis';
 import { REDIS_CLIENT, REDIS_SUBSCRIBER } from '../../redis/redis.module';
 
+/** A Stop is remembered for the run, so one pressed before its worker listens still counts. Longer than any run lives. */
+const STOP_TTL_SECONDS = 6 * 60 * 60;
+
+function stopKey(runId: string): string {
+  return `run-stop:${runId}`;
+}
+
 function channelFor(runId: string): string {
   return `run-abort:${runId}`;
 }
@@ -34,6 +41,10 @@ export class RunAbortService {
     const controller = new AbortController();
     this.controllers.set(runId, controller);
     await this.subscriber.subscribe(channelFor(runId));
+    // After subscribing, so a Stop in between is heard one way or the other.
+    if (await this.client.exists(stopKey(runId))) {
+      controller.abort();
+    }
     return controller;
   }
 
@@ -44,6 +55,7 @@ export class RunAbortService {
   }
 
   async requestAbort(runId: string): Promise<void> {
+    await this.client.set(stopKey(runId), '1', 'EX', STOP_TTL_SECONDS);
     await this.client.publish(channelFor(runId), '1');
   }
 
