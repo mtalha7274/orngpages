@@ -20,6 +20,8 @@ import {
   GitHubConnectRequestSchema,
   type GitHubLinkRequest,
   GitHubLinkRequestSchema,
+  type GitHubPushAnywayRequest,
+  GitHubPushAnywayRequestSchema,
 } from '@repo/shared';
 import type { Request, Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
@@ -71,6 +73,19 @@ export class ProjectGitHubController {
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   push(@CurrentUser() user: CurrentUserPayload, @CurrentProject() project: ProjectEntity) {
     return this.github.pushNow(user.id, project);
+  }
+
+  /** CE1.19: yes to pushing secret-looking files to a public repo; only the owner themselves. */
+  @Post('push-anyway')
+  @NoImpersonation()
+  @HttpCode(202)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  pushAnyway(
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentProject() project: ProjectEntity,
+    @Body(new ZodValidationPipe(GitHubPushAnywayRequestSchema)) body: GitHubPushAnywayRequest,
+  ) {
+    return this.github.pushAnyway(user.id, project, body);
   }
 
   @Delete()

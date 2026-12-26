@@ -5,6 +5,7 @@ import type {
   GitHubConnectRequest,
   GitHubLinkRequest,
   GitHubProjectDto,
+  GitHubPushAnywayRequest,
   GitHubRepoDto,
   GitHubReturnTo,
 } from '@repo/shared';
@@ -106,6 +107,12 @@ export function linkGitHubRepo(
 
 export function pushToGitHub(projectId: string): Promise<GitHubProjectDto> {
   return apiRequest(`${base(projectId)}/push`, { method: 'POST' });
+}
+
+/** CE1.19: yes to the held files `key` stands for. */
+export function pushAnyway(projectId: string, key: string): Promise<GitHubProjectDto> {
+  const body: GitHubPushAnywayRequest = { key };
+  return apiRequest(`${base(projectId)}/push-anyway`, { method: 'POST', body });
 }
 
 export function disconnectGitHub(projectId: string): Promise<GitHubProjectDto> {

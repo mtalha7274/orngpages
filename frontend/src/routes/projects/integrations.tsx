@@ -28,6 +28,7 @@ function gitHubStatus(link: GitHubLinkDto): Status {
   }
   if (link.status === 'paused') return { label: 'Paused', tone: 'warning' };
   if (link.status === 'disconnected') return { label: 'Reconnect needed', tone: 'warning' };
+  if (link.hold) return { label: 'Needs your OK', tone: 'warning' };
   return { label: 'Push failed', tone: 'danger' };
 }
 

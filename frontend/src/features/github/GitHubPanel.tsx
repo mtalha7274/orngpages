@@ -42,12 +42,17 @@ import {
   githubKeys,
   githubReposQuery,
   linkGitHubRepo,
+  pushAnyway,
   pushToGitHub,
 } from './api';
 import { type ConnectMode, errorCode, errorMessage, GitHubError, isNameError } from './GitHubError';
 import { GitHubMark } from './GitHubMark';
+import { SecretHold } from './SecretHold';
 
 const ONE_WAY_NOTE = `Edits made on GitHub don't come back to ${PRODUCT_NAME}; your next change here replaces them.`;
+/** CE5.11: the app never needs more than the one repository, and a repo it creates is added by GitHub itself. */
+const REPOSITORY_ACCESS_NOTE =
+  'When GitHub asks which repositories to allow, choose “Only select repositories” and pick one. The app can’t open the others, and a new repository we make for you is added by itself.';
 /** The server lists at most this many repos, the most recently pushed first. */
 const MAX_LISTED_REPOS = 300;
 /** GC4.3: a search box above this many. */
@@ -212,7 +217,7 @@ function ConnectStep({ project, returnTo }: { project: Project; returnTo: GitHub
   return (
     <Intro
       title="Sync your code to GitHub"
-      text="Every change you save is pushed to a private repository you own. GitHub asks which repositories to allow: any choice works."
+      text={`Every change you save is pushed to a private repository you own. ${REPOSITORY_ACCESS_NOTE}`}
     >
       <Button
         size="sm"
@@ -235,7 +240,7 @@ function InstallStep({ project, state, returnTo }: CardProps) {
     <div className="space-y-4 pb-4">
       <Intro
         title="Install the app on your GitHub account"
-        text="It's how we push to your repository. GitHub asks which repositories to allow: any choice works."
+        text={`It's how we push to your repository. ${REPOSITORY_ACCESS_NOTE}`}
       >
         <Button
           size="sm"
@@ -887,6 +892,7 @@ function statusLine(link: GitHubLinkDto): string {
   }
   if (link.status === 'paused') return 'Paused';
   if (link.status === 'disconnected') return 'Not connected';
+  if (link.hold) return 'Waiting for you';
   return 'Push failed';
 }
 
@@ -933,6 +939,14 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
     meta: { suppressErrorToast: true },
     onSuccess: setState,
   });
+  // CE1.19: a yes to exactly the files shown; if the code moved on meanwhile, the card shows what's held now.
+  const queryClient = useQueryClient();
+  const anyway = useMutation({
+    mutationFn: (key: string) => pushAnyway(project.id, key),
+    meta: { suppressErrorToast: true },
+    onSuccess: setState,
+    onError: () => queryClient.invalidateQueries({ queryKey: githubKeys.state(project.id) }),
+  });
   const unlink = useMutation({
     mutationFn: (_reason: 'disconnect' | 'pick') => disconnectGitHub(project.id),
     meta: { suppressErrorToast: true },
@@ -945,10 +959,11 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
   const planPaused = !state.allowed || link.errorCode === 'plan';
   const problem = link.status !== 'active';
   const fix: Fix | null = planPaused ? null : problem ? fixFor(link) : null;
-  const pushing = push.isPending || link.pending;
+  const hold = planPaused ? null : link.hold;
+  const pushing = push.isPending || anyway.isPending || link.pending;
   const connectBusy = connect.isPending || reconciling;
   const settingsUrl = linkSettingsUrl(state, link);
-  const actionError = push.error ?? unlink.error ?? connect.error;
+  const actionError = push.error ?? anyway.error ?? unlink.error ?? connect.error;
   // GC7.6: GitHub busy keeps the link active, still retrying, with a "We'll keep trying" line.
   const notice = (problem || link.errorCode === 'unavailable') && link.lastError;
 
@@ -976,6 +991,23 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
         {pushing && <Loader2 className="animate-spin" />}
         Push now
       </Button>
+    );
+  } else if (hold) {
+    primary = (
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => anyway.mutate(hold.key)}
+        disabled={pushing}
+      >
+        {anyway.isPending && <Loader2 className="animate-spin" />}
+        Push anyway
+      </Button>
+    );
+    secondary = (
+      <button type="button" className={QUIET} onClick={() => push.mutate()} disabled={pushing}>
+        Check again
+      </button>
     );
   } else if (fix === 'install') {
     primary = (
@@ -1074,7 +1106,12 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
         </div>
         {(notice || !link.private) && (
           <div className="space-y-1.5 border-t border-foreground/10 px-4 py-3 text-[0.8125rem]">
-            {notice && <p className="text-foreground/85">{link.lastError}</p>}
+            {notice &&
+              (hold ? (
+                <SecretHold hold={hold} message={notice} />
+              ) : (
+                <p className="text-foreground/85">{notice}</p>
+              ))}
             {!link.private && (
               <p className="text-xs text-muted-foreground">
                 This repository is public: every change shows there, even before you publish.

@@ -1,5 +1,5 @@
 import { PRODUCT_NAME } from '@repo/shared';
-import type { GitHubLinkErrorCode } from '../../database/entities';
+import type { GitHubLinkErrorCode, GitHubLinkHold } from '../../database/entities';
 
 /** CE5.8: a push that can't go on until the owner (or GitHub) changes something. Transient errors aren't these. */
 export class GitHubPushError extends Error {
@@ -8,6 +8,8 @@ export class GitHubPushError extends Error {
     detail: string,
     /** The file GitHub refused, when it's known (GC7.1). */
     readonly file: string | null = null,
+    /** What the owner has to decide before the push goes on (CE1.19). */
+    readonly hold: GitHubLinkHold | null = null,
   ) {
     super(detail);
     this.name = 'GitHubPushError';
@@ -126,6 +128,8 @@ export function plainError(
       return "A file is over GitHub's 100 MB limit. Images that large stay as links.";
     case 'secret_blocked':
       return `GitHub blocked a push because ${file ?? 'a file'} looks like it contains a secret key. Move it to Secrets, then Retry.`;
+    case 'public_secret':
+      return `This repository is public, and ${file ?? 'a file'} looks like it contains a secret key. Nothing was pushed. Move the key to Secrets, or push anyway if it's meant to be public.`;
     default:
       return "GitHub isn't answering right now. We'll keep trying.";
   }

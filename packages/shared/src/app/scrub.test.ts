@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SCRUBBED_SECRET, scrubSecrets } from './scrub';
+import { SCRUBBED_SECRET, scrubSecrets, secretMatches } from './scrub';
 
 describe('scrubSecrets (DY4.2)', () => {
   it('removes Stripe keys and signing secrets, keeps the rest', () => {
@@ -17,5 +17,16 @@ describe('scrubSecrets (DY4.2)', () => {
       text: 'Ask for sk_ sizes or the task-list',
       found: false,
     });
+  });
+});
+
+describe('secretMatches (CE1.19)', () => {
+  it('lists each secret-looking value once, and nothing for ordinary text', () => {
+    const key = ['sk', 'live', '51Habc123DEF456ghi'].join('_');
+    const other = ['AKIA', 'ABCDEFGHIJKLMNOP'].join('');
+    expect(secretMatches(`a = '${key}'; b = '${key}'; c = '${other}'`)).toEqual([key, other]);
+    expect(secretMatches('Ask for sk_ sizes, pk_live_51Habc123DEF456 or the task-list')).toEqual(
+      [],
+    );
   });
 });

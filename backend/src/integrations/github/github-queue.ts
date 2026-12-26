@@ -2,7 +2,7 @@ import { BullModule, InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import type { Repository } from 'typeorm';
+import { type FindOptionsWhere, type Repository } from 'typeorm';
 import { CodeModule } from '../../code/code.module';
 import { CodeSavedHooks } from '../../code/code-saved-hooks';
 import { ProjectGitHubLinkEntity } from '../../database/entities';
@@ -111,7 +111,12 @@ export class GitHubQueueModule implements OnModuleInit {
   onModuleInit(): void {
     this.hooks.register(async ({ projectId }) => {
       if (!this.app.available) return;
-      const linked = await this.links.exists({ where: { projectId, status: 'active' } });
+      const waiting: FindOptionsWhere<ProjectGitHubLinkEntity>[] = [
+        { projectId, status: 'active' },
+        // CE1.19: a held push looks again after a save; the key may be gone.
+        { projectId, status: 'error', errorCode: 'public_secret' },
+      ];
+      const linked = await this.links.exists({ where: waiting });
       if (!linked) return;
       await this.queue.push(projectId);
       this.logger.debug(`github.push_queued projectId=${projectId}`);

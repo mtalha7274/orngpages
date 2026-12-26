@@ -779,3 +779,51 @@ describe('GitHub link an existing repo (CE5.3, GC4)', () => {
     });
   });
 });
+
+describe('Push anyway (CE1.19)', () => {
+  const KEY = 'a'.repeat(64);
+  const held = {
+    id: 'link-1',
+    projectId: PROJECT,
+    userId: 'user-a',
+    repoFullName: 'ana/site',
+    status: 'error',
+    errorCode: 'public_secret',
+    hold: { kind: 'public_secret', key: KEY, files: ['src/a.ts'], findings: ['hash-2'] },
+    confirmedSecrets: ['hash-1'],
+  };
+
+  it('allows exactly the findings shown and pushes at once', async () => {
+    const { service, links, queue } = setup();
+    links.findOne.mockResolvedValue(held as never);
+    const state = await service.pushAnyway('user-a', project, { key: KEY });
+    expect(links.update).toHaveBeenCalledWith('link-1', {
+      confirmedSecrets: ['hash-1', 'hash-2'],
+    });
+    expect(queue.push).toHaveBeenCalledWith(PROJECT, { now: true });
+    // The card gets the files and the key to answer with, never the findings.
+    expect(state.link?.hold).toEqual({ kind: 'public_secret', key: KEY, files: ['src/a.ts'] });
+  });
+
+  it('refuses a yes to something else than what is held', async () => {
+    const { service, links, queue } = setup();
+    links.findOne.mockResolvedValue(held as never);
+    await expect(
+      service.pushAnyway('user-a', project, { key: 'b'.repeat(64) }),
+    ).rejects.toMatchObject({ response: { code: GITHUB_ERROR.HOLD_CHANGED } });
+    links.findOne.mockResolvedValue({ ...held, hold: null } as never);
+    await expect(service.pushAnyway('user-a', project, { key: KEY })).rejects.toMatchObject({
+      response: { code: GITHUB_ERROR.HOLD_CHANGED },
+    });
+    expect(links.update).not.toHaveBeenCalled();
+    expect(queue.push).not.toHaveBeenCalled();
+  });
+
+  it('a link to another repo starts with nothing allowed', async () => {
+    const { service, links } = setup({ repos: [repoJson({ private: false })] });
+    await service.link('user-a', project, { installationId: 11, repoId: 5 });
+    expect(links.save).toHaveBeenCalledWith(
+      expect.objectContaining({ hold: null, confirmedSecrets: [] }),
+    );
+  });
+});
