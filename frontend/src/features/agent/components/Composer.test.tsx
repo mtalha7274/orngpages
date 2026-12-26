@@ -50,6 +50,26 @@ describe('Composer', () => {
     expect(onValueChange).toHaveBeenCalledWith('');
   });
 
+  it('makes one preview of a picked image, and frees it with the image', () => {
+    const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
+    const revoke = vi.spyOn(URL, 'revokeObjectURL').mockReturnValue();
+    const { container } = renderComposer();
+    const pick = (name: string) =>
+      fireEvent.change(container.querySelector<HTMLInputElement>('input[type="file"]')!, {
+        target: { files: [new File(['x'], name, { type: 'image/png' })] },
+      });
+    pick('pool.png');
+    // Draws the field again.
+    pick('garden.png');
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove pool.png' }));
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(revoke).toHaveBeenCalledTimes(1);
+    create.mockRestore();
+    revoke.mockRestore();
+  });
+
   it('adds a newline on Shift+Enter instead of sending', () => {
     const { onSubmit } = renderComposer({ value: 'line one' });
     const textarea = screen.getByPlaceholderText('Describe a change…');
