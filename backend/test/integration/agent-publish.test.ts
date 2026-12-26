@@ -44,7 +44,14 @@ describe('publishing and approvals from the chat', () => {
       [ProjectAccess, access],
       [Credits, credits],
     ],
-    env: { INTERACTIVE_APPS_ENABLED: 'true', BILLING_ENABLED: 'true' },
+    env: {
+      INTERACTIVE_APPS_ENABLED: 'true',
+      BILLING_ENABLED: 'true',
+      // The hosted edition runs this file too, and there billing needs these (nothing here calls Paddle).
+      PADDLE_API_KEY: 'test',
+      PADDLE_WEBHOOK_SECRET: 'whsec-test',
+      PADDLE_PRICE_STARTER_MONTHLY: 'pri_test',
+    },
   }));
   const deployments = () => world.dataSource.getRepository(DeploymentEntity).find();
 
