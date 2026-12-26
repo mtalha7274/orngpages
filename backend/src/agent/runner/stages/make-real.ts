@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import { isLockedPath } from '@repo/shared';
+import { isLockedPath, type ProjectRight } from '@repo/shared';
+import { PUBLISH_SAFETY_CODES, PUBLISH_SAFETY_MESSAGES } from '@repo/shared/publish';
 import { generateText } from 'ai';
 import { z } from 'zod';
 import { AiBudgetService } from '../../../ai/ai-budget.service';
@@ -23,6 +24,12 @@ import {
   planMakeReal,
 } from '../../../code/make-real';
 import { type AgentRunEntity, ProjectEntity } from '../../../database/entities';
+import { PlanPricing } from '../../../edition/ports';
+import {
+  EntitlementService,
+  FREE_LIMIT_MESSAGE,
+  liveLimitMessage,
+} from '../../../plans/entitlement.service';
 import { DeploymentsService } from '../../../publishing/deployments.service';
 import type { AgentWriter, RunToolState } from '../../tools/ai-sdk-adapter';
 import { writeText } from './shared';
@@ -48,6 +55,17 @@ export type MakeRealOutcome =
   | { ok: true; text: string; modelStep: boolean; changeSetId: string; paths: string[] }
   /** `nothing`: the app has no data to set up, so there's nothing to say. */
   | { ok: false; text: string; nothing?: boolean };
+
+/** What the owner reads when the safety check held or blocked the publish, or null for any other error. */
+function safetyMessage(error: unknown): string | null {
+  const response = error instanceof HttpException ? error.getResponse() : null;
+  const code = (response as { code?: string } | null)?.code;
+  return code === PUBLISH_SAFETY_CODES.held
+    ? PUBLISH_SAFETY_MESSAGES.held
+    : code === PUBLISH_SAFETY_CODES.blocked
+      ? PUBLISH_SAFETY_MESSAGES.blocked
+      : null;
+}
 
 /** What the model step answers with. */
 const MoveReplySchema = z.object({
@@ -141,19 +159,57 @@ export class RunMakeReal {
     private readonly usage: AiUsageService,
     private readonly budget: AiBudgetService,
     private readonly deployments: DeploymentsService,
+    private readonly entitlements: EntitlementService,
+    private readonly pricing: PlanPricing,
     @InjectRepository(ProjectEntity) private readonly projects: Repository<ProjectEntity>,
   ) {}
 
   /**
    * K4's "Set up and publish": once the app is real, it goes live as the owner asked (the Publish flow already chose
-   * the address and checked the plan). One line either way; the Publish button shows the rest.
+   * the address and checked the plan). One line either way; the Publish button shows the rest. The message can be sent
+   * without that flow, so the right to publish and the plan are checked here too, as `publish_site` does.
+   * `rights`: a member's, unset for the owner.
    */
-  async publish(run: AgentRunEntity, project: ProjectEntity, writer: AgentWriter): Promise<void> {
+  async publish(
+    run: AgentRunEntity,
+    project: ProjectEntity,
+    writer: AgentWriter,
+    rights: ReadonlySet<ProjectRight> | undefined,
+  ): Promise<void> {
+    if (rights && !rights.has('publish')) {
+      writeText(
+        writer,
+        "It isn't published: only the owner can publish it, or allow you to. Ask them; the app is set up and ready.",
+      );
+      return;
+    }
     try {
       const fresh = await this.projects.findOneOrFail({ where: { id: project.id } });
-      await this.deployments.create(fresh, 'OWNER');
+      const entitlement = await this.entitlements.canPublish(fresh.userId, fresh);
+      if (!entitlement.allowed) {
+        const overLimit = entitlement.liveLimit !== undefined;
+        writeText(
+          writer,
+          overLimit ? liveLimitMessage(entitlement.liveLimit!) : FREE_LIMIT_MESSAGE,
+        );
+        const paywall = overLimit ? null : this.pricing.paywall();
+        if (paywall) {
+          writer.write({
+            type: 'data-card',
+            id: `card-publish-${run.id}`,
+            data: { kind: 'payment_required', ...paywall },
+          });
+        }
+        return;
+      }
+      await this.deployments.create(fresh, 'OWNER', run.actorUserId);
       writeText(writer, "It's going live now; the Publish button shows when it's done.");
     } catch (error) {
+      const safety = safetyMessage(error);
+      if (safety) {
+        writeText(writer, safety);
+        return;
+      }
       this.logger.warn(
         `agent.make_real.publish_failed runId=${run.id} ${String(error).slice(0, 200)}`,
       );

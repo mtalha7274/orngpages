@@ -90,7 +90,8 @@ function markApproval(
   chat: RegisteredChat['chat'],
   runId: string,
   toolCallId: string,
-  approved: boolean,
+  /** `null`: not answered after all. */
+  approved: boolean | null,
 ) {
   updateMessages(chat, (messages) =>
     messages.map((message) => {
@@ -105,7 +106,10 @@ function markApproval(
       if (part?.type === 'data-approval') {
         parts[index] = {
           ...part,
-          data: { ...part.data, answer: approved ? 'approved' : 'declined' },
+          data: {
+            ...part.data,
+            answer: approved === null ? null : approved ? 'approved' : 'declined',
+          },
         };
       }
       return { ...message, parts };
@@ -378,13 +382,29 @@ export function useAgentChat(projectId: string, sessionId: string) {
       }
       const { chat, transport } = registered;
       markApproval(chat, runId, toolCallId, approved);
-      const response = await answerApproval(projectId, runId, toolCallId, approved);
+      const response = await answerApproval(projectId, runId, toolCallId, approved).catch(
+        (answerError: unknown) => {
+          markApproval(chat, runId, toolCallId, null);
+          if (isApiError(answerError) && answerError.code === 'NO_PENDING_APPROVAL') {
+            return null;
+          }
+          throw answerError;
+        },
+      );
+      if (!response) {
+        // Answered already: here with the reply lost on the way, or in another tab. Show that answer and its work.
+        await refresh();
+        if (!ACTIVE.has(chat.status)) {
+          await chat.resumeStream();
+        }
+        return;
+      }
       if (!ACTIVE.has(chat.status)) {
         transport.followRun(response.runId);
         await chat.resumeStream();
       }
     },
-    [registered, projectId],
+    [registered, projectId, refresh],
   );
 
   const cancelQueued = useCallback(

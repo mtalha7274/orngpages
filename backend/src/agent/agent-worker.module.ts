@@ -12,6 +12,7 @@ import { AssetsModule } from '../assets/assets.module';
 import { ChatToolsModule } from '../chat/chat-tools.module';
 import { CodeModule } from '../code/code.module';
 import { PublishingModule } from '../publishing/publishing.module';
+import { EntitlementModule } from '../plans/entitlement.module';
 import {
   AssetEntity,
   ChangeSetEntity,
@@ -61,6 +62,7 @@ import { SessionTitleService } from './sessions/session-title.service';
     ProjectCapabilitiesModule,
     // K4: "Set up and publish" publishes once the app is made real (already in the worker through ChatToolsModule).
     PublishingModule,
+    EntitlementModule,
   ],
   providers: [
     AgentContextBuilder,
