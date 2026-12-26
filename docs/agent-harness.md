@@ -73,10 +73,16 @@ This is our own mechanism rather than the SDK's `toolApproval`, so approval neve
 replaying approval state across processes.
 
 ### Stop, crashes, deploys
-- **Stop:** `POST /runs/:id/abort` → Redis pub/sub → the worker's `AbortController`. The run ends
-  `ABORTED` and its partial reply is kept (`status: 'stopped'`).
-- **Worker died:** `RunWatchdogService` runs every minute. A `RUNNING` run with no heartbeat for 90 s
-  becomes `INTERRUPTED`, gets an "I got interrupted, here's what I finished" note, and hands the project on.
+- **Stop:** `POST /runs/:id/abort` → a key kept for the run (6 h), so a worker that takes it later still sees it, and
+  Redis pub/sub → the worker's `AbortController`. Tool calls still in line are skipped, and the one at work is waited
+  for, so nothing is saved after the run is over (`tools/tool-calls.ts`). The run ends `ABORTED` and its partial reply is
+  kept (`status: 'stopped'`). A run no worker has taken yet ends at once.
+- **Worker died:** `RunWatchdogService` sweeps every minute on each worker's own timer, not in the queue. A `RUNNING`
+  run whose heartbeat is 90 s old becomes `INTERRUPTED`, gets an "I got interrupted, here's what I finished" note, gives
+  its credits back, turns messages sent into it into the next run, and hands the project on. A run that never had a
+  heartbeat only waits for a free worker; it's ended when its job is gone.
+- **Credits:** every 10 minutes the same sweep gives back holds left open by runs that ended more than an hour ago
+  (`runs/run-holds.ts`, logged as `agent.hold.released`).
 - **Deploy:** the worker aborts in-flight runs on shutdown, and they end `INTERRUPTED`.
 
 ## Context and compaction
