@@ -38,7 +38,7 @@ const LOCK_TTL_MS = 10 * 60_000;
 const MAX_SUMMARIES = 200;
 /** GITHUB-CONNECT-PLAN GC7.6: a transient failure shows on the card from this failure in a row on. */
 export const SHOW_TRANSIENT_AFTER = 3;
-/** GC10.1: how often one job pulls again because the branch moved while it pushed. */
+/** GC11.1: how often one job pulls again because the branch moved while it pushed. */
 const MAX_ROUNDS = 3;
 
 /** Outside a Supabase project its paths are never in the export, so one rule serves both. */
@@ -79,7 +79,7 @@ export class GitHubSyncService {
   ) {}
 
   /**
-   * CE5.6, GC10.1: one sync: whatever is new on the branch comes in, then the project's changes go out.
+   * CE5.6, GC11.1: one sync: whatever is new on the branch comes in, then the project's changes go out.
    * `finalAttempt`: a transient failure now marks the link instead of retrying. `attempt`: which try this is (from 1),
    * so a transient failure shows on the card only from the third in a row (GC7.6).
    */
@@ -210,7 +210,7 @@ export class GitHubSyncService {
       await this.adoptPendingPush(link, reader, head.commitSha);
     }
 
-    // GC10.1: never a push on top of work we haven't read.
+    // GC11.1: never a push on top of work we haven't read.
     const behind = head !== null && head.commitSha !== link.syncedCommitSha;
     if (behind) {
       const outcome = await this.pulls.pull({
@@ -249,7 +249,7 @@ export class GitHubSyncService {
     const inRepo = head && (behind || names.length) ? await reader.tree(head.commitSha) : null;
     const held = heldImages(link.importedImages, (path) => inRepo?.get(path)?.sha);
     const tree = await this.exportSource.load(link.projectId, undefined, held.byUrl);
-    // GC10.8, no ping-pong: after a pull only the owner's own files are worth a commit. What our export writes by
+    // GC11.8, no ping-pong: after a pull only the owner's own files are worth a commit. What our export writes by
     // itself follows with their next change.
     if (behind && inRepo && !this.ownerFilesDiffer(link, tree, inRepo)) {
       await this.links.update(link.id, settled);
@@ -276,7 +276,7 @@ export class GitHubSyncService {
       message,
       expectedHead: head?.commitSha ?? null,
       keep: tree.keptImages,
-      // GC10.1: known before the branch moves, so a crash right after can't make our own commit look like theirs.
+      // GC11.1: known before the branch moves, so a crash right after can't make our own commit look like theirs.
       onCommit: async (sha, paths, first) => {
         const patch = first
           ? { syncedCommitSha: sha }
@@ -301,7 +301,7 @@ export class GitHubSyncService {
   }
 
   /**
-   * GC10.1: the branch isn't where we left it, but our last commit may have landed without us hearing back. It's known
+   * GC11.1: the branch isn't where we left it, but our last commit may have landed without us hearing back. It's known
    * by the id stored before the push, never by its author or message, which anyone can copy.
    */
   private async adoptPendingPush(
@@ -466,7 +466,7 @@ export class GitHubSyncService {
       }
       return;
     }
-    // GC10.1: a commit on the branch we follow, unless it's the one we just made.
+    // GC11.1: a commit on the branch we follow, unless it's the one we just made.
     if (job.event === 'push' && job.repo && job.push) {
       const { branch, sha } = job.push;
       const linked = await this.links.find({

@@ -3,7 +3,7 @@ import { errorStatus } from '../errors';
 import { gitBlobSha, type GitHubRequest } from '../push';
 import type { RepoEntry } from './plan-pull';
 
-/** GC10.1: one commit as the owner sees it. Everything in it was typed by someone else, so it's cut and cleaned. */
+/** GC11.1: one commit as the owner sees it. Everything in it was typed by someone else, so it's cut and cleaned. */
 export interface RepoCommit {
   sha: string;
   message: string;
@@ -46,7 +46,7 @@ function toCommit(item: CommitJson): RepoCommit {
   };
 }
 
-/** GC10.1: reads one repo with the token scoped to it: commits, trees and blobs, nothing else. */
+/** GC11.1: reads one repo with the token scoped to it: commits, trees and blobs, nothing else. */
 export class RepoReader {
   constructor(
     private readonly request: GitHubRequest,
