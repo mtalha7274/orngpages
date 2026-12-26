@@ -17,6 +17,7 @@ import type { PendingApproval } from '../../database/entities';
 import { approvalCard, approvalKindFor, isSectionMutation } from './approval-policy';
 import { toModelSchema } from './model-schema';
 import { lockedRefusalPath } from './locked-refusals';
+import { modelOptions } from './option-ids';
 import { callInTurn } from './tool-calls';
 import { type Lane, type RequestKind, SWITCH_TOOL } from '../runner/lanes';
 import { FIRST_BUILD_POLICY } from '../runner/first-build-policy';
@@ -694,11 +695,20 @@ export async function executeAgentTool(
   if (card) {
     writer.write({ type: 'data-card', id: `card-${toolCallId}`, data: card });
   }
+  const ask = agentTool.ask?.(result, input) ?? null;
+  if (ask) {
+    if (ask.stops) state.presentedOptions = true;
+    writer.write(
+      ask.part.type === 'backend'
+        ? { type: 'data-backend', id: `backend-${toolCallId}`, data: ask.part.data }
+        : { type: 'data-options', id: `options-${toolCallId}`, data: ask.part.data },
+    );
+  }
   if (result.ok && agentTool.name === 'present_options') {
     state.presentedOptions = true;
     const options: OptionsPromptData = {
       question: result.question as string,
-      options: result.options as OptionsPromptData['options'],
+      options: modelOptions(result.options as OptionsPromptData['options']),
       allowFreeText: Boolean(result.allowFreeText),
       multiSelect: Boolean(result.multiSelect),
       answeredOptionId: null,

@@ -7,8 +7,7 @@ import { runTool, toToolMessageContent, wrapUntrusted } from '../../src/chat/too
 import { ToolRegistry } from '../../src/chat/tools/tool-registry.service';
 import { BACKEND_CHAT_TOOLS } from '../../src/chat/tools/shared/backend-chat.tools';
 import {
-  AgentRunEntity,
-  AgentSessionEntity,
+  type AgentRunEntity,
   BackendChangeEntity,
   McpToolCallEntity,
   ProjectEntity,
@@ -31,7 +30,7 @@ describe('the Supabase tools in our own chat (EB9.1)', () => {
   });
   beforeEach(async () => {
     await world.connected();
-    run = await startRun(world.project);
+    run = await world.chatRun();
   });
   afterEach(async () => {
     team.shares.clear();
@@ -40,28 +39,6 @@ describe('the Supabase tools in our own chat (EB9.1)', () => {
   afterAll(async () => {
     await world.stop();
   });
-
-  async function startRun(project: ProjectEntity): Promise<AgentRunEntity> {
-    const session = await world.db.manager.save(
-      world.db.manager.create(AgentSessionEntity, {
-        projectId: project.id,
-        userId: project.userId,
-        title: 'Chat',
-      }),
-    );
-    return world.db.manager.save(
-      world.db.manager.create(AgentRunEntity, {
-        id: randomUUID(),
-        sessionId: session.id,
-        projectId: project.id,
-        userId: project.userId,
-        triggerMessageId: randomUUID(),
-        clientTimezone: 'UTC',
-        promptVersion: 'test',
-        status: 'RUNNING',
-      }),
-    );
-  }
 
   const tool = (name: string): AgentTool => world.get(ToolRegistry).get(name)!;
   async function use(

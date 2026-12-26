@@ -30,6 +30,12 @@ export function renderTranscript(messages: AgentUIMessage[]): string {
         texts.push(
           `(asked: ${part.data.question} Options: ${part.data.options.map((option) => option.label).join(' / ')})`,
         );
+      } else if (part.type === 'data-backend') {
+        texts.push(
+          part.data.kind === 'connect'
+            ? '(showed a button to connect Supabase)'
+            : `(asked for a yes or no: ${part.data.title})`,
+        );
       }
     }
     // CHAT-ATTACHMENTS-PLAN FA6.2: files are named, never summarised: their text stays readable with read_attachment.

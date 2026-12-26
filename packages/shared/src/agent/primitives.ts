@@ -47,6 +47,8 @@ export const OptionsPromptSchema = z.object({
   answeredOptionIds: z.array(z.string()).default([]),
   /** PLAN-MODE-PLAN PM3: asked by the planner before it plans; the answer goes back to the planner, in the build lane. */
   planner: z.boolean().default(false),
+  /** EB9.3: only our own code sets it, on the question about what Supabase bills: only a yes to that one agrees. */
+  purpose: z.literal('backend-cost').optional(),
 });
 export type OptionsPromptData = z.infer<typeof OptionsPromptSchema>;
 

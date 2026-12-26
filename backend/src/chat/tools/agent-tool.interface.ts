@@ -1,5 +1,5 @@
 import type { ProjectRight } from '@repo/shared';
-import type { ChatCard, SectionRef } from '@repo/shared/agent';
+import type { BackendAskData, ChatCard, OptionsPromptData, SectionRef } from '@repo/shared/agent';
 import type { z } from 'zod';
 import type { CurrentUserPayload } from '../../auth/current-user.decorator';
 import type { ProjectEntity } from '../../database/entities';
@@ -49,6 +49,13 @@ export interface ToolFailure {
 }
 export type ToolResult = ToolSuccess | ToolFailure;
 
+/** EB9.3: something the owner decides, shown as a card in the chat. */
+export interface OwnerAsk {
+  /** The turn ends here; the owner's answer starts the work again. Otherwise it carries on with the rest. */
+  stops: boolean;
+  part: { type: 'backend'; data: BackendAskData } | { type: 'options'; data: OptionsPromptData };
+}
+
 /** `AgentTool<I, O>` (B9.2.1). Every tool is a `@AgentTool()`-decorated Nest provider discovered by
  * `ToolRegistry` — never called directly, only ever through the registry + execution wrapper. */
 export interface AgentTool<I = unknown, O extends ToolResult = ToolResult> {
@@ -72,6 +79,8 @@ export interface AgentTool<I = unknown, O extends ToolResult = ToolResult> {
   /** Rich inline card to render for a successful result (`search_stock_photos`'s `stock_photos` card, CRM
    * lookups' `domain` cards, …). Most tools have none. */
   toCard?(result: O): ChatCard | null;
+  /** EB9.3: what the result asks the owner. */
+  ask?(result: ToolResult, input: I): OwnerAsk | null;
   /** B9.4.7: result fields holding text from outside (a lead's message, a fetched page, stock photo alt text),
    * as dotted paths with `*` for array items (`records.*.message`). The model sees them wrapped in
    * `<untrusted_data>`; cards and stored results keep the plain text. */

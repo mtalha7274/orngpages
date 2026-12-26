@@ -1,5 +1,6 @@
 import { Module, type OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AgentModule } from '../../agent/agent.module';
 import { AppDbModule } from '../../apps/app-db.module';
 import { MailModule } from '../../mail/mail.module';
 import { RedisModule } from '../../redis/redis.module';
@@ -23,6 +24,8 @@ import { SupabaseModule } from './supabase.module';
   imports: [
     TypeOrmModule.forFeature([ProjectEntity, ProjectBackendEntity]),
     AuthModule,
+    // EB9.3: what the owner did for the chat's work starts it again.
+    AgentModule,
     AccountDeletionHooksModule,
     SupabaseModule,
     AppDbModule,

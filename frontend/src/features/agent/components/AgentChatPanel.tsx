@@ -292,7 +292,8 @@ export function Conversation({
             isLoadingOlder={chat.isLoadingOlder}
             onLoadOlder={() => void chat.loadOlder()}
             onUsePhoto={handleUsePhoto}
-            onSendText={(text) => send({ text })}
+            onSendText={(text, optionId) => send(optionId ? { text, optionId } : { text })}
+            readOnly={readOnly}
             onRedoComposer={(text) => setDraft((current) => text + current)}
             onCancelQueued={(messageId, runId) =>
               void chat.cancelQueued(messageId, runId).catch(() => undefined)

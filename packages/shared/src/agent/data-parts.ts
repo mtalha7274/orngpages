@@ -135,6 +135,24 @@ export const SteerDataSchema = z.object({
 });
 export type SteerData = z.infer<typeof SteerDataSchema>;
 
+/**
+ * EXTERNAL-BACKEND-PLAN EB9.3: what only the owner can do for their Supabase, asked in the chat. The card holds no
+ * answer: it reads how things are from the server, so a reload, a second tab and the Supabase page always agree.
+ * `connect`: approve the account. `change`: yes or no to a change that waits.
+ */
+export const BackendAskDataSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('connect') }),
+  z.object({ kind: z.literal('change'), changeId: z.uuid(), title: z.string() }),
+]);
+export type BackendAskData = z.infer<typeof BackendAskDataSchema>;
+
+/** EB9.3: the `optionId` of a message that starts the work again after the owner's part: their account is connected, or
+ * they said yes or no to a change. Sent by the server, or by the card's Continue. */
+export const BACKEND_CONNECTED_OPTION = 'backend-connected';
+export const BACKEND_ANSWERED_OPTION = 'backend-answered';
+/** The owner's words for the first one. */
+export const BACKEND_CONNECTED_TEXT = 'Supabase is connected. Carry on.';
+
 export const agentDataPartSchemas = {
   steer: SteerDataSchema,
   capability: CapabilityDataSchema,
@@ -146,6 +164,7 @@ export const agentDataPartSchemas = {
   options: OptionsPromptSchema,
   details: DetailsFormDataSchema,
   secret: SecretRequestDataSchema,
+  backend: BackendAskDataSchema,
   card: ChatCardSchema,
   approval: ApprovalDataSchema,
   queue: QueueDataSchema,
@@ -165,6 +184,7 @@ export type AgentDataParts = {
   options: z.infer<typeof OptionsPromptSchema>;
   details: z.infer<typeof DetailsFormDataSchema>;
   secret: z.infer<typeof SecretRequestDataSchema>;
+  backend: BackendAskData;
   card: z.infer<typeof ChatCardSchema>;
   approval: ApprovalData;
   queue: QueueData;

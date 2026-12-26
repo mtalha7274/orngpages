@@ -47,6 +47,7 @@ import { TextAttachmentsService } from '../attachments/text-attachments.service'
 import { extractLinks } from '../../chat/links/link-reader';
 import type { AgentTool } from '../../chat/tools/agent-tool.interface';
 import { isOwnSiteCandidate, OWN_SITE_RE } from '../../chat/tools/import-site.tool';
+import { agreesToCost } from '../../chat/tools/shared/backend-cost';
 import { toToolMessageContent, wrapUntrusted } from '../../chat/tools/tool-executor';
 import { ToolRegistry } from '../../chat/tools/tool-registry.service';
 import { appEnv } from '../../config/app-config.module';
@@ -819,6 +820,7 @@ export class AgentRunner {
       const env: ToolRunEnv = {
         context: {
           ...caller,
+          agreedToCost: agreesToCost(trigger, previous),
           sectionRefs: trigger?.metadata?.sectionRefs ?? [],
           earlierRequirements: earlierRequirements ?? undefined,
         },

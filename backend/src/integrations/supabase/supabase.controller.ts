@@ -36,8 +36,11 @@ import {
   StartBackendConnectSchema,
   SupabaseAccountSchema,
 } from '@repo/shared/backend';
+import { InjectRepository } from '@nestjs/typeorm';
 import type { Request } from 'express';
+import type { Repository } from 'typeorm';
 import { createZodDto, ZodSerializerDto, ZodValidationPipe } from 'nestjs-zod';
+import { BackendContinuationService } from '../../agent/continuation/backend-continuation.service';
 import { CurrentProject } from '../../auth/current-project.decorator';
 import { CurrentUser, type CurrentUserPayload } from '../../auth/current-user.decorator';
 import { NoImpersonation } from '../../auth/no-impersonation.decorator';
@@ -67,6 +70,7 @@ export class ProjectBackendController {
     private readonly changes: SupabaseChangesService,
     private readonly overviews: SupabaseOverviewService,
     private readonly steps: SupabaseStepsService,
+    private readonly chat: BackendContinuationService,
   ) {}
 
   @Get()
@@ -179,7 +183,9 @@ export class ProjectBackendController {
     @Param('changeId', ParseUUIDPipe) changeId: string,
     @Body(new ZodValidationPipe(AnswerBackendChangeSchema)) body: AnswerBackendChange,
   ): Promise<BackendChange> {
-    return toBackendChange(await this.changes.answer(project, user.id, changeId, body));
+    const change = await this.changes.answer(project, user.id, changeId, body);
+    await this.chat.changeAnswered(project, change);
+    return toBackendChange(change);
   }
 
   /** EB2.6: our side only; the Supabase project and its data stay the owner's. */
@@ -195,7 +201,11 @@ export class ProjectBackendController {
  * account's own approvals, for the steps after sign-up, when there is no project yet. */
 @Controller('integrations/supabase')
 export class SupabaseCallbackController {
-  constructor(private readonly backends: SupabaseBackendService) {}
+  constructor(
+    private readonly backends: SupabaseBackendService,
+    private readonly chat: BackendContinuationService,
+    @InjectRepository(ProjectEntity) private readonly projects: Repository<ProjectEntity>,
+  ) {}
 
   @Get()
   @NoImpersonation()
@@ -216,11 +226,17 @@ export class SupabaseCallbackController {
   @HttpCode(200)
   @NoImpersonation()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  finish(
+  async finish(
     @CurrentUser() user: CurrentUserPayload,
     @Body(new ZodValidationPipe(FinishBackendConnectSchema)) body: FinishBackendConnect,
   ): Promise<BackendConnectResult> {
-    return this.backends.finishConnect(user.id, body);
+    const result = await this.backends.finishConnect(user.id, body);
+    const project =
+      result.outcome === 'connected' && result.projectId
+        ? await this.projects.findOne({ where: { id: result.projectId, userId: user.id } })
+        : null;
+    if (project) await this.chat.connected(project);
+    return result;
   }
 }
 
