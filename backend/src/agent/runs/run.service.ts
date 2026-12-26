@@ -17,6 +17,7 @@ import type { Queue } from 'bullmq';
 import { In, Repository } from 'typeorm';
 import { uuidv7 } from 'uuidv7';
 import {
+  type AgentMessageEntity,
   AgentRunEntity,
   type AgentSessionEntity,
   type PendingApproval,
@@ -98,7 +99,17 @@ export class RunService {
     let textFiles = prepareTextFiles(request.message.textFiles);
     const existing = await this.messages.find(request.message.id);
     if (existing) {
-      return this.priorResponse(existing.runId, existing.metadata.status as string | undefined);
+      const unstarted = await this.startUnstarted(
+        project,
+        session,
+        existing,
+        request,
+        impersonationId,
+      );
+      return (
+        unstarted ??
+        this.priorResponse(existing.runId, existing.metadata.status as string | undefined)
+      );
     }
     const byKey = await this.runs.findOne({ where: { idempotencyKey: request.idempotencyKey } });
     if (byKey) {
@@ -202,6 +213,45 @@ export class RunService {
     });
     if (run.status === 'QUEUED') {
       await this.messages.patchMetadata(userMessage.id, { status: 'queued' });
+      return { runId: run.id, disposition: 'queued', queuePosition: await this.position(run) };
+    }
+    return { runId: run.id, disposition: 'started', queuePosition: null };
+  }
+
+  /**
+   * A resend of a message that was stored but whose run never was (the request failed between the two): its run starts
+   * now. Null when the run is there, so the same message never runs twice.
+   */
+  private async startUnstarted(
+    project: ProjectEntity,
+    session: AgentSessionEntity,
+    message: AgentMessageEntity,
+    request: SubmitMessageRequest,
+    impersonationId: string | null,
+  ): Promise<SubmitMessageResponse | null> {
+    if (
+      message.role !== 'user' ||
+      message.sessionId !== session.id ||
+      !message.runId ||
+      (await this.runs.existsBy({ id: message.runId }))
+    ) {
+      return null;
+    }
+    await this.chatPolicy.assertEnabled(project.userId);
+    const run = await this.createRun({
+      id: message.runId,
+      project,
+      sessionId: session.id,
+      triggerMessageId: message.id,
+      idempotencyKey: request.idempotencyKey,
+      clientTimezone: request.clientTimezone,
+      pendingApproval: null,
+      impersonationId,
+      modelTier: request.tier,
+      actorUserId: session.actorUserId,
+    });
+    if (run.status === 'QUEUED') {
+      await this.messages.patchMetadata(message.id, { status: 'queued' });
       return { runId: run.id, disposition: 'queued', queuePosition: await this.position(run) };
     }
     return { runId: run.id, disposition: 'started', queuePosition: null };
