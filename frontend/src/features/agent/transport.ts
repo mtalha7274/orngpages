@@ -6,6 +6,18 @@ import { env } from '@/lib/env';
 
 const MAX_RECONNECTS = 6;
 const RECONNECT_BASE_MS = 500;
+/** A connection that lasted this long was a good one: the next drop starts counting from one again. */
+const SETTLED_CONNECTION_MS = 10_000;
+
+/** The server's refusal of a reconnect. Only a busy or failing server is worth asking again. */
+class StreamRefused extends Error {
+  readonly retryable: boolean;
+
+  constructor(status: number) {
+    super(`Couldn't reach the AI (${status}).`);
+    this.retryable = status === 408 || status === 429 || status >= 500;
+  }
+}
 
 function streamUrl(projectId: string, sessionId: string, runId: string | null): string {
   const path = `/projects/${encodeURIComponent(projectId)}/sessions/${encodeURIComponent(sessionId)}/stream`;
@@ -115,11 +127,11 @@ export class AgentChatTransport implements ChatTransport<AgentUIMessage> {
     this.pendingRunId = null;
     const signal = options.abortSignal;
     const first = await openStream(streamUrl(this.projectId, this.sessionId, runId), null, signal);
+    if (!first.ok) {
+      throw new StreamRefused(first.status);
+    }
     if (first.status === 204 || !first.body) {
       return null;
-    }
-    if (!first.ok) {
-      throw new Error(`Couldn't reach the AI (${first.status}).`);
     }
     const followedRunId = first.headers.get('x-orngpages-run-id') ?? runId;
     this.currentRunId = followedRunId;
@@ -127,6 +139,7 @@ export class AgentChatTransport implements ChatTransport<AgentUIMessage> {
 
     let lastEventId: string | null = null;
     let response: Response | null = first;
+    let openedAt: number | null = Date.now();
     return new ReadableStream<UIMessageChunk>({
       pull: async (controller) => {
         let attempts = 0;
@@ -135,6 +148,10 @@ export class AgentChatTransport implements ChatTransport<AgentUIMessage> {
             if (!response) {
               // eslint-disable-next-line no-await-in-loop -- one reconnect at a time
               response = await openStream(url, lastEventId, signal);
+              openedAt = Date.now();
+              if (!response.ok) {
+                throw new StreamRefused(response.status);
+              }
               if (response.status === 204 || !response.body) {
                 controller.close();
                 return;
@@ -152,16 +169,19 @@ export class AgentChatTransport implements ChatTransport<AgentUIMessage> {
               controller.enqueue(JSON.parse(event.data) as UIMessageChunk);
               attempts = 0;
             }
-            // The server closed without `[DONE]` (deploy, proxy timeout): pick up where we left off.
-            response = null;
+            // The server closed without `[DONE]` (deploy, proxy timeout): pick up where we left off, after the same
+            // wait as a dropped connection. With no wait, a server that keeps closing got a request every few ms.
+            throw new Error('The connection to the AI closed early.');
           } catch (error) {
             if (signal?.aborted) {
               controller.close();
               return;
             }
             response = null;
-            attempts += 1;
-            if (attempts > MAX_RECONNECTS) {
+            const settled = openedAt !== null && Date.now() - openedAt >= SETTLED_CONNECTION_MS;
+            attempts = settled ? 1 : attempts + 1;
+            openedAt = null;
+            if (attempts > MAX_RECONNECTS || (error instanceof StreamRefused && !error.retryable)) {
               controller.error(error);
               return;
             }

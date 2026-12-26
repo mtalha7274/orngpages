@@ -192,7 +192,11 @@ it up. Give it a friendly `label()`: owners see that string, never the tool name
 ## Frontend
 
 - `features/agent/transport.ts`: `AgentChatTransport`. Messages are submitted over REST. Streams come from
-  `GET …/stream` and reconnect automatically with `Last-Event-ID`.
+  `GET …/stream` and reconnect automatically with `Last-Event-ID`, waiting longer each time and giving up after a few
+  tries, or at once when refused (4xx). A person may have 5 streams open (one more closes their own oldest) and a project 50
+  (one more gets 429); nobody's stream is closed for another person's (`stream/agent-stream.registry.ts`).
+- `features/agent/unsent.ts`: a message that didn't reach the server keeps its whole request, so "Send again" sends the
+  same id, which the server never runs twice.
 - `features/agent/chat-registry.ts`: one AI SDK `Chat` per chat, kept for the page's lifetime so switching
   chats never drops a stream. `onData` feeds `live-store.ts` (preview highlights, "AI is working here",
   top-bar Undo).
