@@ -64,7 +64,10 @@ const CHAT_TOOLS = [
   'get_analytics',
   'get_domain_status',
   'get_publish_status',
+  // EXTERNAL-BACKEND-PLAN EB9.2: "who wrote to me this week?", "use the photo I sent before".
+  'list_contacts',
   'list_files',
+  'list_images',
   'list_recent_changes',
   'present_options',
   'publish_site',
@@ -76,10 +79,13 @@ const CHAT_TOOLS = [
   'search_stock_photos',
   // ANALYTICS-SEO-PLAN AS4.4.
   'seo_review',
+  // EB9.2: the browser tab icon and the project's name.
+  'set_site_icon',
   'start_domain_connection',
   SWITCH_TOOL,
   // FOLLOW-THROUGH-PLAN T2.1: ticks the request list in the same step as each change.
   'update_plan',
+  'update_project',
   'update_site_settings',
   'update_theme',
 ] as const;
@@ -105,6 +111,8 @@ export const LANES: Record<Lane, LaneConfig> = {
       'import_site',
       'layout_examples',
       'list_files',
+      // EXTERNAL-BACKEND-PLAN EB9.2.
+      'list_images',
       'list_recent_changes',
       'present_options',
       'read_attachment',
@@ -116,6 +124,7 @@ export const LANES: Record<Lane, LaneConfig> = {
       'revert_change',
       'search_stock_photos',
       'seo_review',
+      'set_site_icon',
       'update_page_settings',
       'update_plan',
       'update_site_settings',
