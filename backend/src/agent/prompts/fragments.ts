@@ -29,7 +29,8 @@ interface PromptFragment {
 export const PROMPT_FRAGMENTS: readonly PromptFragment[] = [
   // Websites and public pages: a distinct identity per business, and the contact form kept (EN16).
   { name: 'design-website.v3', lanes: ['build'], kinds: ['website', 'mixed'] },
-  // BUILDER-ENHANCEMENTS EN16/EN18: a store is product first: its home is the shop, with AddToCart and ShopSearch.
+  // BUILDER-ENHANCEMENTS EN16/EN18: a store is product first: its home is the shop, with AddToCart and ShopSearch. Only
+  // for projects that have one: it's retired for new ones (STORE-REMOVAL-PLAN SX1).
   { name: 'design-store.v1', lanes: ['build'], kinds: ['store'] },
   // App screens: calm, sparse and functional. The chat lane's small UI edits follow it too.
   { name: 'design-app.v3', lanes: ['build', 'quick'], kinds: ['app'] },
@@ -51,18 +52,24 @@ export const PROMPT_FRAGMENTS: readonly PromptFragment[] = [
  * pin a chat's message field to the bottom, centre the sign-in, and show a skeleton only before the first answer. v7
  * (PROTOTYPE-QUALITY-PLAN PQ5.6): a website's look is its theme, its home page composed from blocks (add_block). v8
  * (BUILDER-ENHANCEMENTS EN16): the form rule moves into the website brief, and a product-first store gets its own
- * short brief (home is the shop, AddToCart on every card, ShopSearch on the shop). */
-export const FRAGMENTS_VERSION = 'fragments.v8';
+ * short brief (home is the shop, AddToCart on every card, ShopSearch on the shop). v9 (EXTERNAL-BACKEND-PLAN EB9.4): that
+ * brief only where the store exists. */
+export const FRAGMENTS_VERSION = 'fragments.v9';
+
+/** STORE-REMOVAL-PLAN SX1: the project has a store from before; no new one gets it. */
+export function hasStore(project: { capabilities?: readonly string[] | null }): boolean {
+  return (project.capabilities ?? []).includes('store');
+}
 
 /** What the project is, from its saved requirements. With only pages left once the owner went ahead without the
  * rest, a website. */
-export function projectKind(project: Pick<ProjectEntity, 'intakeAnswers'>): ProjectKind {
+export function projectKind(
+  project: Pick<ProjectEntity, 'intakeAnswers'> & { capabilities?: readonly string[] | null },
+): ProjectKind {
   const intent = project.intakeAnswers.intent;
   const kind = effectiveKind(intent);
   // EN16: a website started as a store is product first: the store brief, not the landing-page one.
-  const store =
-    isProductFirst(intent) &&
-    (intent?.requirements ?? []).some((requirement) => requirement.capabilities.includes('store'));
+  const store = isProductFirst(intent) && hasStore(project);
   return kind === 'website' && store ? 'store' : kind;
 }
 
@@ -101,15 +108,6 @@ export function usesAppData(
     )
   );
 }
-
-/**
- * EXTERNAL-BACKEND-PLAN EB0.10: our own chat changes such a project's pages, not its backend. Said once, so it neither
- * tries nor builds a second one beside it.
- */
-export const SUPABASE_PROJECT_NOTE = `This project's backend is the owner's own Supabase (sign-in, tables, files, functions). You change its pages, not its backend.
-- Pages reach it with the client in src/lib/supabase.ts (import { supabase } from '@/lib/supabase'), on pages with "render": "app" in site.json. Table and column names are in src/lib/database.types.ts: use only those.
-- Never add app/auth.json, app/actions.json or visitor data in app/schema.json, and never use useQuery, useMutation, useAuth or SignIn for what lives in Supabase.
-- You can't change tables, access rules, sign-in settings, files under supabase/ or what a function does. When a request needs that, do the page part you can, then say in one sentence that the rest is done from the owner's connected AI app (Claude, ChatGPT and others), which can change this project's Supabase.`;
 
 export function fragmentsFor(
   lane: Lane,

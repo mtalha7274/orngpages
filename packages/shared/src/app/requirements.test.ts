@@ -368,7 +368,7 @@ describe('approvals that leave parts out (fix/store-intent)', () => {
       approvedRequirementIds: ['bake-wall'],
     };
     expect(effectiveKind(intent)).toBe(intent.kind);
-    const block = intentBlock(intent, true);
+    const block = intentBlock(intent, 'built-in');
     expect(block).toContain(
       'The owner chose to go ahead without: members post photos to a Bake wall.',
     );

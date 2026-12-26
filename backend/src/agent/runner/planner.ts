@@ -15,6 +15,8 @@ import type { SiteSettings } from '@repo/shared';
 import { APP_SCHEMA_PATH } from '@repo/shared/app';
 import { reasoningRequired } from '../../ai/model-catalog';
 import { appPlanningReferenceText, appPlanningSampleText } from '../../code/app-reference';
+import { SUPABASE_TYPES_PATH } from '@repo/shared/backend';
+import { BROWSER_PLANNING_TEXT, SUPABASE_PLANNING_TEXT } from '../prompts/backend-text';
 import { loadPrompt } from '../prompts/system-prompt';
 import { FIRST_BUILD_SCOPE } from './first-build-policy';
 import { BANK_DETAILS_KEY } from '../../apps/store/store-core';
@@ -32,8 +34,10 @@ const PLANNER_REASONING_ALLOWANCE_TOKENS = 4_000;
  * delivery, bank transfer, the owner's own method, Stripe where it works), asked once, never a dead end. v11
  * (BUILDER-ENHANCEMENTS EN11, EN15.D1, EN16): no payment question (a store opens on cash and bank transfer), a new
  * store's sample catalog as JSON in a fourth block (code saves it), and products first: no landing page or contact form
- * for a store, app or tool. */
-export const PLANNER_PROMPT_VERSION = 'planner.v11';
+ * for a store, app or tool. v12 (EXTERNAL-BACKEND-PLAN EB9.4): the retired store's shop, cart, checkout, payments and
+ * catalog are gone (STORE-REMOVAL-PLAN SX1), and the backend is whichever the reference below it describes: ours, the
+ * owner's Supabase or none. */
+export const PLANNER_PROMPT_VERSION = 'planner.v12';
 /** BD1.4: the checklist's longest list. */
 export const MAX_PLAN_STEPS = 12;
 /** PLAN-MODE-PLAN PM3: the most questions the planner asks before planning. */
@@ -56,6 +60,8 @@ export interface PlannerInput {
   project?: string | null;
   /** BUILDER-ENHANCEMENTS K1: an app on sample data: screens and sample rows, no backend steps. */
   sample?: boolean;
+  /** EXTERNAL-BACKEND-PLAN EB9.4: where its data, sign-in and server work live (ours when left out). */
+  backend?: 'built-in' | 'supabase' | 'none';
   /** PM3: the planner's earlier questions and the owner's answer; it plans now and doesn't ask again. */
   answered?: string | null;
   /** BUILDER-ENHANCEMENTS EN11: a new store: the planner writes its sample catalog, priced in this currency. */
@@ -114,7 +120,7 @@ export async function planFirstBuild(
       // Planning needs capabilities, not the builder's full component/API manual on every call.
       ...(input.project ? [] : [FIRST_BUILD_SCOPE]),
       // PM2: how the platform's backend works, so the plan's data is right.
-      input.sample ? appPlanningSampleText() : appPlanningReferenceText(),
+      backendPlanningText(input),
     ].join('\n\n'),
     prompt: [
       ...(input.project
@@ -188,6 +194,12 @@ export async function planFirstBuild(
     billedUsd: typeof billed === 'number' ? billed : null,
     ms: Date.now() - started,
   };
+}
+
+function backendPlanningText({ backend, sample }: PlannerInput): string {
+  if (backend === 'supabase') return SUPABASE_PLANNING_TEXT;
+  if (sample) return appPlanningSampleText();
+  return backend === 'none' ? BROWSER_PLANNING_TEXT : appPlanningReferenceText();
 }
 
 /** The owner's plan so far, from a partly written answer (null before `<plan>` opens): the same cleaning as the
@@ -351,12 +363,12 @@ export function plannedStepsNote(
 
 /** CP2.2: the summary, asked for once every step is done and checked. */
 export const PLANNED_SUMMARY_REQUEST =
-  '(Every step is done and checked. Now write the reply to the owner: one headline line saying it is ready (their new project, or what was added or changed), then two to four short lines with bold labels (like **Pages:**, **Shop:**, **Look:**) on what was built, then one line on what they should fill in or replace first. No file names, no tool or check talk, no questions, at most 8 lines. Do not call any tool.)';
+  '(Every step is done and checked. Now write the reply to the owner: one headline line saying it is ready (their new project, or what was added or changed), then two to four short lines with bold labels (like **Pages:**, **Features:**, **Look:**) on what was built, then one line on what they should fill in or replace first. No file names, no tool or check talk, no questions, at most 8 lines. Do not call any tool.)';
 
 /** AGENT-QUALITY-PLAN AQ3.2: the summary of a planned build that stopped with steps still open. What's missing is listed
  * under the reply from the checklist, so the model only says what's ready, without calling it finished. */
 export function plannedPartialSummaryRequest(left: string[]): string {
-  return `(The build stopped before these steps were done: ${left.join('; ')}. Now write the reply to the owner: one line on what's ready to look at, then two or three short lines with bold labels (like **Pages:**, **Shop:**, **Look:**) on what was built. Don't call the project finished and don't list the missing steps (they're shown under your reply). No file names, no tool or check talk, no questions, at most 6 lines. Do not call any tool.)`;
+  return `(The build stopped before these steps were done: ${left.join('; ')}. Now write the reply to the owner: one line on what's ready to look at, then two or three short lines with bold labels (like **Pages:**, **Features:**, **Look:**) on what was built. Don't call the project finished and don't list the missing steps (they're shown under your reply). No file names, no tool or check talk, no questions, at most 6 lines. Do not call any tool.)`;
 }
 
 /** PLAN-MODE-PLAN PM2: a planned change to a built project (the first build has its own note in the runner). */
@@ -388,11 +400,20 @@ export function projectOutline(name: string, files: ReadonlyMap<string, string>)
   } catch {
     // A broken schema reads as no tables; the build lane's check_app reports it.
   }
+  // EB9.4: the tables in the owner's Supabase, from the types Supabase writes for them.
+  tables.push(...supabaseTables(files.get(SUPABASE_TYPES_PATH) ?? ''));
   return [
     `Name: ${name}`,
     `Pages: ${pages.length > 0 ? pages.join(', ') : 'none yet'}`,
     `Tables: ${tables.length > 0 ? tables.join('; ') : 'none (a site with no data yet)'}`,
   ].join('\n');
+}
+
+function supabaseTables(types: string): string[] {
+  return [...types.matchAll(/(\w+):\s*\{\s*Row:\s*\{([^}]*)\}/g)].map(
+    ([, table, row]) =>
+      `${table} (${[...row!.matchAll(/(\w+)\??:/g)].map((field) => field[1]).join(', ')})`,
+  );
 }
 
 function textOfMessage(message: AgentUIMessage | undefined): string {

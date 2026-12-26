@@ -37,6 +37,7 @@ import {
 import { hasExplicitPublishIntent } from '../../tools/approval-policy';
 import { STEER_PREFIX, friendlyError } from '../guardrails';
 import { createTextGuard } from '../response-hygiene';
+import { NEEDS_NEXT_TURN, runtimeOf } from '../backend-needs';
 import { asksForFeature } from '../lanes';
 import { MAX_PLAN_STEPS } from '../planner';
 import { agentFirstTextSeconds, agentFirstTokenSeconds } from '../../../observability/metrics';
@@ -311,9 +312,15 @@ export class RunStreamer {
               role: 'user',
               content: intentBlock(
                 env.context.project.intakeAnswers.intent,
-                this.config.get('core').INTERACTIVE_APPS_ENABLED,
+                runtimeOf(tools, this.config.get('core').INTERACTIVE_APPS_ENABLED),
               ),
             });
+          // EB9.4: their Supabase is set up as a turn starts, so what a message adds that needs one waits for the next.
+          if (
+            !('get_backend' in tools) &&
+            (await this.requirements.waitsForSupabase(env.context.project))
+          )
+            next.push({ role: 'user', content: NEEDS_NEXT_TURN });
           // FOLLOW-THROUGH-PLAN T2.5: a message added mid-run joins the owner's checklist.
           if (state.requestList && state.plan) {
             const added = steered.map((item, index) => ({

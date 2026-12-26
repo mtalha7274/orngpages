@@ -83,10 +83,11 @@ replaying approval state across processes.
 
 `agent/context/context-builder.ts` builds, in prefix-cache order:
 
-1. system prompt `agent.system.v17.md` plus the lane's addendum (`prompts/system-prompt.ts`); a new project's
-   one-reply first build gets `first-build.v1.md` instead (EN14: what to build, the project and kit, honesty), with the
+1. system prompt `agent.system.v18.md` plus the lane's addendum (`prompts/system-prompt.ts`); a new project's
+   one-reply first build gets `first-build.v4.md` instead (EN14: what to build, the project and kit, honesty), with the
    same design brief and styling fragments, and a store only the store part of the backend reference; later turns get
-   the full backend reference only when the project has data (`usesAppData`)
+   the full backend reference only when the project has data (`usesAppData`). On the owner's Supabase it's
+   `prompts/backend-text.ts` instead: the guide connected AIs read, or in the chat lane a short note (EB9.4)
 2. project block: site settings, brand notes, business facts
 3. the chat's compaction summary, if any, then the owner's own words from the turns between the summary and the
    lane's window (AGENT-CONTEXT-PLAN AC6: at most about 1.5k tokens; it only grows at its end, so the cache holds)
@@ -175,8 +176,17 @@ runs, and the held message is the reply: no summary call (EN15.D4). J8: the repl
 its first tool call (`openingText` from `RunStreamer.stream`), between a code-written status line ("Your app is ready to
 try.") and a "Try it" line; a build whose write was refused and never saved says so plainly with what's left and a
 Continue option (`continue-first-build`), which resumes the kept draft without planning again (`resumesFirstBuild`). The details form after it is made by code from
-the brief's "Owner facts" (`ownerFactsForm` in `planner.ts`), and the run records `first-build.v1` as its prompt
+the brief's "Owner facts" (`ownerFactsForm` in `planner.ts`), and the run records `first-build.v4` as its prompt
 (`promptVersionFor('build', true)`).
+
+**A project on its owner's Supabase** (EXTERNAL-BACKEND-PLAN EB9): `BackendChooser` (`runner/stages/backend-choice.ts`)
+says once a turn where the data lives (`built-in`, `supabase` or `none`), and `laneTools` (`runner/lanes.ts`) gives the
+lane that backend's tools and no others, so a project's list, and its cached prompt prefix, stays the same from turn to
+turn. `RunBackend.prepare` (`runner/stages/backend.ts`) runs `create_backend` before the planner and the build: a turn
+that needs the owner first ends there with a `data-backend` card, settled at no cost. Their answer is posted as a normal
+message with the option `backend-connected` or `backend-answered` (`BackendContinuation`), which goes straight to the
+build lane with the request that waited (`requestBehind`). A first build there is step by step; the seed, sample mode and
+the interaction probe are the built-in backend's and don't run.
 
 **Later edits stay small** (EN15): the requirement assessment runs only on feature words (`asksForFeature` in
 `lanes.ts`, also for steered messages, whose requirements block is re-sent only then); the app tools, the capabilities

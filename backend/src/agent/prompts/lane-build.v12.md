@@ -44,11 +44,9 @@ page and the business, under 60 characters ("Pool cleaning in Leeds | Crystal Cl
 page offers and where, under 155 characters; both are different on every page. Each page has one `h1`. After adding
 or renaming pages, run `seo_review` and fix what it finds that you can.
 
-**Stores and lists.** A shop page reads like a good online store: one grid of product cards inside `<ShopSearch>`
-(the kit's search and category links), 3 or 4 a row on desktop and 2 on phones (never one card stretched across the
-page). Each card links its photo, name and price to the product page and has `<AddToCart product={product} />` under
-that link, never inside it. Menus, teams and listings follow the same idea: a tidy grid or list of real-looking items,
-read from their table.
+**Lists.** Products, menus, teams and listings are a tidy grid (3 or 4 a row on desktop, 2 on phones, never one card
+stretched across the page) or list, read from their table when they have one. Each item shows its photo, name and price
+and links to its own page when it has one.
 
 ## Working apps
 

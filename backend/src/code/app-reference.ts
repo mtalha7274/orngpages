@@ -10,6 +10,7 @@ import {
   SAMPLE_RULES,
   SEED_MIN_ROWS,
   SEED_RULES,
+  STORE_INSTEAD,
 } from '@repo/shared/app';
 
 /**
@@ -39,7 +40,7 @@ const FIELD_TYPES = AppFieldSchema.options.map((option) => option.shape.type.val
 export function appPlanningReferenceText(): string {
   return [
     'Managed backend planning capabilities:',
-    'Public content tables, built-in store/catalog/cart/checkout/orders, and owner-managed records are available.',
+    'Public content tables and owner-managed records are available. Selling online is an order request form (a contact form for orders); there is no cart, checkout or online payment.',
     'When the capability notes enable interactive apps: generated React state/forms/handlers, project-scoped magic-link accounts, roles, visitor-owned data, pagination/relations, transactional declarative actions with uniqueness/idempotency, private uploads and authorized live subscriptions.',
     'Plan the data fields, who can read/write each record, and the core workflows. Keep visitor-private data protected. The live app never gets made-up users or activity; the preview has its own isolated users, files and records, filled with test data on a first build so the owner sees it work, and used for multi-user behavior checks.',
     'These services already exist. The builder configures validated app/*.json and interactive pages together, rather than writing servers, SQL, network clients or separate infrastructure. Backend setup (turning on the capabilities, then the data, accounts and actions together) is one milestone; each screen milestone after it is built and ticked on its own.',
@@ -56,8 +57,8 @@ export function appPlanningSampleText(): string {
   ].join('\n');
 }
 
-/** The data hooks and the store islands: in the full reference, and on their own for a store's first build (EN14). */
-const STORE_REFERENCE = [
+/** The data hooks: in every reference to our own database. */
+const DATA_REFERENCE = [
   '**Reading data in pages** (from @orngpages/site-kit; records are already filtered by the rules and have public fields only, typed from app/schema.json):',
   "- `const products = useQuery('products', { where: { featured: true }, sort: 'price', limit: 8 })`: a relation field also matches the related record's slug (`where: { category: 'rings' }`); `sort` is `position` (the owner's order, the default), a field, or `-field`.",
   "- `const product = useRecord('products')`: on the record page set in `pages` (`/shop/:slug`).",
@@ -66,6 +67,10 @@ const STORE_REFERENCE = [
   '- `<Markdown text={product.description} />`: markdown fields, rendered safely.',
   "- Type a record prop as `RecordOf<'products'>`. Never hard-code products in pages: they come from records.",
   '',
+];
+
+/** The store's islands, for a project that has one (STORE-REMOVAL-PLAN SX1: no new one does). */
+const STORE_REFERENCE = [
   '**Store islands** (when the site has a store; platform code that runs in the browser: place and style them with `className` and the theme, never rebuild them):',
   "- `<ProductOptions product={product} />` on the product page: option pickers, the variant's price and stock, quantity, Add to cart (`addLabel` changes the button text).",
   "- `<AddToCart product={product} />` in every product card, under the card's link to the product page (never inside an `<a>`): one tap adds a product; one with options opens a small picker in the card. `label` changes the text. It's already a styled button from the theme: pass no button classes, and place it with a wrapping `<div>`.",
@@ -83,6 +88,7 @@ export function appReferenceStoreText(): string {
     "## This store's backend",
     "The store is the platform's: its products, categories and settings are already set up, and you never write a backend (no servers, fetch() calls or Stripe clients). Products are records, never typed into pages.",
     '',
+    ...DATA_REFERENCE,
     ...STORE_REFERENCE,
   ].join('\n');
 }
@@ -116,19 +122,22 @@ export function appReferenceSampleText(): string {
   ].join('\n');
 }
 
-export function appReferenceText(): string {
-  const banned = BANNED_PATHS.map((rule) => `- ${rule.message}.`);
+export function appReferenceText({ store = true }: { store?: boolean } = {}): string {
+  const banned = BANNED_PATHS.map(
+    ({ message }) => `- ${store ? message : message.replace(`; ${STORE_INSTEAD}`, '')}.`,
+  );
   return [
     "## How this site's backend works",
     "This site's backend is the platform's. You never write one: no servers, API routes, SQL, environment files, fetch() calls, or Firebase, Supabase, Express, axios or Stripe clients. The code store and the build refuse them.",
     '',
-    `**Data:** \`app/schema.json\` defines up to ${MAX_COLLECTIONS} collections (products, categories…), each with fields, rules and an optional page per record (\`"pages": { "path": "/shop/:slug", "file": "src/pages/Product.tsx" }\`). Field types: ${FIELD_TYPES.join(', ')}. Every record has \`id\`, \`createdAt\` and \`updatedAt\` built in: never declare them. Mark fields only the owner may see \`"hidden": true\` and personal details \`"personal": true\`. Records themselves are never in files: the owner manages them in the dashboard, and you change them with the records tools. Pages read them with \`useQuery\` / \`useRecord\` from @orngpages/site-kit.`,
+    `**Data:** \`app/schema.json\` defines up to ${MAX_COLLECTIONS} collections (projects, menus…), each with fields, rules and an optional page per record (\`"pages": { "path": "/projects/:slug", "file": "src/pages/Project.tsx" }\`). Field types: ${FIELD_TYPES.join(', ')}. Every record has \`id\`, \`createdAt\` and \`updatedAt\` built in: never declare them. Mark fields only the owner may see \`"hidden": true\` and personal details \`"personal": true\`. Records themselves are never in files: the owner manages them in the dashboard, and you change them with the records tools. Pages read them with \`useQuery\` / \`useRecord\` from @orngpages/site-kit.`,
     '',
     `**Rules:** each collection has an \`access\` preset (visitor data, below) or \`list\`, \`view\`, \`create\`, \`update\` and \`delete\` rules in a small language (never JavaScript). Content collections are owner-managed, so \`create\`, \`update\` and \`delete\` are always \`"owner"\`. Examples:`,
     ...RULE_EXAMPLES.map((example) => `- \`${example.rule}\`: ${example.means}`),
     "Rules can't use hidden or personal fields. Every change runs access tests; a failing one is reported like a build error.",
     '',
-    ...STORE_REFERENCE,
+    ...DATA_REFERENCE,
+    ...(store ? STORE_REFERENCE : []),
     ...RUNTIME_REFERENCE,
     // J4: the first build writes the whole contract with its screens (capabilities turn on with the save that uses
     // them), so the old "turn on capabilities first, screens one step per write" contradicted it.
@@ -144,7 +153,7 @@ export function appReferenceText(): string {
     `**Files you may write:** site.json, theme.json, ${APP_FILES.filter((path) => path !== 'app/ai.json').join(', ')}, code, CSS and JSON under src/, and notes (.md). Imports: ${ALLOWED_MODULES.filter((name) => !name.includes('/jsx')).join(', ')} and the site's own files. Never:`,
     ...banned,
     '',
-    '**When the owner asks for an outside backend** ("connect Firebase", "add an API", "use Supabase"): use the platform\'s built-in way (collections, the store, forms) or say plainly that it isn\'t possible yet and ask before substituting a supported alternative. Never half-build one.',
+    '**When the owner asks for an outside backend** ("connect Firebase", "add an API", "use Supabase"): use the platform\'s built-in way (collections, accounts, forms) or say plainly that it isn\'t possible yet and ask before substituting a supported alternative. Never half-build one.',
   ].join('\n');
 }
 

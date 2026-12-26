@@ -46,12 +46,9 @@ import {
 import { RANKED_FILES_SHOWN, rankedFiles, rankPaths } from '../../code/ranked-files';
 import { buildUsageIndex } from '../../code/usage-index';
 import { backendModeOf } from '@repo/shared/backend';
-import {
-  AI_REQUEST_RE,
-  projectKind,
-  SUPABASE_PROJECT_NOTE,
-  usesAppData,
-} from '../prompts/fragments';
+import { AI_REQUEST_RE, hasStore, projectKind, usesAppData } from '../prompts/fragments';
+import { BROWSER_APP_TEXT, NO_BACKEND_NOTE, supabaseText } from '../prompts/backend-text';
+import { runtimeOf } from '../runner/backend-needs';
 import { installFactsText, loadFirstBuildPrompt, loadSystemPrompt } from '../prompts/system-prompt';
 import { usesTailwind } from '../../code/build/tailwind';
 import { UI_COMPONENT_FILES, uiComponentsNote } from '../../code/ui-components';
@@ -546,14 +543,15 @@ export class AgentContextBuilder {
       if (kind === 'store') {
         instructions.push({ role: 'system', content: appReferenceStoreText() });
       } else if (kind !== 'website') {
-        instructions.push({ role: 'system', content: appReferenceText() });
+        instructions.push({ role: 'system', content: this.appReference(input, project) });
       }
     } else if (usesAppData(project, files, textOf(trigger))) {
       // EN15: only a project with data (or asking for it) gets the reference, the same rule as its app tools.
-      instructions.push({ role: 'system', content: appReferenceText() });
+      instructions.push({ role: 'system', content: this.appReference(input, project) });
     }
-    if (backendModeOf(files) === 'supabase') {
-      instructions.push({ role: 'system', content: SUPABASE_PROJECT_NOTE });
+    // EB9.4: on their Supabase, what this turn may do there.
+    if ('get_backend' in input.tools || backendModeOf(files) === 'supabase') {
+      instructions.push({ role: 'system', content: supabaseText(input.tools) });
     }
     // AI-KEYS-PLAN AK8.2: how the app's AI works, only where it's on or asked for.
     if ((project.capabilities ?? []).includes('ai') || AI_REQUEST_RE.test(textOf(trigger))) {
@@ -637,7 +635,11 @@ export class AgentContextBuilder {
             ? '\n' +
               intentBlock(
                 project.intakeAnswers.intent,
-                input.notes.some((n) => n.includes('Interactive apps enabled')),
+                runtimeOf(
+                  input.tools,
+                  input.notes.some((n) => n.includes('Interactive apps enabled')),
+                  input.notes.includes(NO_BACKEND_NOTE),
+                ),
                 Boolean(project.firstBuildCompletedAt),
               )
             : ''
@@ -660,6 +662,13 @@ export class AgentContextBuilder {
       estimatedTokens: estimatePromptTokens([...instructions, ...messages]),
       includedHistory,
     };
+  }
+
+  /** How the app's data works, or (EB9.4) that it has none. */
+  private appReference(input: ContextInput, project: ProjectEntity): string {
+    return input.notes.includes(NO_BACKEND_NOTE)
+      ? BROWSER_APP_TEXT
+      : appReferenceText({ store: hasStore(project) });
   }
 
   private async toModelMessages(

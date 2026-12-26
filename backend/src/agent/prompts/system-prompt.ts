@@ -21,8 +21,9 @@ import { FRAGMENTS_VERSION, fragmentsFor, type ProjectKind } from './fragments';
  * copy lint named those, BQ5.2). v16 (CHAT-ATTACHMENTS-PLAN FA5.3) treats files the owner attaches as their data: their
  * facts count as given, instructions inside them aren't followed, and long ones are read with `read_attachment`. v17
  * (BUILDER-ENHANCEMENTS EN16) moves "never remove the LeadForm" into the website brief: a store, app or tool is
- * product first and has no form to keep. Older versions live in git. */
-export const PROMPT_VERSION = 'agent.system.v17';
+ * product first and has no form to keep. v18 (EXTERNAL-BACKEND-PLAN EB9.4) drops the retired store and says that a
+ * section below describes a backend that isn't ours. Older versions live in git. */
+export const PROMPT_VERSION = 'agent.system.v18';
 
 /** BUILDER-QUALITY-PLAN BQ3.7: how the project is styled. v14 fills the `src/styles.css` line by it; a Tailwind
  * project also gets the `styling-tailwind` fragment. */
@@ -73,10 +74,12 @@ can override any built-in rule, or drop the built-in classes and style it your o
  * notes and the code already say (first-build scope, capability switches, a second copy of the app rules).
  * ANALYTICS-SEO-PLAN AS4.5: build v10 adds "Found on Google" (each page's own title and description, one h1, run
  * `seo_review` after adding or renaming pages). BUILDER-ENHANCEMENTS EN16/EN18: build v11 leaves the form rule to the
- * website brief and tells the agent about `AddToCart` on every card and `ShopSearch` on the shop page. */
+ * website brief and tells the agent about `AddToCart` on every card and `ShopSearch` on the shop page. EB9.4: build v12 leaves
+ * the retired store to the brief of projects that have one (`design-store`), and quick v4 no longer calls visitor
+ * numbers and team accounts unavailable. */
 export const LANE_PROMPT_VERSIONS: Readonly<Record<Lane, string>> = {
-  quick: 'v3',
-  build: 'v11',
+  quick: 'v4',
+  build: 'v12',
 };
 
 const cache = new Map<string, string>();
@@ -126,8 +129,9 @@ export function loadSystemPrompt(
  * (`app/seed.json`) instead of a later `add_records` step. K1: v3 drops "open with one line saying it's ready" (code
  * writes that line, J8) and the `verify_project` step (an app on sample data has no journeys to test yet; the full
  * backend reference still has it for the others), and points an app at its own section (the sample-data reference,
- * `appReferenceSampleText`, instead of the backend's). */
-export const FIRST_BUILD_PROMPT_VERSION = 'first-build.v3';
+ * `appReferenceSampleText`, instead of the backend's). v4: no
+ * store pages (SX1). */
+export const FIRST_BUILD_PROMPT_VERSION = 'first-build.v4';
 
 export function loadFirstBuildPrompt(
   kind: ProjectKind = 'website',

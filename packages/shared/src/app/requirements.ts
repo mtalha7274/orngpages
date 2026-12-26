@@ -189,8 +189,21 @@ export function requirementLabel(description: string): string {
   return /^[A-Z][a-z]/.test(short) ? short.charAt(0).toLowerCase() + short.slice(1) : short;
 }
 
+/** What a project's app pages have behind them: our own runtime, its owner's Supabase (EXTERNAL-BACKEND-PLAN EB9.4),
+ * only the browser, or no app pages at all. */
+export type AppRuntime = 'built-in' | 'supabase' | 'browser' | 'off';
+
+const RUNTIME_WORDS: Readonly<Record<AppRuntime, string>> = {
+  'built-in': `Expanded app runtime: ${APP_CAPABILITIES.filter((c) => !['pages', 'store'].includes(c)).join(', ')}`,
+  supabase:
+    "Interactive app pages are on; accounts, data, files and server work are in the owner's own Supabase",
+  browser:
+    'Interactive app pages are on, with nothing behind them: no accounts, saved data or files',
+  off: 'Expanded app runtime: not enabled',
+};
+
 /** `built`: the first build is done (CLEAN-APPS-PLAN CL4.1), so these are background for a later message. */
-export function intentBlock(intent: ProjectIntent, enabled: boolean, built = false): string {
+export function intentBlock(intent: ProjectIntent, runtime: AppRuntime, built = false): string {
   const leftOut = leftOutRequirementIds(intent);
   const label = (r: ProjectRequirement) =>
     r.id === UMBRELLA_REQUIREMENT_ID
@@ -203,7 +216,7 @@ export function intentBlock(intent: ProjectIntent, enabled: boolean, built = fal
       .slice(1)
       .slice(-2)
       .map((request) => request.slice(0, 4000)),
-    `Requested output: ${intent.kind}. Expanded app runtime: ${enabled ? APP_CAPABILITIES.filter((c) => !['pages', 'store'].includes(c)).join(', ') : 'not enabled'}. Standard pages and the built-in store follow their existing account and plan rules.`,
+    `Requested output: ${intent.kind}. ${RUNTIME_WORDS[runtime]}.`,
     ...intent.requirements.map(
       (r) =>
         `- ${r.id}: ${r.description}; needs ${r.capabilities.join(', ') || 'an implementation assessment'}${leftOut.has(r.id) ? ' (left out: the owner chose to go ahead without it)' : ''}`,

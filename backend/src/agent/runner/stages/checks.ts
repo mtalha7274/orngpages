@@ -7,6 +7,7 @@ import {
   listedCollections,
 } from '@repo/shared/app';
 import type { SitePage } from '@repo/shared';
+import { backendModeOf } from '@repo/shared/backend';
 import { Injectable, Logger } from '@nestjs/common';
 import { isManagedPath } from '@repo/shared';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -172,6 +173,10 @@ export class RunChecks {
     { paths, onStart }: { paths?: readonly string[]; onStart?: () => void } = {},
   ): Promise<{ paths: string[]; problems: ProbeProblem[] } | null> {
     const files = await this.code.readFiles(project.id);
+    // EB9.4: an owner's Supabase holds the real data, and our demo member isn't one of its people.
+    if (backendModeOf(files) === 'supabase') {
+      return null;
+    }
     const chosen =
       paths ?? probePaths(readManifestSafe(files), pagesChanged(files, changedFiles), changedFiles);
     if (chosen.length === 0) {

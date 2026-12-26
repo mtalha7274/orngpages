@@ -1,4 +1,6 @@
 import { RunAppSeed } from './app-seed';
+import { RunBackend } from './backend';
+import { BackendChooser } from './backend-choice';
 import { RunBuildLoop } from './build-loop';
 import { RunCharging } from './charge';
 import { RunChecks } from './checks';
@@ -17,7 +19,7 @@ import { RunUsage } from './usage';
 
 /**
  * PRODUCT-REVIEW §2.1: the stages a run goes through, each its own provider, in the order a run uses them: route,
- * charge, plan (with the owner's requirements), the design pack and the store setup (EN11) or an app's sample mode (K2), the build loop (context
+ * charge, the project's backend (EB9.4), plan (with the owner's requirements), the design pack and the store setup (EN11) or an app's sample mode (K2), the build loop (context
  * and stream), an app's sample data (J4), checks, the one finish pass (EN15), then the summary (pure, `summary.ts`) and settle. The runner
  * (`agent-runner.ts`) only orders them.
  */
@@ -26,6 +28,8 @@ export const RUN_STAGES = [
   RunRouting,
   RunCharging,
   RunRequirements,
+  BackendChooser,
+  RunBackend,
   RunDesignPack,
   RunStoreSetup,
   RunSampleMode,
