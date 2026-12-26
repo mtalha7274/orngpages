@@ -3,7 +3,7 @@ import { MAX_UPLOAD_BYTES } from '@repo/shared/assets';
 import { repoPathKind } from './repo-paths';
 
 /**
- * GC10.2: the three-way comparison, by content id only, before anything is downloaded. `base`: the last commit both
+ * GC11.2: the three-way comparison, by content id only, before anything is downloaded. `base`: the last commit both
  * sides agreed on; `theirs`: the branch now; `ours`: the project's export now. A file only one side changed is that
  * side's; one both changed is merged or asked about.
  */

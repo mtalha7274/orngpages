@@ -464,7 +464,7 @@ const last = (links: ReturnType<typeof setup>['links']) =>
     unknown
   >;
 
-describe('Commits made on GitHub (GC10.1, GC10.8)', () => {
+describe('Commits made on GitHub (GC11.1, GC11.8)', () => {
   const permission = { permission: 'write', user: { id: 7, permissions: { push: true } } };
   it('pulls before it pushes, and never on top of a commit it has not read', async () => {
     const { service, github, pulls, links } = setup({ permission });

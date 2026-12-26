@@ -102,11 +102,11 @@ export type GitHubLinkErrorCode =
   | 'secret_blocked'
   /** CE1.19: the repo is public and files look like they contain a secret key; the push waits for the owner's yes. */
   | 'public_secret'
-  /** GC10.5: the same files changed here and on GitHub; the owner picks. */
+  /** GC11.5: the same files changed here and on GitHub; the owner picks. */
   | 'conflict'
-  /** GC10.6: a commit on GitHub can't come in; pushes wait so it isn't buried. */
+  /** GC11.6: a commit on GitHub can't come in; pushes wait so it isn't buried. */
   | 'pull_blocked'
-  /** GC10.7: a commit changes who can see the app's data; it waits for the owner's yes. */
+  /** GC11.7: a commit changes who can see the app's data; it waits for the owner's yes. */
   | 'access_confirm'
   | 'unavailable';
 
@@ -114,7 +114,7 @@ export type GitHubLinkErrorCode =
 export interface GitHubSecretHold extends GitHubSecretHoldDto {
   findings: string[];
 }
-/** GC10.5: with the content ids shown, so a choice is never applied to a file that changed since. */
+/** GC11.5: with the content ids shown, so a choice is never applied to a file that changed since. */
 export interface GitHubConflictHold extends GitHubConflictHoldDto {
   files: (GitHubConflictHoldDto['files'][number] & {
     ours: string | null;
@@ -125,7 +125,7 @@ export type GitHubLinkHold =
   GitHubSecretHold | GitHubConflictHold | GitHubBlockedHoldDto | GitHubAccessHoldDto;
 
 /**
- * GC10.5 to GC10.7: the owner's answers to what the commit `headSha` raised, kept together until it came in (one commit
+ * GC11.5 to GC11.7: the owner's answers to what the commit `headSha` raised, kept together until it came in (one commit
  * can need several). Another commit on the branch starts over.
  */
 export interface GitHubLinkDecision {
@@ -137,14 +137,14 @@ export interface GitHubLinkDecision {
   replace?: true;
 }
 
-/** GC10.1: a commit of ours that may have reached the branch without us hearing back. */
+/** GC11.1: a commit of ours that may have reached the branch without us hearing back. */
 export interface GitHubPendingPush {
   sha: string;
   versionId: string;
   paths: string[];
 }
 
-/** CE5.1, GC10: one project kept in step with one repo. Keyed by the repo's id, so a rename only changes the name. */
+/** CE5.1, GC11: one project kept in step with one repo. Keyed by the repo's id, so a rename only changes the name. */
 @Entity('project_github_links')
 export class ProjectGitHubLinkEntity extends BaseEntity {
   @Index('UQ_project_github_links_project', { unique: true })
@@ -225,7 +225,7 @@ export class ProjectGitHubLinkEntity extends BaseEntity {
   @Column({ type: 'jsonb', default: () => "'[]'" })
   confirmedSecrets!: string[];
 
-  /** GC10.1: the last commit this project and the branch agreed on (pushed by us or pulled): the merge's base. */
+  /** GC11.1: the last commit this project and the branch agreed on (pushed by us or pulled): the merge's base. */
   @Column({ type: 'text', nullable: true })
   syncedCommitSha!: string | null;
 
@@ -235,11 +235,11 @@ export class ProjectGitHubLinkEntity extends BaseEntity {
   @Column({ type: 'jsonb', nullable: true })
   decision!: GitHubLinkDecision | null;
 
-  /** GC10.4: images that came in from the repo: path → content id and the asset they became. */
+  /** GC11.4: images that came in from the repo: path → content id and the asset they became. */
   @Column({ type: 'jsonb', default: () => "'{}'" })
   importedImages!: Record<string, { sha: string; url: string }>;
 
-  /** GC10.8: what the last pull brought in, for the card. */
+  /** GC11.8: what the last pull brought in, for the card. */
   @Column({ type: 'jsonb', nullable: true })
   lastPull!: GitHubPullDto | null;
 }

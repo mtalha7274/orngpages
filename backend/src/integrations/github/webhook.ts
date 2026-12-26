@@ -23,7 +23,7 @@ const HANDLED_EVENTS = new Set([
   'repository',
   // GITHUB-CONNECT-PLAN GC1.3: the user revoked the app's authorisation.
   'github_app_authorization',
-  // GC10.1: commits come in at once. The app may not be subscribed to it: every push looks at the branch anyway.
+  // GC11.1: commits come in at once. The app may not be subscribed to it: every push looks at the branch anyway.
   'push',
 ]);
 const DELIVERY_TTL_SECONDS = 24 * 60 * 60;

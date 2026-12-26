@@ -1,5 +1,5 @@
 /**
- * GC10.3: a three-way merge by lines, as git does it: `null` when both sides changed the same place differently.
+ * GC11.3: a three-way merge by lines, as git does it: `null` when both sides changed the same place differently.
  * Small on purpose (a library would bring conflict markers we never want in a project). Changes that touch each other
  * count as the same place, and very long rewrites aren't compared at all: both then go to the owner.
  */

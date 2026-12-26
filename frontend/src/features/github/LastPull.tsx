@@ -14,7 +14,7 @@ function summary(pull: GitHubPullDto): string {
     : `${commits} came in, nothing changed here`;
 }
 
-/** GC10.8: what the last pull brought into the draft: commits, files, and what didn't come in and why. */
+/** GC11.8: what the last pull brought into the draft: commits, files, and what didn't come in and why. */
 export function LastPull({ pull }: { pull: GitHubPullDto }) {
   const [open, setOpen] = useState(false);
   const id = useId();

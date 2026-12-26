@@ -32,7 +32,7 @@ export class GitHubUserCache {
     return set === 'OK';
   }
 
-  /** GC10.1: the card looks for new commits on a project's branch at most once a minute. */
+  /** GC11.1: the card looks for new commits on a project's branch at most once a minute. */
   async claimBranchCheck(projectId: string): Promise<boolean> {
     const key = `github:branch_checked:${projectId}`;
     return (await this.redis.set(key, '1', 'EX', RECONCILE_EVERY_SECONDS, 'NX')) === 'OK';

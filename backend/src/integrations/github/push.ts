@@ -31,16 +31,16 @@ export interface PushInput {
   /** Paths the previous push wrote (`last_pushed_paths`). */
   lastPushedPaths: readonly string[];
   message: string;
-  /** GC10.1: the branch's commit this push was worked out on (null: no branch yet); another one: `HeadMovedError`. */
+  /** GC11.1: the branch's commit this push was worked out on (null: no branch yet); another one: `HeadMovedError`. */
   expectedHead?: string | null;
-  /** GC10.4: paths the repo already holds that the files point at: never written, never deleted. */
+  /** GC11.4: paths the repo already holds that the files point at: never written, never deleted. */
   keep?: readonly string[];
-  /** GC10.1: our commit exists and the branch is about to move to it. `first`: an empty repo's first commit, already on
+  /** GC11.1: our commit exists and the branch is about to move to it. `first`: an empty repo's first commit, already on
    * the branch, with one file only. */
   onCommit?: (commitSha: string, paths: string[], first: boolean) => Promise<void>;
 }
 
-/** GC10.1: someone else's commit reached the branch first. It's pulled in before we push, never written over. */
+/** GC11.1: someone else's commit reached the branch first. It's pulled in before we push, never written over. */
 export class HeadMovedError extends Error {
   constructor() {
     super('the branch moved');

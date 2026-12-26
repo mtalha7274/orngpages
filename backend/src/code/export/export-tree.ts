@@ -80,7 +80,7 @@ export interface ExportTreeOptions {
   /** CE6.2: the project's secret names, listed in `.env.example` and the README. Never values. */
   secretNames?: readonly string[];
   /**
-   * GC10.4, GitHub only: images the repo already holds under a name someone else gave them (asset URL → path inside
+   * GC11.4, GitHub only: images the repo already holds under a name someone else gave them (asset URL → path inside
    * `public/images/`). The code points at that name and the file isn't sent again, so an image that came in from a
    * commit doesn't come back out as a renaming commit.
    */
@@ -105,9 +105,9 @@ export interface ExportTreeResult {
   /** CE2.5: pages that need the platform and are left out of the static build. */
   outsidePages: string[];
   images: ExportImageStats;
-  /** GC10.4: which asset each image path in the tree stands for (`public/images/…` → its URL), the way back. */
+  /** GC11.4: which asset each image path in the tree stands for (`public/images/…` → its URL), the way back. */
   imageUrls: Map<string, string>;
-  /** GC10.4: of those, the ones the repo already holds (`repoImages`), so they aren't in `files`. */
+  /** GC11.4: of those, the ones the repo already holds (`repoImages`), so they aren't in `files`. */
   keptImages: string[];
   /** The owner's README.md is at `docs/README.md` here (the root one is the export's own). */
   ownReadme: boolean;
@@ -122,7 +122,7 @@ export function swapTailwindImport(styles: string): string {
     : `${TAILWIND_CSS_IMPORT}\n${styles}`;
 }
 
-/** GC10.4: the way back: the generated setup's import becomes the project's own again (`current`: its styles now). */
+/** GC11.4: the way back: the generated setup's import becomes the project's own again (`current`: its styles now). */
 export function restoreTailwindImport(styles: string, current: string | undefined): string {
   const own = current?.match(TAILWIND_IMPORT_RE)?.[0] ?? '@import "tailwindcss";';
   return styles.replace(TAILWIND_CSS_IMPORT_RE, () => own);

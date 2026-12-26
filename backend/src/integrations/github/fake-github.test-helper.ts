@@ -17,7 +17,7 @@ export class FakeRequestError extends Error {
 const hash = (text: string) => createHash('sha1').update(text).digest('hex');
 
 /**
- * CE8.3, GC10: a tiny in-memory GitHub for the Git Data API routes the push and the pull use. It refuses a ref update that isn't a fast
+ * CE8.3, GC11: a tiny in-memory GitHub for the Git Data API routes the push and the pull use. It refuses a ref update that isn't a fast
  * forward (422), and the Git Data API on an empty repo (409), like GitHub.
  */
 export class FakeGitHub {
