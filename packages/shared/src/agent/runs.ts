@@ -39,7 +39,7 @@ export const SubmitMessageRequestSchema = z.object({
       /** May be empty when the message carries images or files (FA1.5). */
       text: z.string().trim().max(4000),
       sectionRefs: z.array(SectionRefSchema).max(3).default([]),
-      attachmentAssetIds: z.array(z.string().min(1)).max(4).default([]),
+      attachmentAssetIds: z.array(z.uuid()).max(4).default([]),
       /** CHAT-ATTACHMENTS-PLAN FA3.1: text files read in the browser; the server reads them again. */
       textFiles: z.array(TextFileUploadSchema).max(MAX_TEXT_ATTACHMENTS).default([]),
       optionId: z.string().min(1).nullable().default(null),

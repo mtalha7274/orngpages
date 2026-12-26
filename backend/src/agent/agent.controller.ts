@@ -88,7 +88,7 @@ export class AgentController {
     if (body.sessionId) {
       await this.sessions.require(project.id, body.sessionId, grant);
     }
-    return this.details.save(project, body);
+    return this.details.save(project, body, grant.owner);
   }
 
   /** AD10: Skip on a form card: it closes quietly; placeholders stay. */

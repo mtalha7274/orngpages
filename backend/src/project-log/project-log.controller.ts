@@ -344,13 +344,11 @@ export class ProjectLogController {
         message: 'Answer at least one, or skip.',
       });
     }
-    const { answer } = await this.details.save(project, {
-      sessionId: null,
-      formId: null,
-      title: form.data.title,
-      fields,
-      values,
-    });
+    const { answer } = await this.details.save(
+      project,
+      { sessionId: null, formId: null, title: form.data.title, fields, values },
+      user.id === project.userId,
+    );
     const text = [
       form.data.title,
       ...answer.values.map((value) => `- ${value.label}: ${valueText(value.value)}`),
