@@ -12,6 +12,7 @@ import { callNewProjectAssessment, type callRequirementAssessment } from '../req
 import { FeatureIntentService } from '../../../apps/feature-intent.service';
 import type { ProjectEntity } from '../../../database/entities';
 import type { AgentWriter, RunToolState } from '../../tools/ai-sdk-adapter';
+import { BackendChooser } from './backend-choice';
 import { RunRequirements } from './requirements';
 
 /** What the scripted requirement assessment returns next (the fake model's answer). */
@@ -89,6 +90,7 @@ describe('store intent guard (fix/store-intent)', () => {
   let options: string[][];
   let interactiveApps: boolean;
   let builtIn: boolean;
+  let supabase: boolean;
   let plan: string | null;
   const writer = {
     write: (part: { type: string; delta?: string; data?: { options: { label: string }[] } }) => {
@@ -105,6 +107,7 @@ describe('store intent guard (fix/store-intent)', () => {
     options = [];
     interactiveApps = true;
     builtIn = true;
+    supabase = false;
     plan = 'pro';
     scripted = [];
     scriptedKind = 'website';
@@ -133,14 +136,27 @@ describe('store intent guard (fix/store-intent)', () => {
       config as never,
       { allows: async () => builtIn } as never,
     );
+    const code = { readFiles: async () => new Map() };
     requirements = new RunRequirements(
       projects as never,
       {} as never,
       config as never,
-      { readFiles: async () => new Map() } as never,
+      code as never,
       intentService,
       { record: async () => undefined } as never,
       {} as never,
+      new BackendChooser(
+        {
+          availableFor: async () => supabase,
+          find: async () => null,
+          blockedReason: async () => null,
+        } as never,
+        { allows: async () => builtIn } as never,
+        intentService,
+        config as never,
+        code as never,
+        projects as never,
+      ),
     );
   });
 
@@ -188,7 +204,7 @@ describe('store intent guard (fix/store-intent)', () => {
     expect(note).toContain('never call add_feature with "store"');
     expect(notice).toBe('Orders come in as requests in your Leads inbox.');
     // The members area is built, not swapped for a promotional page.
-    const block = intentBlock(project.intakeAnswers.intent!, true);
+    const block = intentBlock(project.intakeAnswers.intent!, 'built-in');
     expect(block).toContain('Regulars sign in with email');
     expect(block).not.toContain('go ahead without');
   });
@@ -203,6 +219,27 @@ describe('store intent guard (fix/store-intent)', () => {
       expect.arrayContaining(['pages', 'interactive', 'store']),
     );
     expect(await intentService.availableCapabilities('u1')).not.toContain('accounts');
+  });
+
+  it('has nothing blocked where the owner’s Supabase can hold it, until they go on without (EB9.4)', async () => {
+    builtIn = false;
+    supabase = true;
+    scripted = TURN_1_MODEL;
+    expect(await firstTurn(TURN_1)).toBe(false);
+    expect(options).toEqual([]);
+    expect(await requirements.waitsForSupabase(project)).toBe(true);
+    // "Build the rest now": the members area is left out, and nothing waits for Supabase any more.
+    const without = await requirements.guardRequestedBehavior(
+      project,
+      'Build the rest now',
+      state(),
+      writer,
+      true,
+      false,
+      true,
+    );
+    expect(without).toBe(false);
+    expect(await requirements.waitsForSupabase(project)).toBe(false);
   });
 
   it('turn 2: "an order request form instead of online ordering" builds', async () => {
@@ -299,7 +336,7 @@ describe('store intent guard (fix/store-intent)', () => {
       expect(await laterTurn('Build the rest now', true)).toBe(false);
       const intent = project.intakeAnswers.intent!;
       expect(intent.approvedRequirementIds).toEqual(['sms-reminders']);
-      const block = intentBlock(intent, true);
+      const block = intentBlock(intent, 'built-in');
       expect(block).toContain(
         'The owner chose to go ahead without: text message reminders the day before pickup.',
       );

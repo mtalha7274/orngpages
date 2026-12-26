@@ -55,7 +55,8 @@ export interface CodeRule {
 
 const DATA_INSTEAD =
   'Data lives in app/schema.json (collections and their fields) and pages read it with useQuery / useRecord from @orngpages/site-kit';
-const STORE_INSTEAD =
+/** Exported so a project without a store isn't told of its islands (`backend/src/code/app-reference.ts`). */
+export const STORE_INSTEAD =
   'Carts, checkout and orders come from the store kit (<CartButton>, <Cart>, <Checkout>)';
 
 /**

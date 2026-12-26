@@ -1,128 +1,128 @@
 {
   "quick/website/css": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 13809,
-    "sha256": "1a05b164655ea350d085b9e3ea655833a63dffff9438ed47f00ea2207d733d1c"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 13725,
+    "sha256": "092f92025166831c52a352f48edf7eda6fb980074c1c7fab94cba2aa825249ac"
   },
   "quick/website/tailwind": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 16878,
-    "sha256": "6709c4886543df3e8e80fd2af3f23ec83ee33b59beb31e13f1e0a5393c4dadce"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 16794,
+    "sha256": "ab2c089430a3ea722807dcaca983934e0ef625c632760b7f5ee89ebbdcfb3230"
   },
   "quick/store/css": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 13809,
-    "sha256": "1a05b164655ea350d085b9e3ea655833a63dffff9438ed47f00ea2207d733d1c"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 13725,
+    "sha256": "092f92025166831c52a352f48edf7eda6fb980074c1c7fab94cba2aa825249ac"
   },
   "quick/store/tailwind": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 16878,
-    "sha256": "6709c4886543df3e8e80fd2af3f23ec83ee33b59beb31e13f1e0a5393c4dadce"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 16794,
+    "sha256": "ab2c089430a3ea722807dcaca983934e0ef625c632760b7f5ee89ebbdcfb3230"
   },
   "quick/app/css": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 17750,
-    "sha256": "d2cb8b6300d5ba5a334376c5a4b8074f3873ecd563a9c1f03fbf8186d551f4e3"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 17666,
+    "sha256": "02b65ade22b61430a39de6ba5f5547114312e8fa53a6c2ac661f3c908f5e2874"
   },
   "quick/app/tailwind": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 20819,
-    "sha256": "6a98e6e8019a6208b7f1592f673e362e78ed8d5a6847882ea4ff9692863b69d1"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 20735,
+    "sha256": "a9849835a33cd9e87bca7c513440dd8303999ae869a3bab64c52a46d07d2543b"
   },
   "quick/mixed/css": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 14982,
-    "sha256": "8501ba9665cb89bb83cd4bdbd02db33f439083ea492c72e4cf0de7af276fd9e5"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 14898,
+    "sha256": "7d6c266c52545ddea6116f7fa97ffa7d2d2c4c6f047e0995f02d41d03430657b"
   },
   "quick/mixed/tailwind": {
-    "version": "agent.system.v17+quick.v3+fragments.v8",
-    "length": 18051,
-    "sha256": "ee121089f199e131d7a7aa4baadd97f319f2a8ff6ab4445c8c7470edb51148da"
+    "version": "agent.system.v18+quick.v4+fragments.v9",
+    "length": 17967,
+    "sha256": "e36f52aa4bbd7580fe7b7cb14df223482feea27f97d17e9d3d2311c3216c885e"
   },
   "build/website/css": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 20460,
-    "sha256": "59ab0323d887c524d9d0df51c76f187b16248186f89ba384cb9f04157d6d02f3"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 20171,
+    "sha256": "c4e5927131474ef44abd06363160870520ecd0720dc1b354010bcabf16826a76"
   },
   "build/website/tailwind": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 23529,
-    "sha256": "c02dca6bdd90201685bf863728757c80a6ee4fce8a0581f96fc691cb183b94c1"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 23240,
+    "sha256": "feac721c2c62ed2ea49563563a3a7cc0513339d65e2e5d8b140b930ef1a77b94"
   },
   "build/store/css": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 17545,
-    "sha256": "769b5c50e6c53611d006030a749c8a3f431683eabe18dfcf914d8b09d27118a9"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 17256,
+    "sha256": "37749f09eff28687203a6708e242bc09c65bf3554e85e132dc8e087a3bd379bf"
   },
   "build/store/tailwind": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 20614,
-    "sha256": "65ac9077d10f26c43683503555a4051588358988fc1f4395d53b2764f686a972"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 20325,
+    "sha256": "4fd5b896036fb0e5b9925cbb8e18e618739231c84f48c5a1b9eeb22b4eb2fcc9"
   },
   "build/app/css": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 20353,
-    "sha256": "f09ef15b194944cdc5f44cc43238d2789b652d6d5ca53e1e7d6d385e2e13adb9"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 20064,
+    "sha256": "cb216cb2edadae3b7861f6c4cca8bec2095898cee3ee1cb5a8071693e971e1d6"
   },
   "build/app/tailwind": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 23422,
-    "sha256": "12f1dbf14b1b5a065ba88b4f8c8ba79b85f76d75e7b7c6c2774711ca55955a76"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 23133,
+    "sha256": "3d17bf42aa9800d981b33e7639df1ac7b1f992e8b0dc6276023bf3f7b3c236dd"
   },
   "build/mixed/css": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 21633,
-    "sha256": "10ac027d1d88616464fc5cd1636580d393c7cca240e273b288738d3dcf805b3d"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 21344,
+    "sha256": "db5741076e8d289792052bb0f9dbedde7f8915544c106b49abfef622131b2c15"
   },
   "build/mixed/tailwind": {
-    "version": "agent.system.v17+build.v11+fragments.v8",
-    "length": 24702,
-    "sha256": "d107a27df8a7db73c72ef665650508dbea44465438cf57ad4173afa5f1215ca2"
+    "version": "agent.system.v18+build.v12+fragments.v9",
+    "length": 24413,
+    "sha256": "ac6eaadc1cdf9b47dafef7c1ed7e3e2346681fd9cfa217e1154e9adf184f4b2a"
   },
   "first-build/website/css": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 11115,
-    "sha256": "4e64bed4c74abe8a4934f38df88cc1c51ba51fcfff41af795f19a890ea405390"
+    "version": "first-build.v4+fragments.v9",
+    "length": 11093,
+    "sha256": "8bd14c3cd1c29de058fc4645b49c21c2a0694383ee2012a852edb6ca0e9d3427"
   },
   "first-build/website/tailwind": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 14184,
-    "sha256": "6925c4808c2f416feb2ca4f65efac1f3cd5f05f1753af900a3ec670bac0b70ce"
+    "version": "first-build.v4+fragments.v9",
+    "length": 14162,
+    "sha256": "0fee82cc9fd847a5fa7afd908bf27515b27f7d7bce766b54520d1658d923b2c3"
   },
   "first-build/store/css": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 8200,
-    "sha256": "ff218ba7f4ebfe0811d4c62fed2ca9208f83790f288bab4bb0d7b1ea1bb26e36"
+    "version": "first-build.v4+fragments.v9",
+    "length": 8178,
+    "sha256": "dad2d1562bae6ce4333070eb0cf2937a12d1e6cbd3073dcc395a22efd2a7288c"
   },
   "first-build/store/tailwind": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 11269,
-    "sha256": "d84a1438ec75c42d70806108464146f735b49b219f256d1dfcff63fe64b76690"
+    "version": "first-build.v4+fragments.v9",
+    "length": 11247,
+    "sha256": "ae8608289c6506fde0926069ed32976d9729fa82bc24c7619b16dc2fa978e3d2"
   },
   "first-build/app/css": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 11008,
-    "sha256": "ebdfa80903b5805f6daa8d058c9cb6da9833fb517502a77821fc4a815ad8b21b"
+    "version": "first-build.v4+fragments.v9",
+    "length": 10986,
+    "sha256": "6c139158065245d1c704fbc61a2ed1e788a1e63bc5fd325768720913d31b2a1f"
   },
   "first-build/app/tailwind": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 14077,
-    "sha256": "622082d1039836f7a3816f6d5484c088679063fdebff24872b2bbdeecc89608b"
+    "version": "first-build.v4+fragments.v9",
+    "length": 14055,
+    "sha256": "494cdcecc35e3bbcc812ed260e9ef78ada41137ba2dc7619d483f7b74ddbb391"
   },
   "first-build/mixed/css": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 12288,
-    "sha256": "ad56e26610e526c4ecd40b6444e4f30d27a3bb9724ce34d8e82fbf1f3cf43ea4"
+    "version": "first-build.v4+fragments.v9",
+    "length": 12266,
+    "sha256": "1529a229341faa52b4ea3850d510020ea2db143dccb166471daec33767c033fb"
   },
   "first-build/mixed/tailwind": {
-    "version": "first-build.v3+fragments.v8",
-    "length": 15357,
-    "sha256": "b96438adfe15989a30b01384fecec770c3874617fb67987a99731bddd096a585"
+    "version": "first-build.v4+fragments.v9",
+    "length": 15335,
+    "sha256": "d05bd524b834f046538b7542491b7d495d30e4e8bbd5f8d5c93a39ee72a17b82"
   },
   "app-reference": {
     "version": "-",
-    "length": 13399,
-    "sha256": "447d9c016e9f45023cdd6dc76f4df75821e0ca5bb0d72c5f3bbac4d41a165cd1"
+    "length": 13397,
+    "sha256": "eac963187a6e123acdeef00ae6afbf5577e8b2382bc871cfd7633ddd4a64cc36"
   },
   "app-reference-sample": {
     "version": "-",

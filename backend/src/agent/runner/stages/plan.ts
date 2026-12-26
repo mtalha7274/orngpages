@@ -99,6 +99,11 @@ export function changeNotes(planned: PlannedBuild, testsApp: boolean): string[] 
     : [plannedChangeNote(planned.brief)];
 }
 
+function stepByStepNote(steps: string[]): string {
+  const items = planItems(steps);
+  return plannedStepsNote(items, checkIdOf(items));
+}
+
 /** PM3: the line above the planner's questions. */
 export function questionsIntro(count: number): string {
   return count === 1
@@ -130,6 +135,8 @@ export function firstBuildNotes(
   planned: PlannedBuild | null,
   directions: readonly [string, string],
   pack: AppliedPack | null = null,
+  /** EN14: written in one reply. EB9.4: one on the owner's Supabase is built step by step. */
+  oneReply = true,
 ): string[] {
   // BUILDER-QUALITY-PLAN BQ4.4: a site that starts from a design pack is told so, instead of two directions.
   const look = pack ? [packBuildNote(pack)] : [directionsNote(directions)];
@@ -140,7 +147,9 @@ export function firstBuildNotes(
     FIRST_BUILD_NOTE,
     ...(pack ? look : []),
     plannerBriefNote(planned.brief),
-    ...(planned.steps.length > 0 ? [firstBuildPlanNote(planned.steps)] : []),
+    ...(planned.steps.length > 0
+      ? [oneReply ? firstBuildPlanNote(planned.steps) : stepByStepNote(planned.steps)]
+      : []),
   ];
 }
 

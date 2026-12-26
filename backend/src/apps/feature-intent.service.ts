@@ -60,7 +60,7 @@ export const BUILDABLE_STORE_STATUSES: readonly FeatureStatus[] = [
 ];
 
 /** EXTERNAL-BACKEND-PLAN EB8: what an app does on our own database, sign-in and storage, and can't while they're off. */
-const NEEDS_BUILT_IN: ReadonlySet<string> = new Set([
+export const NEEDS_BUILT_IN: ReadonlySet<string> = new Set([
   'accounts',
   'data',
   'actions',

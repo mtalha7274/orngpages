@@ -3,7 +3,6 @@ import { withModelTier } from '../../ai/model-tier';
 import { type CreditAction } from '@repo/shared/plans';
 import {
   mergeProjectIntent,
-  blockedRequirements,
   requirementLabel,
   UMBRELLA_REQUIREMENT_ID,
   capabilitiesNote,
@@ -17,10 +16,13 @@ import {
   projectIntent,
   type RequirementResult,
   asksForStore,
+  activeRequirements,
+  APP_SCHEMA_PATH,
   featureBuildNote,
   type ResolvedFeature,
 } from '@repo/shared/app';
-import type { AgentUIMessage } from '@repo/shared/agent';
+import { type AgentUIMessage, BACKEND_ANSWERED_OPTION } from '@repo/shared/agent';
+import { backendModeOf } from '@repo/shared/backend';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createUIMessageStream, readUIMessageStream, type UIMessageChunk } from 'ai';
@@ -41,13 +43,21 @@ import {
   editedPaths,
   keepDraft,
 } from '../../code/tools/edit-drafts';
+import {
+  asksForSupabase,
+  needsBackend,
+  needsPayments,
+  requestBehind,
+  resumesBackend,
+} from './backend-needs';
+import { NO_BACKEND_NOTE } from '../prompts/backend-text';
 import { greetingReply, greetsOnly } from './greeting';
 import { attachedFilesBlock, attachedFilesForWords } from '../attachments/attached-files';
 import { TextAttachmentsService } from '../attachments/text-attachments.service';
 import { extractLinks } from '../../chat/links/link-reader';
 import type { AgentTool } from '../../chat/tools/agent-tool.interface';
 import { isOwnSiteCandidate, OWN_SITE_RE } from '../../chat/tools/import-site.tool';
-import { agreesToCost } from '../../chat/tools/shared/backend-cost';
+import { agreesToCost, BACKEND_COST_NO } from '../../chat/tools/shared/backend-cost';
 import { toToolMessageContent, wrapUntrusted } from '../../chat/tools/tool-executor';
 import { ToolRegistry } from '../../chat/tools/tool-registry.service';
 import { appEnv } from '../../config/app-config.module';
@@ -123,6 +133,8 @@ import { settledReply, textOf, type LanePass, type RunOutcome, writeText } from 
 import { canContinue } from './stages/shared';
 import { ProjectAccess } from '../../edition/ports';
 import type { ProjectRight } from '@repo/shared';
+import { COST_DECLINED_TEXT, RunBackend, supabaseNote } from './stages/backend';
+import { BackendChooser } from './stages/backend-choice';
 import { RunRouting } from './stages/route';
 import { RunCharging } from './stages/charge';
 import { RunPlanning, setPlanStatus } from './stages/plan';
@@ -219,6 +231,8 @@ export class AgentRunner {
     private readonly charging: RunCharging,
     private readonly planning: RunPlanning,
     private readonly requirements: RunRequirements,
+    private readonly backends: BackendChooser,
+    private readonly backendStage: RunBackend,
     private readonly context: RunContext,
     private readonly streamer: RunStreamer,
     private readonly checks: RunChecks,
@@ -404,14 +418,18 @@ export class AgentRunner {
     const followUp = plannerFollowUp(history, trigger?.id ?? null);
     // CHAT-ATTACHMENTS-PLAN FA5.6: the text files of the message the plan is for (the request itself when the owner is
     // answering the planner's questions). The turn's own context reads the trigger's files itself (FA5.1).
-    const planSourceId = followUp ? followUp.requestId : (trigger?.id ?? null);
-    const planSource = history.find((message) => message.id === planSourceId);
+    // EB9.4: once their Supabase is there, the request is what they asked before it had to come first.
+    const planSource = requestBehind(
+      history,
+      followUp ? followUp.requestId : (trigger?.id ?? null),
+    );
+    const backendResumed = resumesBackend(trigger);
     const planFiles =
       planSource && (planSource.metadata?.textFiles ?? []).length > 0
         ? await this.textAttachments.forMessage(planSource.id)
         : [];
     const requestText =
-      followUp?.request ||
+      (followUp || backendResumed ? textOf(planSource) : '') ||
       (keepRequirements && project.intakeAnswers.intent
         ? project.intakeAnswers.intent.requests.join('\n\n') ||
           project.intakeAnswers.intent.originalRequest
@@ -438,8 +456,10 @@ export class AgentRunner {
       Boolean(project.firstBuildCompletedAt) &&
       wantsMakeReal(triggerText, trigger?.metadata?.optionId) &&
       isSampleMode(await this.code.readFiles(project.id));
+    // EB9.4: "Not now" to what Supabase bills needs no model either.
+    const costDeclined = trigger?.metadata?.optionId === BACKEND_COST_NO;
     const routed =
-      unsavedAsk || makeRealAsk
+      unsavedAsk || makeRealAsk || costDeclined
         ? {
             lane: 'quick' as Lane,
             question: true,
@@ -447,7 +467,13 @@ export class AgentRunner {
             requests: [] as RouteRequest[],
             carryOver: [] as RunRequestItem[],
           }
-        : followUp || keepRequirements || implementationFollowUp || newProject
+        : followUp ||
+            keepRequirements ||
+            implementationFollowUp ||
+            newProject ||
+            backendResumed ||
+            trigger?.metadata?.optionId === BACKEND_ANSWERED_OPTION ||
+            (asksForSupabase(triggerText) && (await this.backends.possible(project)))
           ? {
               lane: 'build' as Lane,
               question: false,
@@ -464,6 +490,7 @@ export class AgentRunner {
       lane === 'quick' &&
       !unsavedAsk &&
       !makeRealAsk &&
+      !costDeclined &&
       projectIntent(triggerText).kind !== 'website'
     ) {
       lane = 'build';
@@ -552,8 +579,14 @@ export class AgentRunner {
       requestItems.some((item) => item.lane === 'build');
     /** APP-INTENT-PLAN AD3: the features this turn acts on, decided for this account (set when the build lane starts). */
     let features: ResolvedFeature[] = [];
+    /** EB9.4: a shop that takes payments on their Supabase is built there, not as an order request form. */
+    let paysThere = false;
+    const featuresNow = async (firstBuild: boolean) =>
+      (await this.requirements.featuresFor(project, triggerText, firstBuild)).filter(
+        ({ feature }) => !(paysThere && feature === 'store'),
+      );
     const addFeatureNote = async (firstBuild: boolean, notes: string[]) => {
-      features = await this.requirements.featuresFor(project, triggerText, firstBuild);
+      features = await featuresNow(firstBuild);
       const note = featureBuildNote(features, firstBuild);
       if (note) {
         notes.push(note);
@@ -676,6 +709,12 @@ export class AgentRunner {
         this.charging.writeCredits(writer, run, charge);
         return;
       }
+      if (costDeclined) {
+        writeText(writer, COST_DECLINED_TEXT);
+        await this.charging.settleCharge(run, charge, 'done');
+        this.charging.writeCredits(writer, run, charge);
+        return;
+      }
       if (newProject) {
         // R6.1: a new project's chat that opens with only "hi" gets a warm, fixed reply: no model call, no credits.
         if (greetsOnly(triggerText, trigger?.metadata)) {
@@ -715,11 +754,20 @@ export class AgentRunner {
             (p) => p.type === 'data-options' && p.data.options.some((o) => o.id === id),
           ),
         );
+      if (asksForSupabase(triggerText) && (await this.backends.possible(project))) {
+        await this.backends.takeBack(project);
+      }
       const intentNow = project.intakeAnswers.intent;
+      // EB9.4: "Build the rest now" while their Supabase is what it waits for: without the parts that need it.
+      const without =
+        !selected &&
+        isGoAheadWithout(triggerText) &&
+        (await this.backends.choose(project).then((now) => now.tools && !now.connected));
       // The option, or the same go-ahead typed ("Build the rest now", as the kept-request reply tells them to).
       const approveAlternative = Boolean(
         intentNow &&
-        ((selected === alternativeOptionId(intentNow) && offered(selected)) ||
+        (without ||
+          (selected === alternativeOptionId(intentNow) && offered(selected)) ||
           (!selected &&
             isGoAheadWithout(triggerText) &&
             (intentNow.keptRequirementsFor || offered(alternativeOptionId(intentNow))))),
@@ -729,7 +777,12 @@ export class AgentRunner {
       // original request (requirements kept until their capabilities came, "continue building", answers to the
       // planner's questions), answer for everything asked (null).
       const earlierRequirements =
-        newProject || firstBuildPending || keepRequirements || implementationFollowUp || followUp
+        newProject ||
+        firstBuildPending ||
+        keepRequirements ||
+        implementationFollowUp ||
+        followUp ||
+        backendResumed
           ? null
           : new Set((project.intakeAnswers.intent?.requirements ?? []).map((r) => r.id));
       // BUILDER-ENHANCEMENTS EN15: only a message with feature words (a store, bookings, sign-in, a database…) is
@@ -737,13 +790,7 @@ export class AgentRunner {
       const assessRequest = async (request: string) => {
         if (!asksForFeature(request)) return;
         const candidate = mergeProjectIntent(project.intakeAnswers.intent, request);
-        if (
-          blockedRequirements(
-            candidate,
-            await this.intent.availableCapabilities(project.userId, project),
-          ).length
-        )
-          return;
+        if ((await this.backends.blocked(project, candidate, { request })).missing.length) return;
         await this.requirements.assessRequest(
           run,
           session,
@@ -789,11 +836,12 @@ export class AgentRunner {
         (!asking() || isChangeRequest(triggerText) || capabilityStatusQuestion) &&
         (await this.requirements.guardRequestedBehavior(
           project,
-          keepRequirements ? '' : requestText,
+          keepRequirements || backendResumed ? '' : requestText,
           state,
           writer,
           approveAlternative,
           keepRequirements,
+          without,
         ))
       ) {
         const available = await this.intent.availableCapabilities(project.userId, project);
@@ -868,6 +916,35 @@ export class AgentRunner {
         this.charging.writeCredits(writer, run, charge);
         return;
       }
+      // EB9.4: where the project's sign-in, data and server work live, and their Supabase made before anything is built
+      // on it.
+      const backend = await this.backends.choose(project, undefined, requestText);
+      const needsNow = (
+        project.intakeAnswers.intent ? activeRequirements(project.intakeAnswers.intent) : []
+      ).filter((r) => needsBackend(r) && !earlierRequirements?.has(r.id));
+      if (
+        lane === 'build' &&
+        backend.tools &&
+        (needsNow.length > 0 || asksForSupabase(requestText)) &&
+        !(await this.backendStage.prepare({
+          runId: run.id,
+          env,
+          writer,
+          tools: toolList,
+          needs: needsNow,
+        }))
+      ) {
+        await this.charging.settleCharge(run, charge, 'done');
+        this.charging.writeCredits(writer, run, charge);
+        return;
+      }
+      const onSupabase = backend.kind === 'supabase';
+      paysThere =
+        backend.tools &&
+        Boolean(
+          project.intakeAnswers.intent &&
+          activeRequirements(project.intakeAnswers.intent).some(needsPayments),
+        );
       const notes = await this.prelude(run, trigger, triggerText, toolList, env);
       const runtimeEnabled = this.config.get('core').INTERACTIVE_APPS_ENABLED;
       notes.push(runtimeEnabled ? 'Interactive apps enabled.' : 'Interactive apps disabled.');
@@ -875,10 +952,15 @@ export class AgentRunner {
       // page check: told that step was "done for you afterwards", the dating-app build (2026-10-16) never tested.
       const testsApp = () =>
         runtimeEnabled &&
+        // The test members and their records are our own backend's.
+        !onSupabase &&
         Boolean(project.intakeAnswers.intent && project.intakeAnswers.intent.kind !== 'website');
       // BUILDER-ENHANCEMENTS EN15: the app tools, the capabilities note and the backend reference only for a project
       // with data or asking for it.
-      const appTools = usesAppData(project, await this.code.readFiles(project.id), triggerText);
+      const filesNow = await this.code.readFiles(project.id);
+      const appTools = usesAppData(project, filesNow, triggerText);
+      // EB9.4: with our own backend off, only lists the project already has are left of it.
+      const ownData = backend.kind === 'built-in' || filesNow.has(APP_SCHEMA_PATH);
       // CAPABILITIES-PLAN CB3: what exists, what's on, and enable_capability for the rest.
       const capabilityNote = appTools
         ? capabilitiesNote(
@@ -888,6 +970,11 @@ export class AgentRunner {
         : null;
       if (capabilityNote) {
         notes.push(capabilityNote);
+      }
+      if (backend.tools && backendModeOf(filesNow) === 'supabase') {
+        notes.push(supabaseNote(backendResumed ? requestText : null));
+      } else if (backend.kind === 'none' && appTools) {
+        notes.push(NO_BACKEND_NOTE);
       }
       // An unfinished first build's draft and plan, from the run before (FirstBuildCarry).
       const carry =
@@ -940,7 +1027,7 @@ export class AgentRunner {
         !carry &&
         (await this.checks.stillStarter(project.id, await this.code.readFiles(project.id)))
       ) {
-        pack = await this.designPack.apply(run, project, chosen.pack, lookRequest);
+        pack = await this.designPack.apply(run, project, chosen.pack, lookRequest, onSupabase);
       }
       const plannerOn = aiConfig.AI_PLANNER && !aiConfig.AI_FAKE_MODEL;
       // PLAN-MODE-PLAN PM2: a big request on a built project (a store, a new kind of data, a redesign, several pieces
@@ -976,7 +1063,7 @@ export class AgentRunner {
         // fix/store-intent: the planner reads the feature note the build gets (it's added to `notes` after the plan),
         // so the plan the owner reads never promises a cart or checkout that the order request form replaces.
         const firstBuild = charge.firstBuild || firstBuildPending;
-        const planFeatures = await this.requirements.featuresFor(project, triggerText, firstBuild);
+        const planFeatures = await featuresNow(firstBuild);
         const featureNote = featureBuildNote(planFeatures, firstBuild);
         plannerBrief = this.planning.plan(
           run,
@@ -988,7 +1075,12 @@ export class AgentRunner {
               ...(featureNote ? [featureNote] : []),
               // The planner has no context builder: the owner's requirements go in its notes.
               ...(project.intakeAnswers.intent
-                ? [intentBlock(project.intakeAnswers.intent, runtimeEnabled)]
+                ? [
+                    intentBlock(
+                      project.intakeAnswers.intent,
+                      !runtimeEnabled ? 'off' : backend.kind === 'none' ? 'browser' : backend.kind,
+                    ),
+                  ]
                 : []),
             ],
             directions,
@@ -1004,8 +1096,9 @@ export class AgentRunner {
               : null,
             // K1: an app that starts (or still runs) on sample data plans screens and sample rows, no backend steps.
             sample: neverBuilt
-              ? startsOnSampleData(projectKind(project), planFeatures, runtimeEnabled)
+              ? startsOnSamples(planFeatures)
               : isSampleMode(await this.code.readFiles(project.id)),
+            backend: backend.kind,
           },
           state,
           controller.signal,
@@ -1088,6 +1181,10 @@ export class AgentRunner {
         }
         return planned;
       };
+      // K1: an app starts on sample data only where our own backend makes it real afterwards.
+      const startsOnSamples = (found: readonly ResolvedFeature[]) =>
+        backend.kind === 'built-in' &&
+        startsOnSampleData(projectKind(project), found, runtimeEnabled);
       /** BUILDER-ENHANCEMENTS EN14: a never-built project's first build is written in one reply. */
       let oneReply = false;
       /** K1/K2: that first build is an app's screens and sample data (the app runs on sample data). */
@@ -1098,7 +1195,8 @@ export class AgentRunner {
           const planned = await awaitPlan();
           if (!planAsked) {
             // A project marked built (imported, or made from sections) keeps the step-by-step agent.
-            oneReply = !project.firstBuildCompletedAt;
+            // EB9.4: nor one on their Supabase, whose tables and functions come before the screens that use them.
+            oneReply = !project.firstBuildCompletedAt && !onSupabase;
             catalog = planned?.catalog ?? null;
             if (oneReply) {
               // Capabilities turn on with the save that uses them; the one-reply build has no switch for them.
@@ -1108,7 +1206,7 @@ export class AgentRunner {
               // Its prompt is first-build.v3, not the build lane's.
               await this.runs.update(run.id, { promptVersion: promptVersionFor('build', true) });
             }
-            notes.push(...firstBuildNotes(planned, directions, pack));
+            notes.push(...firstBuildNotes(planned, directions, pack, oneReply));
           }
         } else if (carry?.planned && carry.planned.steps.length > 0) {
           // Code exists but the first build isn't finished: carry on with its plan (the run before was cut short
@@ -1127,7 +1225,7 @@ export class AgentRunner {
           await addFeatureNote(true, notes);
           // BUILDER-ENHANCEMENTS K2: an app's first build is screens plus sample data: the app goes on sample data
           // before the write, so its save works out the schema from the seed and the screens.
-          if (oneReply && startsOnSampleData(projectKind(project), features, runtimeEnabled)) {
+          if (oneReply && startsOnSamples(features)) {
             sampleFirstBuild = await this.sampleMode.start(run, project);
           }
           // EN11: the store is set up by code (pages, the planner's sample products with photos), not by the model.
@@ -1161,6 +1259,8 @@ export class AgentRunner {
         notes,
         toolList,
         appTools,
+        ownData,
+        supabase: backend.tools && (lane === 'build' || backend.connected),
         lane,
         question: routed.question,
         resolved,
@@ -1195,6 +1295,7 @@ export class AgentRunner {
         if (
           !seedLoaded &&
           savedNow &&
+          backend.kind === 'built-in' &&
           buildKindOf(projectKind(project)) === 'app' &&
           !controller.signal.aborted
         ) {

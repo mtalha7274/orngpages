@@ -11,6 +11,7 @@ import { AiModule } from '../ai/ai.module';
 import { AssetsModule } from '../assets/assets.module';
 import { ChatToolsModule } from '../chat/chat-tools.module';
 import { CodeModule } from '../code/code.module';
+import { SupabaseModule } from '../integrations/supabase/supabase.module';
 import { PublishingModule } from '../publishing/publishing.module';
 import { EntitlementModule } from '../plans/entitlement.module';
 import {
@@ -60,6 +61,8 @@ import { SessionTitleService } from './sessions/session-title.service';
     AppProbeModule,
     FeatureIntentModule,
     ProjectCapabilitiesModule,
+    // EB9.4: a project's own Supabase, asked for and made before the agent builds on it.
+    SupabaseModule,
     // K4: "Set up and publish" publishes once the app is made real (already in the worker through ChatToolsModule).
     PublishingModule,
     EntitlementModule,

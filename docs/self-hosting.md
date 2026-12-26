@@ -128,7 +128,7 @@ two tabs, Your AI and AI chat.
 ## Your own backend on Supabase
 
 A project can keep its app's data, sign-in, uploaded files and server functions in your own
-[Supabase](https://supabase.com) account instead of the built-in database. Your connected AI builds it there: tables
+[Supabase](https://supabase.com) account instead of the built-in database. Your connected AI, or the AI chat, builds it there: tables
 with access rules, functions for payments or nightly jobs, sign-in by email or Google. You approve
 your Supabase account once; the AI makes the Supabase project and works on its own from there. Each change is checked
 first, and only one that deletes data you already have, or opens it to everyone, waits for your yes on the project's
@@ -147,7 +147,8 @@ Supabase page. It's off until you set it up:
 
 2. Save its client ID and secret on the Keys page, under Supabase.
 3. Turn on **Supabase backend** in the admin's Features.
-4. Open a project's **Integrations**, then Supabase, and press **Connect Supabase**, or ask your connected AI to.
+4. Open a project's **Integrations**, then Supabase, and press **Connect Supabase**, or ask your connected AI or the
+   AI chat to.
 
 Good to know:
 

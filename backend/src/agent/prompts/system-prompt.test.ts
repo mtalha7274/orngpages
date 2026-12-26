@@ -2,11 +2,14 @@ import { createHash } from 'node:crypto';
 import { BACKEND_CONFIG_PATH, backendConfigFile } from '@repo/shared/backend';
 import { describe, expect, it } from 'vitest';
 import { LANES } from '../runner/lanes';
+import { PLANNER_PROMPT_VERSION } from '../runner/planner';
 import { appReferenceSampleText, appReferenceText } from '../../code/app-reference';
-import { SUPABASE_PROJECT_NOTE, usesAppData } from './fragments';
+import { NO_BACKEND_NOTE, supabaseText } from './backend-text';
+import { hasStore, projectKind, usesAppData } from './fragments';
 import {
   installFactsText,
   loadFirstBuildPrompt,
+  loadPrompt,
   loadSystemPrompt,
   promptVersionFor,
 } from './system-prompt';
@@ -76,6 +79,8 @@ describe('lane prompts', () => {
     // people the preview opens with), which replace the first build's add_records step; the efficient-setup line
     // shrank to make room.
     expect(appReferenceText().length).toBeLessThanOrEqual(13_400);
+    // EB9.4: without the retired store's islands.
+    expect(appReferenceText({ store: false }).length).toBeLessThanOrEqual(12_000);
   });
 
   it('keeps the form rule for business websites only, and tells a store about AddToCart and ShopSearch (EN16, EN18)', () => {
@@ -144,18 +149,74 @@ describe('lane prompts', () => {
 
 const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 
-describe('a project on its owner’s Supabase (EXTERNAL-BACKEND-PLAN EB3.1, EB0.10)', () => {
+describe('the retired store (STORE-REMOVAL-PLAN SX1, EB9.4)', () => {
+  const every = [
+    ...(['quick', 'build'] as const).flatMap((lane) =>
+      (['website', 'app', 'mixed'] as const).map((kind) => loadSystemPrompt(lane, kind)),
+    ),
+    ...(['website', 'app', 'mixed'] as const).map((kind) => loadFirstBuildPrompt(kind)),
+    loadPrompt(PLANNER_PROMPT_VERSION),
+    appReferenceText({ store: false }),
+  ];
+
+  it('is in no prompt of a project without one', () => {
+    for (const text of every)
+      expect(text).not.toMatch(
+        /AddToCart|ShopSearch|<Checkout|Add to cart|Settings → Store|catalog/,
+      );
+  });
+
+  it('keeps its brief and islands where there is one', () => {
+    const asked = {
+      intakeAnswers: {
+        intent: {
+          kind: 'website',
+          productFirst: true,
+          requirements: [{ id: 'shop', capabilities: ['store'] }],
+        },
+      },
+    } as never;
+    expect(projectKind(asked)).toBe('website');
+    const has = { ...(asked as object), capabilities: ['database', 'store'] } as never;
+    expect(projectKind(has)).toBe('store');
+    expect(hasStore(has)).toBe(true);
+    expect(appReferenceText({ store: true })).toContain('<CartButton />');
+  });
+
+  it('no longer calls visitor numbers and team accounts unavailable', () => {
+    const line = /\*\*Not available yet:\*\*[^.]*\./.exec(loadSystemPrompt('quick'))![0];
+    expect(line).not.toMatch(/analytics|team/);
+  });
+});
+
+describe('a project on its owner’s Supabase (EXTERNAL-BACKEND-PLAN EB3.1, EB9.4)', () => {
   const marker = [
     BACKEND_CONFIG_PATH,
     backendConfigFile('abcdefghijklmnopqrst', `sb_publishable_${'0a'.repeat(8)}`),
   ] as const;
   const app = { intakeAnswers: { intent: { kind: 'app' } }, capabilities: [] } as never;
 
-  it('gets the note instead of the built-in backend reference', () => {
+  it('gets what the turn may do there instead of the built-in backend reference', () => {
     expect(usesAppData(app, new Map())).toBe(true);
     expect(usesAppData(app, new Map([marker]))).toBe(false);
     expect(usesAppData(app, new Map([marker, ['app/schema.json', '{}']]))).toBe(true);
-    expect(SUPABASE_PROJECT_NOTE).toContain('connected AI app');
+  });
+
+  it('says what the turn’s tools can do, and never that the chat can’t', () => {
+    const build = supabaseText({ get_backend: 1, create_backend: 1 });
+    expect(build).toContain('change_database');
+    expect(build).not.toMatch(/ownerHint|connectUrl|run_check|take_screenshot|test_app/);
+    const quick = supabaseText({ get_backend: 1 });
+    expect(quick).toContain('switch_to_build');
+    expect(quick.length).toBeLessThanOrEqual(1_400);
+    const pages = supabaseText({});
+    expect(pages).toContain("can't be changed from here at the moment");
+    for (const text of [build, quick, pages, NO_BACKEND_NOTE]) {
+      expect(text).not.toContain('connected AI app');
+      expect(text).not.toContain('—');
+    }
+    // Longer than ours (13,400): it carries the samples the gate checks. Raise it only for a reason.
+    expect(build.length).toBeLessThanOrEqual(15_500);
   });
 
   it('changes nothing in what built-in projects are told', () => {
@@ -167,9 +228,9 @@ describe('a project on its owner’s Supabase (EXTERNAL-BACKEND-PLAN EB3.1, EB0.
       sample: digest(appReferenceSampleText()),
     }).toMatchInlineSnapshot(`
       {
-        "build": "59ab0323d887c524",
-        "quick": "1a05b164655ea350",
-        "reference": "447d9c016e9f4502",
+        "build": "c4e5927131474ef4",
+        "quick": "092f92025166831c",
+        "reference": "eac963187a6e123a",
         "sample": "fa5a9c1b253f1c3d",
       }
     `);

@@ -9,7 +9,6 @@ import {
   firstMessageFeatures,
   leftOutRequirementIds,
   mergeProjectIntent,
-  blockedRequirements,
   alternativeOptionId,
   requirementLabel,
   requirementsRevision,
@@ -43,6 +42,7 @@ import { CodeStoreService } from '../../../code/code-store.service';
 import { supportEmailOf } from '../../../mail/templates/notification-emails';
 import { type AgentWriter, type RunToolState, withinCostBudget } from '../../tools/ai-sdk-adapter';
 import { callNewProjectAssessment, callRequirementAssessment } from '../requirements-call';
+import { BackendChooser } from './backend-choice';
 import { writeText } from './shared';
 import { RunUsage } from './usage';
 
@@ -117,6 +117,7 @@ export class RunRequirements {
     private readonly intent: FeatureIntentService,
     private readonly runUsage: RunUsage,
     private readonly storeContract: StoreContractService,
+    private readonly backends: BackendChooser,
   ) {}
 
   /**
@@ -259,6 +260,8 @@ export class RunRequirements {
     writer: AgentWriter,
     approve = false,
     keep = false,
+    /** EB9.4: the owner goes on without a Supabase, so without what needs it. */
+    withoutBackend = false,
   ): Promise<boolean> {
     let intent = project.intakeAnswers.intent;
     if (intent)
@@ -270,8 +273,9 @@ export class RunRequirements {
       intent = mergeProjectIntent(intent, request);
     if (!intent) return false;
     // The store counts once the resolver can build it (store, store with ordering paused, or an order request form).
-    const capabilities = await this.intent.availableCapabilities(project.userId, project);
-    const skipped = blockedRequirements(intent, capabilities);
+    // EB9.4: and what needs a backend counts where the owner's Supabase can hold it.
+    const reach = { request, without: withoutBackend };
+    const { capabilities, missing: skipped } = await this.backends.blocked(project, intent, reach);
     if (approve && skipped.length)
       intent = {
         ...intent,
@@ -293,7 +297,7 @@ export class RunRequirements {
       intent = { ...intent, keptRequirementIds: skipped.map((r) => r.id) };
     project.intakeAnswers = { ...project.intakeAnswers, intent };
     await this.projects.update(project.id, { intakeAnswers: project.intakeAnswers });
-    const blocked = blockedRequirements(intent, capabilities);
+    const { missing: blocked } = await this.backends.blocked(project, intent, reach);
     // On a built project, what the owner kept and waits for stays saved but never stops a later, unrelated request
     // (a privacy page while a feature waits); only the explicit "keep" answer gets the saved reply. Before the first
     // build the kept request is all there is, so every message gets the saved reply rather than a build without it.
@@ -344,6 +348,12 @@ export class RunRequirements {
       },
     });
     return true;
+  }
+
+  /** EB9.4: what was asked needs the owner's Supabase, and it isn't there yet. */
+  async waitsForSupabase(project: ProjectEntity): Promise<boolean> {
+    const { tools, connected } = await this.backends.choose(project);
+    return tools && !connected;
   }
 
   /** CL4.1: `earlier` (the requirements before this turn) are left out: a later turn answers for its own. */

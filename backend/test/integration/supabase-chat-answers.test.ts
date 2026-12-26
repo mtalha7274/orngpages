@@ -139,6 +139,12 @@ describe('the owner’s part for the chat’s work (EB9.3)', () => {
   it('goes on once Supabase is connected, when that’s what the chat waits for', async () => {
     await world.db.getRepository(ProjectBackendEntity).deleteAll();
     await world.db.getRepository(SupabaseConnectionEntity).deleteAll();
+    // The turn that goes on may make the project: ready as soon as it's asked about.
+    world.fake.before = () => {
+      for (const row of world.fake.projects.values()) {
+        Object.assign(row, { status: 'ACTIVE_HEALTHY', healthy: true });
+      }
+    };
     await reply({ kind: 'connect' });
     await approve();
     expect(await sent()).toMatchObject([

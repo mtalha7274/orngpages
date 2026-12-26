@@ -129,18 +129,17 @@ EN15; it was 19):
    written, 3–5 implementation steps plus a check shown as a checklist, and the developer brief, around the design
    pack the site starts from (or, with packs off, choosing between two design directions picked at random). When the message doesn't say what the project is for, or an answer would
    change what gets built and no default is safe, it asks 1–3 questions instead (shown in place of the message
-   field), and the reply goes back to the planner. A store is never asked how customers pay (EN15.D1): it opens on
-   cash on delivery and bank transfer, and the reply offers card payments. For a new store the planner also writes the
-   sample catalog (2 or 3 categories, 8 to 12 products with typical local prices) as JSON. **Plan mode
-   (PLAN-MODE-PLAN):** the planner knows how the
-   platform's backend works (tables, rules, the store, secrets), so the plan includes the data. Big requests on a
-   built project (a store, a new kind of data, a redesign, several pieces of build work) are planned the same way,
+   field), and the reply goes back to the planner. Selling online is planned as pages and an order request
+   form (there's no store any more). **Plan mode (PLAN-MODE-PLAN):** the planner knows how the project's backend works
+   (tables, rules, secrets; the owner's Supabase, or none), so the plan includes the data. Big requests on a
+   built project (a new kind of data, a redesign, several pieces of build work) are planned the same way,
    as a change on top of what's there.
-6. **The store, set up by code (EN11, `stages/store-setup.ts`):** for a store, code runs `add_feature` (the shop as
+6. **The store, set up by code (EN11, `stages/store-setup.ts`):** only for a project that already has a store (new ones
+   get the order request form): code runs `add_feature` (the shop as
    the home page, product pages, cart, checkout, order, the cart button, prices in the business's currency) and saves
    the planner's sample products with `add_records`, each with its own Pexels photo. The owner sees these steps; there
    is no model call.
-7. **The build (build model), in one reply (EN14):** a small prompt of its own (`first-build.v3.md` plus the design
+7. **The build (build model), in one reply (EN14):** a small prompt of its own (`first-build.v4.md` plus the design
    brief), every file as code left it, and a short tool list. The model writes its message to the owner, then every
    file in one `write_files`; the call ends once the build gate saves it. A refused write gets one repair on the same,
    cached conversation (the rest is kept as a draft). An app's write carries its sample data too, `app/seed.json`
@@ -197,7 +196,7 @@ EN15; it was 19):
    server, and a small "Demo" note says so. Last comes the details form, made by
    code from the brief's "Owner facts" (phone, hours, address, delivery area, socials the settings don't have yet,
    plus bank details for a new store), not by a model call (`ownerFactsForm`). The run records its prompt as
-   `first-build.v3`. Without the planner (off, failed or
+   `first-build.v4`. Without the planner (off, failed or
    over 90 s) the build works from the owner's message and the two design directions. A first build that resumes from
    saved code (the run before was cut short) works step by step in the build lane instead.
    - the prompt shows exactly how each site-kit component is used (`code/kit-reference.ts`), and common mistakes
@@ -228,6 +227,30 @@ There are four ways it involves the owner:
 | **Options card** (`present_options`) | A question with up to 5 choices (7 if several can apply) and optional free text. It ends the turn, and the answer becomes the next message. Used only when the owner asks for options or the answer really is theirs to give. |
 | **Details form** (`request_details`) | A short form for facts only the owner knows (phone, email, address, opening hours, socials, prices): typed fields, prefilled with what's saved, Save and Skip. It ends the turn. Save checks each value by type and stores business details in the site settings with no AI call; then one chat-lane turn puts them on the page, reading the values as data. Next steps for these facts on Home open the form directly. No password, key or card fields exist. |
 | **Confirmation card** | Publishing and removing a section or page pause the run until the owner approves. |
+
+## An app on the owner's own Supabase (EXTERNAL-BACKEND-PLAN EB9)
+
+The AI chat works on an owner's Supabase with the same eight tools as their connected AI, and the same checks: one
+implementation each (`backend/src/chat/tools/shared`). Where an app's data lives is decided by code, once a turn
+(`stages/backend-choice.ts`):
+
+| Built-in database | Supabase | What a request that needs accounts, saved data or uploads gets |
+|---|---|---|
+| on | off | the built-in one |
+| on | on | the built-in one; Supabase when the owner names it, or for what only it does (card payments, text messages, scheduled jobs) |
+| off | on | Supabase |
+| off | off | a plain answer that this can't be made here, and the rest built without it |
+
+- **Before anything is planned or built**, code makes sure the Supabase project is there (`stages/backend.ts`): it shows
+  **Connect Supabase**, asks about what Supabase bills, or waits while the project starts. No model call, no credits.
+  Once the owner has done their part, the work goes on by itself with their first request; they never type it again.
+- **The first build** goes step by step in the build lane: tables with their access rules, then functions, then the
+  screens. There is no sample data, no "Make it real" and no check that signs in as a test member: those are the
+  built-in backend's.
+- **Deleting data that's there, or opening it to everyone, waits for the owner's yes** on the card (or the Supabase
+  page). The yes comes from their signed-in browser; a typed "yes", or the model, can't give it.
+- What the database, the logs and visitors wrote reaches the model marked as data, never as instructions.
+- The chat lane only looks (`get_backend`, `query_database`, `get_backend_logs`); changes are the build lane's.
 
 ## Later edits ("make the button green")
 

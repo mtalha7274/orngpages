@@ -181,6 +181,55 @@ export const APP_LANE_TOOLS: Partial<Record<Lane, readonly string[]>> = {
   quick: CHAT_APP_TOOLS,
 };
 
+/** EXTERNAL-BACKEND-PLAN EB9.4: the app tools that don't work on our own database: all that's left of them on a project
+ * without one. */
+export const PLATFORM_APP_TOOLS = [
+  'enable_capability',
+  'create_ai_key',
+  'find_usages',
+  'list_secrets',
+  'request_secret',
+  'search_files',
+] as const;
+
+/** EB9.4: on a project whose backend is its owner's Supabase: all of it where things are built, and a look at it (never a
+ * change) for questions and small edits. */
+export const BACKEND_LANE_TOOLS: Record<Lane, readonly string[]> = {
+  build: [
+    'get_backend',
+    'create_backend',
+    'change_database',
+    'query_database',
+    'deploy_function',
+    'get_backend_logs',
+    'set_up_sign_in',
+    'add_owner_steps',
+  ],
+  quick: ['get_backend', 'query_database', 'get_backend_logs', 'add_owner_steps'],
+};
+
+export interface LaneToolsFor {
+  /** EN15: the project has data or asks for it. */
+  appTools: boolean;
+  /** Our own database, sign-in and files are what it works on, or its owner's lists are there (`app/schema.json`). */
+  ownData: boolean;
+  /** Its owner's Supabase, which the chat may use. */
+  supabase: boolean;
+}
+
+/** The tools a lane gives the model: the same list on every turn of a project that stays what it is. */
+export function laneTools(lane: Lane, { appTools, ownData, supabase }: LaneToolsFor): Set<string> {
+  const app = APP_LANE_TOOLS[lane] ?? [];
+  return new Set([
+    ...LANES[lane].tools,
+    ...(appTools && ownData ? app : []),
+    ...((appTools && !ownData) || supabase
+      ? PLATFORM_APP_TOOLS.filter((name) => app.includes(name))
+      : []),
+    ...(supabase ? BACKEND_LANE_TOOLS[lane] : []),
+  ]);
+}
+
 /** A rebuild, a new page or section, or "make it better": design work. */
 /** After "the whole site": not when the rest of the sentence is only about colours or fonts. */
 const NOT_JUST_STYLE =

@@ -36,6 +36,13 @@ describe('the Supabase guide (EB4.8)', () => {
     expect(supabaseGuide()).toContain(code);
   });
 
+  it('is the same for our own chat, in its own words (EB9.4)', () => {
+    const chat = supabaseGuide(true, true);
+    for (const sample of [SAMPLE_TABLES, SAMPLE_STAFF, SAMPLE_FILES, SAMPLE_WEBHOOK])
+      expect(chat).toContain(sample);
+    expect(chat).toContain('a card in this chat');
+  });
+
   it('never names our own data hooks', () => {
     expect(supabaseGuide()).not.toMatch(/useQuery|useMutation|useAuth|app\/auth\.json/);
   });

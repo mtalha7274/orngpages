@@ -20,6 +20,7 @@ import {
   renderPack,
   storePack,
 } from '../../../code/packs';
+import { signInOnSupabase } from '../../../code/packs/supabase-sign-in';
 import { AppConfigService } from '../../../config/app-config.service';
 import {
   type AgentRunEntity,
@@ -125,6 +126,8 @@ export class RunDesignPack {
     project: ProjectEntity,
     pack: DesignPack,
     request: LookRequest,
+    /** EB9.4: the app's people sign in on its owner's Supabase. */
+    onSupabase = false,
   ): Promise<AppliedPack | null> {
     try {
       const recipe = pack.kind === 'website' ? recipeFor(request.text, request.store) : null;
@@ -139,6 +142,7 @@ export class RunDesignPack {
         photos,
         ...(composed ? { files: Object.fromEntries(composed.files) } : {}),
       });
+      if (onSupabase && pack.kind === 'app') signInOnSupabase(files);
       const current = await this.code.readFiles(project.id);
       // BUILDER-ENHANCEMENTS J10: an app pack brings components, and a calm starter Home only over an empty one
       // (`<></>`), so a saved app never renders blank; the build writes its screens over it.

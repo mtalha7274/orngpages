@@ -28,7 +28,7 @@ import {
   isChangeRequest,
   planContinueNudge,
 } from '../guardrails';
-import { CHAT_STEP_ALLOWANCE_MS, APP_LANE_TOOLS, LANES, type Lane } from '../lanes';
+import { CHAT_STEP_ALLOWANCE_MS, LANES, laneTools, type Lane } from '../lanes';
 import { FIRST_BUILD_POLICY } from '../first-build-policy';
 import { canContinue, type LanePass, hasBudget, pendingItems } from './shared';
 import {
@@ -82,6 +82,9 @@ export interface LaneTurn {
   toolList: readonly AgentTool[];
   /** EN15: the app tools are on: an account with app features whose project has data or asks for it. */
   appTools: boolean;
+  /** EB9.4: what those tools and the prompt work on (`laneTools`). */
+  ownData: boolean;
+  supabase: boolean;
   lane: Lane;
   /** A question in the chat lane: answered, never nudged into an edit. */
   question: boolean;
@@ -232,7 +235,6 @@ export class RunBuildLoop {
       triggerText,
       notes,
       toolList,
-      appTools,
       lane,
       resolved,
       plannedBuild,
@@ -292,12 +294,9 @@ export class RunBuildLoop {
       ),
       compactAt: aiConfig.AI_COMPACT_AT,
     };
+    const offered = laneTools(lane, turn);
     const tools = toAiSdkTools(
-      toolList.filter(
-        (tool) =>
-          laneConfig.tools.includes(tool.name) ||
-          (appTools && (APP_LANE_TOOLS[lane] ?? []).includes(tool.name)),
-      ),
+      toolList.filter((tool) => offered.has(tool.name)),
       env,
     );
 
