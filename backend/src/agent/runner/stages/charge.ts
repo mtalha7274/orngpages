@@ -146,6 +146,10 @@ export class RunCharging {
     state: RunToolState,
   ): Promise<'more' | 'empty'> {
     const before = charge.heldMicros;
+    // The watchdog took this run for dead and gave its hold back: nothing more is held for it.
+    if (!(await this.runs.existsBy({ id: run.id, creditStatus: 'pending' }))) {
+      return 'empty';
+    }
     charge.heldMicros = await this.credits.extendHold(
       run.userId,
       run.id,
@@ -193,11 +197,15 @@ export class RunCharging {
     charge.chargedMicros = settled.chargedMicros;
     charge.balance = settled.balance;
     charge.status = end === 'failed' ? 'not_charged' : 'charged';
-    await this.runs.update(run.id, {
-      creditStatus: charge.status,
-      chargedMicros: settled.chargedMicros,
-      overflowMicros: settled.overflowMicros,
-    });
+    // Not over a run the watchdog settled first (`RunHolds`).
+    await this.runs.update(
+      { id: run.id, creditStatus: 'pending' },
+      {
+        creditStatus: charge.status,
+        chargedMicros: settled.chargedMicros,
+        overflowMicros: settled.overflowMicros,
+      },
+    );
   }
 
   /** Z4.4: what the run used, once it's settled ("This used 0.4 credits"). Nothing shows while it runs (Z0.8). Same

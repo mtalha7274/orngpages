@@ -17,6 +17,7 @@ import type { PendingApproval } from '../../database/entities';
 import { approvalCard, approvalKindFor, isSectionMutation } from './approval-policy';
 import { toModelSchema } from './model-schema';
 import { lockedRefusalPath } from './locked-refusals';
+import { callInTurn } from './tool-calls';
 import { type Lane, type RequestKind, SWITCH_TOOL } from '../runner/lanes';
 import { FIRST_BUILD_POLICY } from '../runner/first-build-policy';
 import { statusOnWrite, statusOnWriteResult, writeBuildStatus } from '../runner/build-status';
@@ -56,6 +57,8 @@ export interface RunToolState {
   /** B9.2.6: every call that isn't a read waits for the previous one, so changes land in the order the model
    * asked for them; reads run straight away, concurrently. */
   sequence: Promise<unknown>;
+  /** Tool calls running or waiting their turn: a stopped run waits for the running ones (`callsSettled`). */
+  openCalls: Set<Promise<unknown>>;
   /** Site edits that were refused (text not found, build broke…): the runner sends the model back to retry. */
   failedEdits: number;
   /** BUILDER-ENHANCEMENTS EN7: the last site edit was refused (its build failed, or its text wasn't found) and no edit
@@ -176,6 +179,7 @@ export function emptyRunToolState(): RunToolState {
     succeededTools: new Set(),
     changedFiles: new Set(),
     sequence: Promise.resolve(),
+    openCalls: new Set(),
     failedEdits: 0,
     failedEdit: null,
     lockedRefusals: 0,
@@ -734,16 +738,10 @@ export function toAiSdkTools(tools: readonly AgentTool[], env: ToolRunEnv): Tool
         // Model-facing JSON Schema, provider-safe (see `toModelSchema`). `runTool` validates every call against the
         // tool's full zod schema, so nothing looser than before is ever accepted.
         inputSchema: jsonSchema(modelSchemaFor(agentTool)),
-        execute: (input: unknown, { toolCallId }) => {
-          if (agentTool.kind === 'read') {
-            return executeAgentTool(agentTool, input, toolCallId, env);
-          }
-          const result = env.state.sequence.then(() =>
+        execute: (input: unknown, { toolCallId, abortSignal }) =>
+          callInTurn(agentTool, env.state, abortSignal, () =>
             executeAgentTool(agentTool, input, toolCallId, env),
-          );
-          env.state.sequence = result.catch(() => undefined);
-          return result;
-        },
+          ),
         toModelOutput: ({ output }) => ({
           type: 'text',
           value: toToolMessageContent(

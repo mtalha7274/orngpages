@@ -34,6 +34,7 @@ import {
   type ToolRunEnv,
   refillBudget,
 } from '../../tools/ai-sdk-adapter';
+import { callsSettled } from '../../tools/tool-calls';
 import { hasExplicitPublishIntent } from '../../tools/approval-policy';
 import { STEER_PREFIX, friendlyError } from '../guardrails';
 import { createTextGuard } from '../response-hygiene';
@@ -184,7 +185,11 @@ export class RunStreamer {
       clearTimeout(stepTimer);
       const turnLeft = state.deadline - Date.now();
       stepTimer = setTimeout(
-        () => stop(turnLeft <= STEP_IDLE_MS ? 'turn_time' : 'step_time'),
+        // A tool at work (an import, a browser check, SQL) sends nothing either: only the model's silence counts.
+        () =>
+          state.openCalls.size > 0 && turnLeft > STEP_IDLE_MS
+            ? armStepTimer()
+            : stop(turnLeft <= STEP_IDLE_MS ? 'turn_time' : 'step_time'),
         Math.max(0, Math.min(STEP_IDLE_MS, turnLeft)),
       );
     };
@@ -495,6 +500,7 @@ export class RunStreamer {
     } finally {
       clearTimeout(stepTimer);
     }
+    await callsSettled(state);
     if (!open.finished) {
       // Q1.4: the provider bills a call that was cut off or failed midway, but reports no usage for it. Record an
       // estimate so our numbers never undercount, calibrated by the step before it when there is one (CB21).
