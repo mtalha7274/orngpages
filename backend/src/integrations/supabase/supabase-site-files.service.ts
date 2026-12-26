@@ -89,7 +89,11 @@ export class SupabaseSiteFilesService {
     );
   }
 
-  /** Saves platform files. False when the site doesn't build with them (nothing changed then). */
+  /**
+   * Saves platform files. False when the site doesn't build with them (nothing changed then). Never with a run's id,
+   * also when our own chat asked (EB9.1): a run is refused files the owner locked, and what this writes already
+   * happened in their database. A run under way reads the files again before each of its own edits.
+   */
   async save(
     project: Pick<ProjectEntity, 'id' | 'userId'>,
     edits: FileEdit[],

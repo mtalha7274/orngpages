@@ -13,7 +13,7 @@ import { BackendChangeEntity, ProjectBackendEntity, ProjectEntity } from '../../
 import { EventBus } from '../../events/event-bus.service';
 import {
   LogLimitError,
-  type LogWriter,
+  type LogSigner,
   ProjectLogService,
 } from '../../project-log/project-log.service';
 import { REDIS_CLIENT } from '../../redis/redis.module';
@@ -162,7 +162,7 @@ export class SupabaseChangesService {
     project: ProjectEntity,
     backend: ReadyBackend,
     input: NewChange,
-    writer: LogWriter,
+    writer: LogSigner,
   ): Promise<BackendChangeEntity> {
     const key = `${input.kind}:${input.name}:${input.sha256}`;
     const known = await this.known(project.id, backend.ref, key, input.repeat);
@@ -185,6 +185,7 @@ export class SupabaseChangesService {
           risks: input.risks,
           payload: input.payload ?? {},
           grantId: writer.grantId,
+          agentRunId: writer.agentRunId ?? null,
           clientName: writer.clientName,
           actorUserId: writer.actorUserId ?? null,
           expiresAt: waits ? new Date(Date.now() + APPROVAL_HOURS * 3_600_000) : null,

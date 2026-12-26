@@ -374,6 +374,8 @@ const UNTRUSTED_CLOSE = '</untrusted_data>';
 
 function wrapAt(value: unknown, path: readonly string[]): unknown {
   if (path.length === 0) {
+    // EB9.1: rows and lists from an owner's database, as one block of JSON: names in them are outside text too.
+    if (value !== null && typeof value === 'object') return wrapAt(JSON.stringify(value), path);
     // A closing tag inside the text can't end the wrapper early.
     return typeof value === 'string' && value.length > 0
       ? `${UNTRUSTED_OPEN}${value.replaceAll(UNTRUSTED_CLOSE, '</untrusted-data>')}${UNTRUSTED_CLOSE}`

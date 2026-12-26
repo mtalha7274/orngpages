@@ -764,6 +764,10 @@ export class AgentRunner {
         context: {
           user: { id: project.userId, email: '' },
           rights,
+          // EB9.1: `user` is whose project it is (and who pays); this is who asked.
+          actorUserId: run.actorUserId ?? project.userId,
+          impersonated: run.impersonationId !== null,
+          signal: controller.signal,
           project,
           runId: run.id,
           sessionId: session.id,

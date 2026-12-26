@@ -11,7 +11,7 @@ import {
 import type { Repository } from 'typeorm';
 import { CodeStoreService } from '../../code/code-store.service';
 import { type BackendChangeEntity, ProjectEntity } from '../../database/entities';
-import type { LogWriter } from '../../project-log/project-log.service';
+import type { LogSigner } from '../../project-log/project-log.service';
 import {
   checkFunction,
   functionEntry,
@@ -115,7 +115,7 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
   async deploy(
     project: ProjectEntity,
     input: NewDeploy,
-    writer: LogWriter,
+    writer: LogSigner,
   ): Promise<BackendChangeEntity> {
     const backend = await this.changes.ready(project.id);
     if ((input.access === 'schedule') !== (input.schedule !== null)) {
@@ -177,7 +177,7 @@ export class SupabaseFunctionsService implements ChangeRunner, OnModuleInit {
   async remove(
     project: ProjectEntity,
     input: FunctionRemoval,
-    writer: LogWriter,
+    writer: LogSigner,
   ): Promise<BackendChangeEntity> {
     const backend = await this.changes.ready(project.id);
     const live = await this.connections.use(backend.connectionId, (api) =>

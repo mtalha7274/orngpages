@@ -26,6 +26,7 @@ import { DomainsModule } from '../domains/domains.module';
 import { PublishingModule } from '../publishing/publishing.module';
 import { SiteImporterService } from '../site-import/site-importer.service';
 import { AGENT_TOOL_PROVIDERS } from './tools';
+import { SharedToolsModule } from './tools/shared/shared-tools.module';
 import { ToolRegistry } from './tools/tool-registry.service';
 
 /**
@@ -63,6 +64,8 @@ import { ToolRegistry } from './tools/tool-registry.service';
     SeoReviewModule,
     // CHAT-ATTACHMENTS-PLAN FA5.2: read_attachment reads the chat's files through TextAttachmentsService.
     AgentStoreModule,
+    // EXTERNAL-BACKEND-PLAN EB9.1: the tools a connected AI has over MCP.
+    SharedToolsModule,
   ],
   providers: [ToolRegistry, SiteImporterService, ...AGENT_TOOL_PROVIDERS],
   exports: [ToolRegistry],

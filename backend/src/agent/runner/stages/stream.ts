@@ -48,6 +48,8 @@ import { RunRequirements } from './requirements';
  * length limit: writing a whole site in one call legitimately takes minutes. Runaway calls are caught by the
  * lane's tool-call cap, and the whole turn by the lane's time limit. */
 export const STEP_IDLE_MS = 120_000;
+/** EB9.1: while a tool waits for the owner's Supabase, the clock is looked at this often. */
+const OUTSIDE_LOOK_MS = 5_000;
 
 /** FOLLOW-THROUGH-PLAN T7.1: stream parts that come from the model, for its time to first token. */
 export const MODEL_OUTPUT_PARTS = new Set([
@@ -184,8 +186,13 @@ export class RunStreamer {
       clearTimeout(stepTimer);
       const turnLeft = state.deadline - Date.now();
       stepTimer = setTimeout(
-        () => stop(turnLeft <= STEP_IDLE_MS ? 'turn_time' : 'step_time'),
-        Math.max(0, Math.min(STEP_IDLE_MS, turnLeft)),
+        () => {
+          const turnOver = turnLeft <= STEP_IDLE_MS;
+          // EB9.1: silent because a tool waits for the owner's Supabase, not the model; that time was given back.
+          if (state.outsideCalls > 0 || (turnOver && Date.now() < state.deadline)) armStepTimer();
+          else stop(turnOver ? 'turn_time' : 'step_time');
+        },
+        Math.max(state.outsideCalls > 0 ? OUTSIDE_LOOK_MS : 0, Math.min(STEP_IDLE_MS, turnLeft)),
       );
     };
     // Q1.4: what the open step has sent and produced so far, so a step that never finishes is still counted.

@@ -2,7 +2,7 @@ import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { DiscoveryService } from '@nestjs/core';
 import { z } from 'zod';
 import type { LlmToolDef } from '../../ai/types';
-import { AGENT_TOOL_METADATA } from './agent-tool.decorator';
+import { AGENT_TOOL_METADATA, AGENT_TOOL_SOURCE_METADATA } from './agent-tool.decorator';
 import type { AgentTool } from './agent-tool.interface';
 
 function toJsonSchema(tool: AgentTool): Record<string, unknown> {
@@ -34,14 +34,21 @@ export class ToolRegistry implements OnModuleInit {
 
   onModuleInit(): void {
     const providers = this.discovery.getProviders();
-    const found = providers
-      .filter(
-        (wrapper) =>
-          wrapper.metatype &&
-          Reflect.getMetadata(AGENT_TOOL_METADATA, wrapper.metatype) === true &&
-          wrapper.instance,
-      )
-      .map((wrapper) => wrapper.instance as AgentTool);
+    const marked = (metadata: symbol): unknown[] =>
+      providers
+        .filter(
+          (wrapper) =>
+            wrapper.metatype &&
+            Reflect.getMetadata(metadata, wrapper.metatype) === true &&
+            wrapper.instance,
+        )
+        .map((wrapper) => wrapper.instance as unknown);
+    const found = [
+      ...(marked(AGENT_TOOL_METADATA) as AgentTool[]),
+      ...(marked(AGENT_TOOL_SOURCE_METADATA) as { tools(): AgentTool[] }[]).flatMap((source) =>
+        source.tools(),
+      ),
+    ];
 
     const byName = new Map(found.map((tool) => [tool.name, tool]));
     if (byName.size !== found.length) {

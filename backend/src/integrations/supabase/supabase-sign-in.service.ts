@@ -10,7 +10,7 @@ import {
   ProjectEntity,
 } from '../../database/entities';
 import { previewHostSuffix, previewIdLabel } from '../../preview/preview-token';
-import type { LogWriter } from '../../project-log/project-log.service';
+import type { LogSigner } from '../../project-log/project-log.service';
 import { computeLiveUrl } from '../../projects/live-url';
 import { describeSupabaseError, type SupabaseApi } from './supabase-api';
 import {
@@ -72,7 +72,7 @@ export class SupabaseSignInService implements ChangeRunner, OnModuleInit {
   async setUp(
     project: ProjectEntity,
     input: NewSignIn,
-    writer: LogWriter,
+    writer: LogSigner,
   ): Promise<BackendChangeEntity> {
     const backend = await this.changes.ready(project.id);
     const now = await this.connections.use(backend.connectionId, (api) =>

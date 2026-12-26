@@ -46,12 +46,19 @@ import { REDIS_CLIENT } from '../redis/redis.module';
 import { LogAttachmentsService } from './log-attachments.service';
 import { activityText, canMerge, type LogLine, withStep, workingLabel } from './log-format';
 
-/** The connection writing or reading: its grant and the app's name at the time. */
-export interface LogWriter {
-  grantId: string;
+/** Who a log entry or a change is from: a connection's app, or our own chat, which has no connection (EB9.1). */
+export interface LogSigner {
+  grantId: string | null;
   clientName: string;
   /** TEAMS-PLAN TM1.2: the person whose AI it is, when the project was shared with them (not the owner). */
   actorUserId?: string | null;
+  /** EB9.1: our own chat's run. */
+  agentRunId?: string | null;
+}
+
+/** The connection writing or reading: its grant and the app's name at the time. */
+export interface LogWriter extends LogSigner {
+  grantId: string;
 }
 
 /** The project an entry belongs to, and whose screens hear about it. */
@@ -241,7 +248,7 @@ export class ProjectLogService {
       kind: LogKind;
       text: string;
       data?: Record<string, unknown>;
-      writer?: LogWriter | null;
+      writer?: LogSigner | null;
       clientName?: string | null;
       /** TEAMS-PLAN TM1.3: the person who wrote an OWNER entry, when someone other than the owner did. */
       actorUserId?: string | null;
@@ -714,7 +721,7 @@ export class ProjectLogService {
   /** MF4 5.3: a question or secret request for the owner, at most 5 open at once. */
   async addCard(
     project: LogProject,
-    writer: LogWriter,
+    writer: LogSigner,
     card: LogCard,
     text: string,
   ): Promise<ProjectLogEntryEntity> {

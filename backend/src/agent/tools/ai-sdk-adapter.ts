@@ -81,6 +81,10 @@ export interface RunToolState {
   cutOff: CutOffReason | null;
   /** When the turn must end (epoch ms). */
   deadline: number;
+  /** EB9.1: calls waiting for the owner's Supabase right now (`AgentTool.waitsOutside`). */
+  outsideCalls: number;
+  /** Since when, counted once for calls side by side. */
+  outsideSince: number;
   /** Tool calls one model call may make before it's cut off (per lane, Q1.2). */
   maxCallsPerStep: number;
   /** Model calls this lane may make in the turn. */
@@ -186,6 +190,8 @@ export function emptyRunToolState(): RunToolState {
     stepsUsed: 0,
     cutOff: null,
     deadline: Number.POSITIVE_INFINITY,
+    outsideCalls: 0,
+    outsideSince: 0,
     maxCallsPerStep: 8,
     maxSteps: 16,
     switchToBuild: null,
@@ -280,7 +286,8 @@ export async function refillBudget(state: RunToolState): Promise<boolean> {
   return withinCostBudget(state);
 }
 
-/** Calls of one tool+input allowed per turn; repeats are refused. */
+/** Calls of one tool+input allowed per turn (`AgentTool.maxCalls` for tools that may answer differently later); repeats
+ * are refused. */
 const REPEAT_LIMIT = 1;
 /** AGENT-QUALITY-PLAN AQ1.4: refused repeats before the turn is cut off. It was one, which ended turns that had already
  * done good work over a single retried edit ("I got stuck repeating myself"). */
@@ -382,6 +389,26 @@ function writeStep(writer: AgentWriter, step: StepData, activeStep: string | nul
 }
 
 /**
+ * EXTERNAL-BACKEND-PLAN EB9.1: a call that waits for the owner's Supabase (`waitsOutside`) gets that time back at the
+ * end of the turn, and the stream's silence limit doesn't count it: nothing is sent to a model meanwhile.
+ */
+async function outsideTheTurn<T>(
+  agentTool: AgentTool,
+  state: RunToolState,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (!agentTool.waitsOutside) return work();
+  if (state.outsideCalls === 0) state.outsideSince = Date.now();
+  state.outsideCalls += 1;
+  try {
+    return await work();
+  } finally {
+    state.outsideCalls -= 1;
+    if (state.outsideCalls === 0) state.deadline += Date.now() - state.outsideSince;
+  }
+}
+
+/**
  * Runs one the AI tool call the way every run does it (A4.1–A4.7): approval gate, "running" step row, the
  * preview shimmer, the actual `runTool` (validation + error folding stay in the executor), then the finished
  * step row, page-updated signal, cards, options and plan parts.
@@ -423,8 +450,9 @@ export async function executeAgentTool(
   const key = callKey(agentTool, input, state);
   const count = (state.callCounts.get(key) ?? 0) + 1;
   state.callCounts.set(key, count);
-  if (count > REPEAT_LIMIT) {
-    if (count > REPEAT_LIMIT + REFUSALS_BEFORE_CUT_OFF) {
+  const allowed = agentTool.maxCalls ?? REPEAT_LIMIT;
+  if (count > allowed) {
+    if (count > allowed + REFUSALS_BEFORE_CUT_OFF) {
       state.cutOff ??= 'loop';
     }
     // AQ1.4: a failed call repeated used to hear "it's done", and the model then told the owner a change was made.
@@ -530,7 +558,7 @@ export async function executeAgentTool(
     toolCallId,
     explicitPublishIntent: env.explicitPublishIntent || env.preApproved.has(toolCallId),
   };
-  let result = await runTool(agentTool, context, input);
+  let result = await outsideTheTurn(agentTool, state, () => runTool(agentTool, context, input));
   if (!result.ok && state.lane === 'quick' && MISSING_PAGE_RE.test(result.error.message)) {
     if (state.autoSwitch) {
       // T1.1: don't let a lane without the tools keep trying; the runner restarts the turn in the build lane.
@@ -572,7 +600,12 @@ export async function executeAgentTool(
     if (agentTool.kind === 'mutate') {
       state.failedEdit = null;
     }
-  } else if (!result.ok && agentTool.kind === 'mutate' && result.error.code !== 'NO_CHANGE') {
+  } else if (
+    !result.ok &&
+    agentTool.kind === 'mutate' &&
+    result.error.code !== 'NO_CHANGE' &&
+    !result.error.final
+  ) {
     // Q1.3: "nothing changed" isn't a failure to retry; CE1.13.8: nor is a file the owner locked.
     if (/locked by the owner/.test(result.error.message)) {
       state.lockedRefusals += 1;

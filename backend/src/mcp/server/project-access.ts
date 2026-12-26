@@ -70,7 +70,8 @@ export class McpProjectAccess {
     if (auth.projectIds !== null && !auth.projectIds.includes(projectId)) throw projectNotFound();
     const grant = await this.access.grant(auth.userId, projectId);
     if (!grant) throw projectNotFound();
-    if (!reachesOverMcp(grant)) throw missingMcpRight(grant, 'code');
+    // Our own chat is part of the dashboard: an Editor uses it, and each tool still asks for its own right (EB9.1).
+    if (!ctx.chat && !reachesOverMcp(grant)) throw missingMcpRight(grant, 'code');
     if (right && !grant.rights.has(right)) throw missingMcpRight(grant, right);
     // The first project a call resolves is the one it works on (use_project_data resolves a second, its data home).
     if (ctx.projectId === null) {

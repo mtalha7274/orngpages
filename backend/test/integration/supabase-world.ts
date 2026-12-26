@@ -50,10 +50,12 @@ export class SupabaseWorld {
   static async start(
     env: Record<string, string> = {},
     imports: unknown[] = [],
+    overrides: ReadonlyArray<[token: unknown, value: unknown]> = [],
   ): Promise<SupabaseWorld> {
     const app = new FakeSupabase();
     const testApp = await createTestApp({
       imports,
+      overrides,
       env: {
         SUPABASE_BACKEND_ENABLED: 'true',
         SUPABASE_OAUTH_CLIENT_ID: app.clientId,
