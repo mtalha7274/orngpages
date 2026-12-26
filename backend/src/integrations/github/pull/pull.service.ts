@@ -38,7 +38,7 @@ import {
 import { type Comparison, type RepoCommit, RepoReader } from './repo-reader';
 import { repoPathKind } from './repo-paths';
 
-/** GC10.2: checked against the tree before anything is downloaded. */
+/** GC11.2: checked against the tree before anything is downloaded. */
 export const MAX_PULL_FILES = 400;
 export const MAX_PULL_BYTES = 60 * 1024 * 1024;
 /** What the card lists. */
@@ -76,7 +76,7 @@ interface Base {
 const NOTHING_READ = () => Promise.reject(new Error('no base to read from'));
 
 /**
- * GC10: commits made on GitHub, or on someone's computer and pushed there, come back into the project. Three-way per
+ * GC11: commits made on GitHub, or on someone's computer and pushed there, come back into the project. Three-way per
  * file against the last commit both sides agreed on; saved through the code store like a hand save (its rules, its
  * build check), as one version with Undo, or not at all. What needs the owner is thrown as a `GitHubPushError` with a
  * hold, and until they answer nothing goes in or out. It only ever changes the draft.
@@ -261,7 +261,7 @@ export class GitHubPullService {
   }
 
   /**
-   * GC10.6 "put our version on top": everything on the branch counts as seen, so the next push (an ordinary commit on
+   * GC11.6 "put our version on top": everything on the branch counts as seen, so the next push (an ordinary commit on
    * top) puts this project's files back and takes away the code files their commits added.
    */
   private async keepOurs(ctx: PullContext, base: Base, input: PlanInput): Promise<PullOutcome> {
@@ -313,7 +313,7 @@ export class GitHubPullService {
   }
 
   /**
-   * GC10.1, what both sides agreed on last: the synced commit; where history was rewritten, the last commit still
+   * GC11.1, what both sides agreed on last: the synced commit; where history was rewritten, the last commit still
    * shared; where GitHub doesn't know ours any more, the version we pushed last; else nothing (every difference is
    * then a question). Null: too many files to compare.
    */
@@ -359,7 +359,7 @@ export class GitHubPullService {
     return { shas: new Map(), isCommit: false, read: NOTHING_READ, pushedPaths: [] };
   }
 
-  /** GC10.5: only for the commit they were shown, and only while our side of the file is what they saw. */
+  /** GC11.5: only for the commit they were shown, and only while our side of the file is what they saw. */
   private choices(
     link: ProjectGitHubLinkEntity,
     headSha: string,
@@ -555,7 +555,7 @@ function commitDto(link: ProjectGitHubLinkEntity, commit: RepoCommit): GitHubCom
   };
 }
 
-/** GC10.2: the version's name in the history: which commits, by whom. */
+/** GC11.2: the version's name in the history: which commits, by whom. */
 function versionSummary(commits: PulledCommits): string {
   const authors = [...new Set(commits.shown.map((commit) => commit.author))];
   const by = authors.length

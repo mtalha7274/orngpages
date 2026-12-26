@@ -6,7 +6,7 @@ const lines = (prefix: string) =>
   Array.from({ length: 2_500 }, (_, index) => `${prefix}${index}\n`).join('');
 const BASE = text('a', 'b', 'c', 'd', 'e');
 
-describe('mergeLines (GC10.3)', () => {
+describe('mergeLines (GC11.3)', () => {
   it('keeps both sides when they changed different places', () => {
     expect(
       mergeLines(BASE, text('A', 'b', 'c', 'd', 'e'), text('a', 'b', 'c', 'd', 'E', 'f')),

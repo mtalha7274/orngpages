@@ -12,7 +12,7 @@ import type { IgnoredPath, PullConflict, PullPlan } from './plan-pull';
 import { REPO_IMAGES_DIR } from './repo-paths';
 
 /**
- * GC10.4: from the repo's files back to the project's. The repo holds the export, not the raw files, so what comes in
+ * GC11.4: from the repo's files back to the project's. The repo holds the export, not the raw files, so what comes in
  * is compared there and then put back: the Tailwind import, the README's place and the photos' addresses. Files nobody
  * changed on GitHub are never touched, so an untouched repo changes nothing, byte for byte.
  */
