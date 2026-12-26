@@ -24,7 +24,7 @@ export const githubKeys = {
 };
 
 /** The card's state; polls while a sync is queued or running. The server checks the installations and the
- * branch with GitHub when it's fetched (GITHUB-CONNECT-PLAN GC1.1, GC10.1, at most once a minute), so coming back from a GitHub tab refetches it. */
+ * branch with GitHub when it's fetched (GITHUB-CONNECT-PLAN GC1.1, GC11.1, at most once a minute), so coming back from a GitHub tab refetches it. */
 export const githubStateQuery = (projectId: string) =>
   queryOptions({
     queryKey: githubKeys.state(projectId),
@@ -106,7 +106,7 @@ export function linkGitHubRepo(
   return apiRequest(`${base(projectId)}/link`, { method: 'POST', body, timeoutMs: 30_000 });
 }
 
-/** GC10.1: Sync now: what's new on GitHub comes in, then the project's changes go out. */
+/** GC11.1: Sync now: what's new on GitHub comes in, then the project's changes go out. */
 export function syncWithGitHub(projectId: string): Promise<GitHubProjectDto> {
   return apiRequest(`${base(projectId)}/push`, { method: 'POST' });
 }
@@ -117,7 +117,7 @@ export function pushAnyway(projectId: string, key: string): Promise<GitHubProjec
   return apiRequest(`${base(projectId)}/push-anyway`, { method: 'POST', body });
 }
 
-/** GC10.5 to GC10.7: the owner's answer to what a pull waits for, bound to the commit they were shown. */
+/** GC11.5 to GC11.7: the owner's answer to what a pull waits for, bound to the commit they were shown. */
 export function resolvePull(
   projectId: string,
   body: GitHubResolveRequest,

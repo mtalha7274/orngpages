@@ -48,6 +48,7 @@ export function QuestionDock({ questions, onAnswer, onDismiss }: QuestionDockPro
   const [writing, setWriting] = useState(false);
   const [written, setWritten] = useState('');
   const writeRef = useRef<HTMLInputElement>(null);
+  const dockRef = useRef<HTMLFieldSetElement>(null);
   const question = questions[index]!;
   const together = questions.length > 1;
   const planner = questions.some((entry) => entry.planner);
@@ -119,17 +120,33 @@ export function QuestionDock({ questions, onAnswer, onDismiss }: QuestionDockPro
 
   const skip = () => (planner ? onAnswer(null, DECIDE_FOR_ME, []) : onDismiss());
 
-  // Number keys pick an answer and Escape skips, unless the owner is typing their own.
+  // Number keys pick an answer and Escape skips, but only keys meant for the questions: an answer can start a paid
+  // build. Not a shortcut, a key held down, one already used, or one pressed in another field or an open dialog.
   const keys = useMemo(
     () => (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+      const dock = dockRef.current;
+      const target = event.target as Node | null;
+      const inside = Boolean(dock?.contains(target));
+      if (
+        !dock ||
+        // On another tab. (jsdom has no `checkVisibility`.)
+        ('checkVisibility' in dock && !dock.checkVisibility()) ||
+        event.defaultPrevented ||
+        event.repeat ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        target instanceof HTMLInputElement ||
+        !(inside || target === document.body)
+      ) {
         return;
       }
       const number = Number(event.key);
       if (Number.isInteger(number) && number >= 1 && number <= question.options.length) {
         event.preventDefault();
         pick(question.options[number - 1]!.id);
-      } else if (event.key === 'Escape') {
+      } else if (event.key === 'Escape' && inside) {
+        // With the focus nowhere it may be closing something else on the page.
         skip();
       }
     },
@@ -144,6 +161,7 @@ export function QuestionDock({ questions, onAnswer, onDismiss }: QuestionDockPro
   return (
     <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <fieldset
+        ref={dockRef}
         aria-label="The AI's question"
         className="flex min-w-0 animate-rise flex-col gap-1 rounded-xl bg-card p-2 shadow-soft ring-1 ring-border"
       >

@@ -25,8 +25,8 @@ export class GitHubExportSource {
   ) {}
 
   /**
-   * `files`: the project's files as they are now, or as they were (GC10.2, a base to compare with). `repoImages`: the
-   * images the repo holds under its own names (GC10.4).
+   * `files`: the project's files as they are now, or as they were (GC11.2, a base to compare with). `repoImages`: the
+   * images the repo holds under its own names (GC11.4).
    */
   async load(
     projectId: string,

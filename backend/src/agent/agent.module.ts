@@ -11,7 +11,6 @@ import { AgentController } from './agent.controller';
 import { AgentStoreModule } from './agent-store.module';
 import { BackendContinuationService } from './continuation/backend-continuation.service';
 import { DetailsService } from './details/details.service';
-import { AGENT_WATCHDOG_JOB } from './runs/run.service';
 import { AgentStreamRegistry } from './stream/agent-stream.registry';
 
 /** Api-process side of the agent harness (AGENT-PLAN A7): the REST + SSE surface. Runs themselves execute in
@@ -37,14 +36,10 @@ export class AgentModule implements OnModuleInit {
     @InjectQueue(QUEUE_NAMES.chat) private readonly legacyChatQueue: Queue,
   ) {}
 
-  /** A5.8: the watchdog sweeps every minute (idempotent by scheduler id). Also retires the old chat-turn
-   * watchdog's scheduler, whose processor no longer exists. */
+  /** Retires the watchdogs' schedulers: the runs' one now sweeps on its worker's own timer (as a job it waited
+   * behind the very runs it looks after), and the old chat-turn one's processor no longer exists. */
   async onModuleInit(): Promise<void> {
-    await this.agentQueue.upsertJobScheduler(
-      'agent-run-watchdog',
-      { every: 60_000 },
-      { name: AGENT_WATCHDOG_JOB },
-    );
+    await this.agentQueue.removeJobScheduler('agent-run-watchdog').catch(() => false);
     await this.legacyChatQueue.removeJobScheduler('chat-turn-watchdog').catch(() => false);
   }
 }

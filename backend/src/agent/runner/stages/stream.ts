@@ -34,6 +34,7 @@ import {
   type ToolRunEnv,
   refillBudget,
 } from '../../tools/ai-sdk-adapter';
+import { callsSettled } from '../../tools/tool-calls';
 import { hasExplicitPublishIntent } from '../../tools/approval-policy';
 import { STEER_PREFIX, friendlyError } from '../guardrails';
 import { createTextGuard } from '../response-hygiene';
@@ -188,8 +189,14 @@ export class RunStreamer {
       stepTimer = setTimeout(
         () => {
           const turnOver = turnLeft <= STEP_IDLE_MS;
-          // EB9.1: silent because a tool waits for the owner's Supabase, not the model; that time was given back.
-          if (state.outsideCalls > 0 || (turnOver && Date.now() < state.deadline)) armStepTimer();
+          // A tool at work (an import, a browser check, SQL) sends nothing either: only the model's silence counts.
+          // EB9.1: time a tool spent waiting for the owner's Supabase was given back to the turn.
+          if (
+            state.outsideCalls > 0 ||
+            (state.openCalls.size > 0 && !turnOver) ||
+            (turnOver && Date.now() < state.deadline)
+          )
+            armStepTimer();
           else stop(turnOver ? 'turn_time' : 'step_time');
         },
         Math.max(state.outsideCalls > 0 ? OUTSIDE_LOOK_MS : 0, Math.min(STEP_IDLE_MS, turnLeft)),
@@ -504,6 +511,7 @@ export class RunStreamer {
     } finally {
       clearTimeout(stepTimer);
     }
+    await callsSettled(state);
     if (!open.finished) {
       // Q1.4: the provider bills a call that was cut off or failed midway, but reports no usage for it. Record an
       // estimate so our numbers never undercount, calibrated by the step before it when there is one (CB21).

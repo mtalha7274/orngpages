@@ -70,7 +70,7 @@ export class ProjectGitHubController {
     return this.github.link(user.id, project, body);
   }
 
-  /** Sync now. It can bring commits into the draft, so only the owner themselves (GC10.1). */
+  /** Sync now. It can bring commits into the draft, so only the owner themselves (GC11.1). */
   @Post('push')
   @NoImpersonation()
   @HttpCode(202)
@@ -92,7 +92,7 @@ export class ProjectGitHubController {
     return this.github.pushAnyway(user.id, project, body);
   }
 
-  /** GC10.5 to GC10.7: the owner's answer to a conflict, a commit that can't come in, or one that opens data. */
+  /** GC11.5 to GC11.7: the owner's answer to a conflict, a commit that can't come in, or one that opens data. */
   @Post('resolve')
   @NoImpersonation()
   @HttpCode(202)

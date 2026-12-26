@@ -12,6 +12,7 @@ import { AssetsModule } from '../assets/assets.module';
 import { ChatToolsModule } from '../chat/chat-tools.module';
 import { CodeModule } from '../code/code.module';
 import { PublishingModule } from '../publishing/publishing.module';
+import { EntitlementModule } from '../plans/entitlement.module';
 import {
   AssetEntity,
   ChangeSetEntity,
@@ -28,6 +29,7 @@ import { ManualCompaction } from './context/manual-compaction';
 import { AgentRunner } from './runner/agent-runner';
 import { RUN_STAGES } from './runner/stages';
 import { AgentRunProcessor } from './runs/run.processor';
+import { RunHolds } from './runs/run-holds';
 import { RunWatchdogService } from './runs/run-watchdog.service';
 import { SessionTitleService } from './sessions/session-title.service';
 
@@ -60,6 +62,7 @@ import { SessionTitleService } from './sessions/session-title.service';
     ProjectCapabilitiesModule,
     // K4: "Set up and publish" publishes once the app is made real (already in the worker through ChatToolsModule).
     PublishingModule,
+    EntitlementModule,
   ],
   providers: [
     AgentContextBuilder,
@@ -71,6 +74,7 @@ import { SessionTitleService } from './sessions/session-title.service';
     AppScreensService,
     StoreJourneyService,
     AgentRunner,
+    RunHolds,
     RunWatchdogService,
     AgentRunProcessor,
   ],

@@ -8,6 +8,8 @@ type Scripted =
       kind: 'tool-calls';
       calls: { id?: string; name: string; arguments: Record<string, unknown> }[];
       billedUsd?: number;
+      /** Streams each call's input this many characters at a time, as real models do. */
+      typed?: number;
     }
   | { kind: 'error'; error: Error }
   /** Waits for `release()` before streaming `next` — lets a test act while a run is mid-step. */
@@ -29,6 +31,20 @@ function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
 
 let callCounter = 0;
 
+function typedInput(
+  id: string,
+  toolName: string,
+  input: string,
+  size: number,
+): LanguageModelV3StreamPart[] {
+  const pieces = input.match(new RegExp(`.{1,${size}}`, 'gs')) ?? [];
+  return [
+    { type: 'tool-input-start', id, toolName },
+    ...pieces.map((delta): LanguageModelV3StreamPart => ({ type: 'tool-input-delta', id, delta })),
+    { type: 'tool-input-end', id },
+  ];
+}
+
 function partsFor(script: Scripted): LanguageModelV3StreamPart[] {
   if (script.kind === 'text') {
     return [
@@ -49,12 +65,14 @@ function partsFor(script: Scripted): LanguageModelV3StreamPart[] {
   if (script.kind === 'tool-calls') {
     return [
       { type: 'stream-start', warnings: [] },
-      ...script.calls.map((call): LanguageModelV3StreamPart => ({
-        type: 'tool-call',
-        toolCallId: call.id ?? `call-${(callCounter += 1)}`,
-        toolName: call.name,
-        input: JSON.stringify(call.arguments),
-      })),
+      ...script.calls.flatMap((call): LanguageModelV3StreamPart[] => {
+        const id = call.id ?? `call-${(callCounter += 1)}`;
+        const input = JSON.stringify(call.arguments);
+        return [
+          ...(script.typed ? typedInput(id, call.name, input, script.typed) : []),
+          { type: 'tool-call', toolCallId: id, toolName: call.name, input },
+        ];
+      }),
       {
         type: 'finish',
         finishReason: { unified: 'tool-calls', raw: 'tool_calls' },

@@ -121,7 +121,7 @@ export interface GitHubSecretHoldDto {
   files: string[];
 }
 
-/** GC10.1: a commit someone made on GitHub or on their computer. */
+/** GC11.1: a commit someone made on GitHub or on their computer. */
 export interface GitHubCommitDto {
   sha: string;
   url: string;
@@ -130,7 +130,7 @@ export interface GitHubCommitDto {
   author: string;
 }
 
-/** GC10.5: files changed both here and on GitHub. Nothing came in or went out; the owner picks a version of each. */
+/** GC11.5: files changed both here and on GitHub. Nothing came in or went out; the owner picks a version of each. */
 export interface GitHubConflictHoldDto {
   kind: 'conflict';
   /** The commit they were shown: the choice is for this one only. */
@@ -138,7 +138,7 @@ export interface GitHubConflictHoldDto {
   files: { path: string; change: 'both' | 'deleted_on_github' | 'deleted_here' }[];
 }
 
-/** GC10.6: a commit the site can't take (it doesn't build, or breaks a rule). Pushes wait, so it isn't buried. */
+/** GC11.6: a commit the site can't take (it doesn't build, or breaks a rule). Pushes wait, so it isn't buried. */
 export interface GitHubBlockedHoldDto {
   kind: 'pull_blocked';
   headSha: string;
@@ -149,7 +149,7 @@ export interface GitHubBlockedHoldDto {
   message: string;
 }
 
-/** GC10.7: a commit that changes who can see the app's data, waiting for the yes a hand save asks for (CE1.18). */
+/** GC11.7: a commit that changes who can see the app's data, waiting for the yes a hand save asks for (CE1.18). */
 export interface GitHubAccessHoldDto {
   kind: 'access_confirm';
   headSha: string;
@@ -160,7 +160,7 @@ export interface GitHubAccessHoldDto {
 export type GitHubHoldDto =
   GitHubSecretHoldDto | GitHubConflictHoldDto | GitHubBlockedHoldDto | GitHubAccessHoldDto;
 
-/** GC10.8: what the last pull brought into the draft. */
+/** GC11.8: what the last pull brought into the draft. */
 export interface GitHubPullDto {
   at: string;
   /** Newest last; the first few of `total`. */
@@ -194,7 +194,7 @@ export interface GitHubLinkDto {
   settingsUrl: string | null;
   /** What the sync waits for the owner to decide; null when nothing. */
   hold: GitHubHoldDto | null;
-  /** GC10.8: null until something came in from GitHub. */
+  /** GC11.8: null until something came in from GitHub. */
   lastPull: GitHubPullDto | null;
 }
 
@@ -346,7 +346,7 @@ export const GitHubPushAnywayRequestSchema = z.object({ key: z.string().regex(/^
 export type GitHubPushAnywayRequest = z.infer<typeof GitHubPushAnywayRequestSchema>;
 
 /**
- * GC10.5 to GC10.7: `POST /projects/:projectId/github/resolve`: the owner's answer to what a pull waits for, bound to the
+ * GC11.5 to GC11.7: `POST /projects/:projectId/github/resolve`: the owner's answer to what a pull waits for, bound to the
  * commit they were shown. `replace`: this project's version goes on top as a new commit; the other work stays in the
  * repo's history.
  */

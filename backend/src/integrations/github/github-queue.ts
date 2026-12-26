@@ -31,7 +31,7 @@ export interface GitHubWebhookJob {
   /** `installation_repositories`: the repos added or removed (by `action`). */
   repositories: number[];
   repo: { id: number; fullName: string; private: boolean } | null;
-  /** GC10.1, `push`: the branch and its new commit; null for tags, deleted branches and other events. */
+  /** GC11.1, `push`: the branch and its new commit; null for tags, deleted branches and other events. */
   push: { branch: string; sha: string } | null;
 }
 
@@ -116,7 +116,7 @@ export class GitHubQueueModule implements OnModuleInit {
       if (!this.app.available) return;
       const waiting: FindOptionsWhere<ProjectGitHubLinkEntity>[] = [
         { projectId, status: 'active' },
-        // CE1.19, GC10: one waiting for the owner looks again after a save; the cause may be gone.
+        // CE1.19, GC11: one waiting for the owner looks again after a save; the cause may be gone.
         { projectId, status: 'error', errorCode: In([...HELD_CODES]) },
       ];
       const linked = await this.links.exists({ where: waiting });

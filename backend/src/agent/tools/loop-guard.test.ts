@@ -13,6 +13,9 @@ function envWith(): ToolRunEnv {
   return {
     context: {
       user: { id: 'u', email: '' },
+      actorUserId: 'u',
+      impersonated: false,
+      signal: new AbortController().signal,
       project: { id: 'p', contentVersion: 1 } as never,
       runId: 'r',
       clientTimezone: 'UTC',
@@ -38,6 +41,8 @@ const plan: AgentTool = {
   label: () => 'Planning',
   execute,
 };
+
+const post = (summary: string) => ({ records: [{ id: 'a', values: { summary } }] });
 
 describe('loop guard (AI-COST-PLAN Q1.1)', () => {
   it('caps MVP photo research at two searches, then preserves implementation and verification tools', async () => {
@@ -114,6 +119,23 @@ describe('loop guard (AI-COST-PLAN Q1.1)', () => {
     expect(!again.ok && again.error.code).toBe('REPEATED_FAILED_CALL');
     expect(!again.ok && again.error.message).toContain("wasn't found");
     expect(!again.ok && again.error.message).not.toContain('worked');
+  });
+
+  it('tells a changed `summary` or `reason` in the owner’s data from new wording for the same call', async () => {
+    const env = envWith();
+    const save = vi.fn<AgentTool['execute']>(() => Promise.resolve({ ok: true }));
+    const records: AgentTool = {
+      ...plan,
+      name: 'update_records',
+      input: z.looseObject({}),
+      kind: 'action',
+      execute: save,
+    };
+    const call = (input: object, id: string) => executeAgentTool(records, input, id, env);
+    await call({ ...post('Old'), reason: 'they asked' }, 'c1');
+    expect((await call({ ...post('New'), reason: 'they asked' }, 'c2')).ok).toBe(true);
+    expect((await call({ ...post('New'), reason: 'said another way' }, 'c3')).ok).toBe(false);
+    expect(save).toHaveBeenCalledTimes(2);
   });
 
   it('treats a different input as a new call', async () => {

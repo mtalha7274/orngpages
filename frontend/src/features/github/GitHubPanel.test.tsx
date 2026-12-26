@@ -538,7 +538,7 @@ describe('GitHubPanel linked (GC5)', () => {
   });
 });
 
-describe('GitHubPanel pulls (GC10)', () => {
+describe('GitHubPanel pulls (GC11)', () => {
   const SHA = 'c'.repeat(40);
   const commit = {
     sha: SHA,
