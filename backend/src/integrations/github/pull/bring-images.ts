@@ -38,7 +38,7 @@ const altFrom = (path: string) =>
     .trim();
 
 /**
- * GC10.4: images from the repo become the project's own, through the same processing, checks and storage limit as an
+ * GC11.4: images from the repo become the project's own, through the same processing, checks and storage limit as an
  * upload. One already here (we pushed it, or it came in before) is found by its content and never imported twice.
  */
 @Injectable()

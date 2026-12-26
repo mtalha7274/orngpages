@@ -51,7 +51,7 @@ import { LastPull } from './LastPull';
 import { PullHold } from './PullHold';
 import { SecretHold } from './SecretHold';
 
-/** GC10: both ways, and never a surprise on the live site. */
+/** GC11: both ways, and never a surprise on the live site. */
 const twoWayNote = (branch: string) =>
   `Commits pushed to ${branch} come back into your draft in ${PRODUCT_NAME}. Your site changes when you publish.`;
 /** CE5.11: the app never needs more than the one repository, and a repo it creates is added by GitHub itself. */
@@ -965,7 +965,7 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
   const fix: Fix | null = planPaused ? null : problem ? fixFor(link) : null;
   const held = planPaused ? null : link.hold;
   const secretHold = held?.kind === 'public_secret' ? held : null;
-  // GC10.5 to GC10.7: answered inside the card, with its own buttons.
+  // GC11.5 to GC11.7: answered inside the card, with its own buttons.
   const pullHold = held && held.kind !== 'public_secret' ? held : null;
   const pushing = push.isPending || anyway.isPending || link.pending;
   const connectBusy = connect.isPending || reconciling;

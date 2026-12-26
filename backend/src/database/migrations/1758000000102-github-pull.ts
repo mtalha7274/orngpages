@@ -1,7 +1,7 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
 
 /**
- * GC10: commits made on GitHub come back into the project. `syncedCommitSha` is the commit both sides agreed on last;
+ * GC11: commits made on GitHub come back into the project. `syncedCommitSha` is the commit both sides agreed on last;
  * links from before start from the commit they pushed last. The rest is what a pull waits for, what the owner
  * answered, the images it brought in and what the card shows. Additive.
  */

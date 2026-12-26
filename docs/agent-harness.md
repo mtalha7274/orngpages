@@ -11,7 +11,7 @@ Built on the **Vercel AI SDK v7** (`ai`, `@ai-sdk/react`). The provider is a plu
 
 | Term | Meaning |
 |---|---|
-| **Chat** (`agent_sessions`) | One conversation in a project. The owner sees one at a time: "Start fresh" archives it and opens a new one (PRODUCT-REVIEW §1). All chats edit the same site and share project memory (brand/content/changelog). |
+| **Chat** (`agent_sessions`) | One conversation in a project. The owner sees one at a time: "Start fresh" archives it and opens a new one (PRODUCT-REVIEW §1). All chats edit the same site; what an earlier chat changed is told to the next one. Each person's chats are their own (TEAMS-PLAN TM0.6). |
 | **Message** (`agent_messages`) | One AI SDK `UIMessage` (`parts` + `metadata`). User messages use a client-generated id. Each run's reply uses **the run id as its message id**. |
 | **Run** (`agent_runs`) | Everything the AI does in answer to one message, plus anything steered in while it works. One run, one reply. |
 | **Event log** | A Redis Stream per run (`agent:run:{id}`) holding every UI chunk. Streams are replayed from it, never from the model directly. |
@@ -63,8 +63,9 @@ with no planner and no model call (`isNothingShowing`, the `unsavedAsk` path in 
 
 ### Confirmations (risky actions)
 `tools/approval-policy.ts` decides which calls need the owner's OK: `publish_site` (unless the owner's own
-words asked to publish), `remove_section`, and a "big redesign" (a theme change together with 3 or more
-section changes). The tool isn't run. The reply gets a `data-approval` card, and the run ends
+words asked to publish), removing a page (`remove_page`, or deleting its file) or a section (deleting its file; not
+in an unfinished first build), `delete_records` for more than 3 records, and `update_schema` when it removes fields.
+Everything else, a full redesign included, just happens, with an Undo. The tool isn't run. The reply gets a `data-approval` card, and the run ends
 `AWAITING_APPROVAL` with `pendingApproval` stored. `POST /runs/:id/approvals` marks the card answered and
 queues a **continuation run**, whose prelude executes the approved tool (or notes the decline) and lets the AI
 confirm briefly.
@@ -73,10 +74,16 @@ This is our own mechanism rather than the SDK's `toolApproval`, so approval neve
 replaying approval state across processes.
 
 ### Stop, crashes, deploys
-- **Stop:** `POST /runs/:id/abort` → Redis pub/sub → the worker's `AbortController`. The run ends
-  `ABORTED` and its partial reply is kept (`status: 'stopped'`).
-- **Worker died:** `RunWatchdogService` runs every minute. A `RUNNING` run with no heartbeat for 90 s
-  becomes `INTERRUPTED`, gets an "I got interrupted, here's what I finished" note, and hands the project on.
+- **Stop:** `POST /runs/:id/abort` → a key kept for the run (6 h), so a worker that takes it later still sees it, and
+  Redis pub/sub → the worker's `AbortController`. Tool calls still in line are skipped, and the one at work is waited
+  for, so nothing is saved after the run is over (`tools/tool-calls.ts`). The run ends `ABORTED` and its partial reply is
+  kept (`status: 'stopped'`). A run no worker has taken yet ends at once.
+- **Worker died:** `RunWatchdogService` sweeps every minute on each worker's own timer, not in the queue. A `RUNNING`
+  run whose heartbeat is 90 s old becomes `INTERRUPTED`, gets an "I got interrupted, here's what I finished" note, gives
+  its credits back, turns messages sent into it into the next run, and hands the project on. A run that never had a
+  heartbeat only waits for a free worker; it's ended when its job is gone.
+- **Credits:** every 10 minutes the same sweep gives back holds left open by runs that ended more than an hour ago
+  (`runs/run-holds.ts`, logged as `agent.hold.released`).
 - **Deploy:** the worker aborts in-flight runs on shutdown, and they end `INTERRUPTED`.
 
 ## Context and compaction
@@ -88,12 +95,12 @@ replaying approval state across processes.
    same design brief and styling fragments, and a store only the store part of the backend reference; later turns get
    the full backend reference only when the project has data (`usesAppData`). On the owner's Supabase it's
    `prompts/backend-text.ts` instead: the guide connected AIs read, or in the chat lane a short note (EB9.4)
-2. project block: site settings, brand notes, business facts
+2. project block: site settings, the business facts from the project record, and its currency
 3. the chat's compaction summary, if any, then the owner's own words from the turns between the summary and the
    lane's window (AGENT-CONTEXT-PLAN AC6: at most about 1.5k tokens; it only grows at its end, so the cache holds)
 4. the lane's last 2–3 turns (`convertToModelMessages`, data parts dropped)
 5. the new turn: `<site_state>` (page outline, publish/domain, changelog slice, **other chats'** recent
-   changes), section refs, notes, the owner's text and images, and the message's text files (CHAT-ATTACHMENTS-PLAN
+   changes, with the chat's title only when it's the same person's), section refs, notes, the owner's text and images, and the message's text files (CHAT-ATTACHMENTS-PLAN
    FA5: `<attached-file>` in full while together they fit 6k tokens, else each as its outline; the agent reads any part
    with `read_attachment`, which only reads this chat's files). Files from earlier messages are listed by name, never
    re-sent (FA6.1); the router sees only their names (FA5.5).
@@ -117,8 +124,8 @@ Three layers keep a chat inside its budget (`min(model window, AI_MAX_INPUT_TOKE
    by the utility model into fixed sections, facts, decisions and unfinished requests first (`prompts/compaction.v3.md`,
    up to 3k tokens, AC1). Runs are never split (`compaction-boundary.ts`), the newest 2 runs are always kept, and
    the kept runs plus the summary fit a quarter of the budget. Between turns, a chat is also summarized once its
-   older turns pass 20k tokens or the owner's earlier requests near their cap. New business facts are appended to
-   project memory so every chat learns them. A `data-compaction` divider appears in the chat.
+   older turns pass 20k tokens or the owner's earlier requests near their cap. The owner's messages go to the summary whole, the
+   replies cut to 1,500 characters. A `data-compaction` divider appears in the chat.
 3. **Fallback:** if a summary can't be made, the oldest messages are dropped from the model's view until it
    fits.
 
@@ -126,7 +133,7 @@ Persisted messages are never altered. The owner still scrolls the whole chat.
 
 ## Tools
 
-The AI's tools (42, including the app tools) live in `backend/src/chat/tools`, `backend/src/code/tools` and
+The AI's tools (the app tools included) live in `backend/src/chat/tools`, `backend/src/code/tools` and
 `backend/src/apps/tools` (unchanged `AgentTool` interface, zod inputs from
 `@repo/shared/tools`). `agent/tools/ai-sdk-adapter.ts` turns them into AI SDK tools bound to one run, and
 `executeAgentTool` handles everything around a call:
@@ -140,7 +147,7 @@ The AI's tools (42, including the app tools) live in `backend/src/chat/tools`, `
 - `data-page-updated` plus the changelog entry
 - cards, options, suggestions and the plan checklist (`update_plan`; on a list the server made, the model only
   moves statuses: `mergePlan`)
-- the repeat guard: an identical call is refused, told whether it worked or failed (AGENT-QUALITY-PLAN AQ1.4); the
+- the repeat guard: an identical call (only its own `reason` and `summary` may differ) is refused, told whether it worked or failed (AGENT-QUALITY-PLAN AQ1.4); the
   turn is cut off after two refusals
 
 **What the model sees of a result** (`toToolMessageContent`, AQ1.1–AQ1.2): the result as JSON, with any long
@@ -208,14 +215,18 @@ it up. Give it a friendly `label()`: owners see that string, never the tool name
 ## Frontend
 
 - `features/agent/transport.ts`: `AgentChatTransport`. Messages are submitted over REST. Streams come from
-  `GET …/stream` and reconnect automatically with `Last-Event-ID`.
+  `GET …/stream` and reconnect automatically with `Last-Event-ID`, waiting longer each time and giving up after a few
+  tries, or at once when refused (4xx). A person may have 5 streams open (one more closes their own oldest) and a project 50
+  (one more gets 429); nobody's stream is closed for another person's (`stream/agent-stream.registry.ts`).
+- `features/agent/unsent.ts`: a message that didn't reach the server keeps its whole request, so "Send again" sends the
+  same id, which the server never runs twice.
 - `features/agent/chat-registry.ts`: one AI SDK `Chat` per chat, kept for the page's lifetime so switching
   chats never drops a stream. `onData` feeds `live-store.ts` (preview highlights, "AI is working here",
   top-bar Undo).
 - `features/agent/use-agent-chat.ts`: send (steers into a running reply, queues behind another chat), stop,
   approve, cancel a queued message, load older history.
 - `features/agent/use-sessions.ts`: the open chat, `?chat=` in the URL, Start fresh (new chat, old one archived).
-- `features/agent/components/`: `AgentChatPanel`, `ChatHeader`, `MessageList`, `MessageView` and `parts/`
+- `features/agent/components/`: `AgentChatPanel`, `Composer`, `AskDock`, `MessageList`, `MessageView` and `parts/`
   (`StepRow`, `PlanChecklist`, `ApprovalCard`, `CompactionDivider`).
 - Every window's preview also listens to `page.updated` on `/events`, so an edit from any chat highlights
   everywhere.

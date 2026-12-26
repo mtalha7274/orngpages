@@ -103,7 +103,7 @@ describe('pushTree (CE5.4)', () => {
     expect(github.count('POST /repos/{owner}/{repo}/git/blobs')).toBe(1);
   });
 
-  it('never writes over a commit that reached the branch first (GC10.1)', async () => {
+  it('never writes over a commit that reached the branch first (GC11.1)', async () => {
     const github = new FakeGitHub();
     const head = github.seed('main', { 'a.txt': 'a' });
     const theirs = new Map([['a.txt', sha('theirs')]]);
@@ -125,7 +125,7 @@ describe('pushTree (CE5.4)', () => {
     ).toBe(true);
   });
 
-  it('says which commit it is about to put on the branch, and leaves kept paths alone (GC10.1)', async () => {
+  it('says which commit it is about to put on the branch, and leaves kept paths alone (GC11.1)', async () => {
     const github = new FakeGitHub();
     github.seed('main', { 'a.txt': 'a', 'public/images/team.jpg': 'photo' });
     const seen: [string, boolean][] = [];

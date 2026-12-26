@@ -69,7 +69,7 @@ const MAX_FILES_NAMED = 5;
 const VERIFY_EMPTY_UP_TO = 30;
 /** GC1.1: the card's check with GitHub never holds the card up for long. */
 const CARD_CHECK_TIMEOUT_MS = 5_000;
-/** GC10.9: how far back a repo's own history is searched for this site's last push. */
+/** GC11.9: how far back a repo's own history is searched for this site's last push. */
 const RELINK_COMMITS = 100;
 const REPO_DESCRIPTION = `Made with ${PRODUCT_NAME}`;
 const NO_SELECTIONS: Record<string, RepositorySelection> = {};
@@ -104,7 +104,7 @@ interface GitHubRepoJson {
 
 /** What a new link starts from in a repo that has commits. */
 interface ExistingRepoStart {
-  /** GC10.9: this site's version its last push there was made from. */
+  /** GC11.9: this site's version its last push there was made from. */
   pushedVersionId: string | null;
   /** GC0.3: the commit the owner chose to replace, and its files. */
   replacedCommit: string | null;
@@ -287,7 +287,7 @@ export class GitHubService {
   }
 
   /**
-   * GC10.1: opening the card looks for commits we haven't seen, at most once a minute per project, so the pull works
+   * GC11.1: opening the card looks for commits we haven't seen, at most once a minute per project, so the pull works
    * without GitHub's push event. Only the branch's head is read; the sync itself runs on the queue. A failure is no
    * news: the next sync says what's wrong. True when a sync was queued.
    */
@@ -805,7 +805,7 @@ export class GitHubService {
         lastCommitSha: null,
         lastPushedAt: null,
         lastPushedPaths: from.replacedPaths,
-        // GC10.1: a replaced repo's work counts as seen; any other commit there is pulled in first.
+        // GC11.1: a replaced repo's work counts as seen; any other commit there is pulled in first.
         syncedCommitSha: from.replacedCommit,
         pendingPush: null,
         decision: null,
@@ -827,7 +827,7 @@ export class GitHubService {
 
   /**
    * CE5.3, GC0.3, GC4: an existing repo must be visible to the app, not archived and pushable. A repo with files is
-   * linked as is when this site pushed to it before (GC10.9: commits made on top since are pulled in, like plain git),
+   * linked as is when this site pushed to it before (GC11.9: commits made on top since are pulled in, like plain git),
    * replaced when the owner asked for it, and refused otherwise so they can choose.
    */
   private async existingRepo(
@@ -1191,7 +1191,7 @@ export class GitHubService {
     }
   }
 
-  /** `POST /projects/:projectId/github/push`: Sync now (GC10.1: pull, then push), also Retry after a problem. */
+  /** `POST /projects/:projectId/github/push`: Sync now (GC11.1: pull, then push), also Retry after a problem. */
   async pushNow(userId: string, project: ProjectEntity): Promise<GitHubProjectDto> {
     this.requireAvailable();
     await this.requirePlan(userId);
@@ -1239,7 +1239,7 @@ export class GitHubService {
   }
 
   /**
-   * GC10.5 to GC10.7: the owner's answer to what a pull waits for. Bound to the commit they were shown; answers to the
+   * GC11.5 to GC11.7: the owner's answer to what a pull waits for. Bound to the commit they were shown; answers to the
    * same commit add up, since one can raise a conflict and then an access question.
    */
   async resolve(

@@ -1,9 +1,10 @@
 import type { AuthSession } from '@repo/shared';
 import type { AppOverview } from '@repo/shared/app';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { Route, Routes } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { useDraftPrefillStore } from '@/features/agent/draft-store';
 import { appKeys } from '@/features/app/api';
 import { useAuthStore } from '@/features/auth/auth-store';
 import { queryKeys } from '@/lib/api/query-keys';
@@ -224,6 +225,45 @@ describe('the Changes tab with the chat on (MCP-FIRST-PLAN MF4, MF11.9)', () => 
     fireEvent.click(tabs[1]!);
     expect(await screen.findByPlaceholderText('Describe a change…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Start a fresh chat' })).toBeInTheDocument();
+  });
+
+  it('sends "Set up and publish" in the AI chat when "Your AI" is open, instead of typing it there', async () => {
+    signIn(true, ['mcp']);
+    seedProject();
+    const sent: unknown[] = [];
+    server.use(
+      http.get('*/api/v1/projects/:projectId/log', () => HttpResponse.json(connected)),
+      http.post(
+        '*/api/v1/projects/:projectId/sessions/:sessionId/messages',
+        async ({ request }) => {
+          sent.push(await request.json());
+          return HttpResponse.json({ runId: 'r1', disposition: 'started', queuePosition: null });
+        },
+      ),
+    );
+    renderApp('/projects/project-1');
+    await waitFor(
+      () =>
+        expect(screen.getByRole('tab', { name: 'Your AI' })).toHaveAttribute(
+          'aria-selected',
+          'true',
+        ),
+      timeout,
+    );
+    await screen.findByRole('textbox', { name: 'Message to your AI' }, timeout);
+    act(() =>
+      useDraftPrefillStore
+        .getState()
+        .sendNow('Set up accounts, then publish', 'project-1', 'make-real-publish'),
+    );
+    await waitFor(() => expect(sent).toHaveLength(1), timeout);
+    expect(sent[0]).toMatchObject({
+      message: { text: 'Set up accounts, then publish', optionId: 'make-real-publish' },
+    });
+    expect(screen.getByRole('tab', { name: 'AI chat' })).toHaveAttribute('aria-selected', 'true');
+    // The owner's own AI has none of it, and the tab is theirs to change again.
+    fireEvent.click(screen.getByRole('tab', { name: 'Your AI' }));
+    expect(await screen.findByRole('textbox', { name: 'Message to your AI' })).toHaveValue('');
   });
 
   it('shows with no app connected yet, the chat open first and the connect card one tap away (2026-12-10)', async () => {

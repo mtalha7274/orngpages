@@ -33,6 +33,7 @@ import { CurrentGrant, CurrentProject } from '../auth/current-project.decorator'
 import type { ProjectGrant } from '../edition/ports';
 import { CurrentUser, type CurrentUserPayload } from '../auth/current-user.decorator';
 import { NeedsRight, ProjectAccessGuard } from '../auth/project-access.guard';
+import { TooManyRequestsException } from '../common/exceptions/too-many-requests.exception';
 import { AppConfigService } from '../config/app-config.service';
 import type { ProjectEntity } from '../database/entities';
 import { TextAttachmentsService } from './attachments/text-attachments.service';
@@ -88,7 +89,7 @@ export class AgentController {
     if (body.sessionId) {
       await this.sessions.require(project.id, body.sessionId, grant);
     }
-    return this.details.save(project, body);
+    return this.details.save(project, body, grant.owner);
   }
 
   /** AD10: Skip on a form card: it closes quietly; placeholders stay. */
@@ -226,6 +227,12 @@ export class AgentController {
       return;
     }
     const afterId = requested && runPart === run.id ? (entryPart ?? null) : null;
+    if (!this.streams.hasRoom(grant.userId, project.id)) {
+      throw new TooManyRequestsException({
+        code: 'TOO_MANY_STREAMS',
+        message: 'Too many people are watching this project right now.',
+      });
+    }
 
     res.status(200);
     res.setHeader('Content-Type', 'text/event-stream');
@@ -238,7 +245,7 @@ export class AgentController {
 
     const controller = new AbortController();
     const ping = setInterval(() => res.write(': ping\n\n'), PING_INTERVAL_MS);
-    const deregister = this.streams.register(project.userId, () => controller.abort());
+    const deregister = this.streams.register(grant.userId, project.id, () => controller.abort());
     req.on('close', () => controller.abort());
     try {
       await this.log.follow(

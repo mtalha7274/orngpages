@@ -67,6 +67,7 @@ import { AppConfigService } from '../../config/app-config.service';
 import { PlanPricing } from '../../edition/ports';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REF_FILE_MAX_CHARS = 6_000;
 /** PRICING-PLAN P2.6: below this, a section/page job sees every file too (the site is small enough). */
 const SCOPED_FILES_MIN_TOKENS = 8_000;
@@ -493,7 +494,12 @@ export class AgentContextBuilder {
         this.code.readFiles(project.id),
         this.publishState(project),
         attachmentIds.length > 0
-          ? this.assets.find({ where: { id: In(attachmentIds) } })
+          ? this.assets.find({
+              where: {
+                id: In(attachmentIds.filter((id) => UUID_RE.test(id))),
+                projectId: project.id,
+              },
+            })
           : Promise.resolve([]),
         this.otherChatsActivity(project.id, input.sessionId),
         this.code.ownerEditedSince(project.id, input.sessionId),
@@ -896,21 +902,25 @@ export class AgentContextBuilder {
     ].join('\n');
   }
 
-  /** A6.2: the last few changes made from *other* chats in the past day, so this chat isn't surprised. */
+  /** A6.2: the last few changes made from *other* chats in the past day, so this chat isn't surprised.
+   * A chat is private to the person in it (TEAMS-PLAN TM0.6) and its title comes from their words, so another
+   * person's changes show without it. */
   private async otherChatsActivity(projectId: string, sessionId: string): Promise<string[]> {
     const rows = (await this.dataSource.query(
-      `SELECT cs."summary", cs."createdAt", s."title"
+      `SELECT cs."summary", cs."createdAt", s."title",
+              COALESCE(s."actorUserId", s."userId") = COALESCE(me."actorUserId", me."userId") AS "own"
          FROM "code_versions" cs
          JOIN "agent_runs" r ON r."id" = cs."runId"
          JOIN "agent_sessions" s ON s."id" = r."sessionId"
+         JOIN "agent_sessions" me ON me."id" = $2
         WHERE cs."projectId" = $1 AND r."sessionId" <> $2 AND cs."createdAt" > $3
         ORDER BY cs."createdAt" DESC
         LIMIT 5`,
       [projectId, sessionId, new Date(Date.now() - DAY_MS)],
-    )) as { summary: string; createdAt: Date; title: string }[];
+    )) as { summary: string; createdAt: Date; title: string; own: boolean }[];
     return rows.map(
       (row) =>
-        `- In the "${row.title}" chat: ${row.summary} (${this.ago(new Date(row.createdAt))})`,
+        `- In ${row.own ? `the "${row.title}" chat` : "someone else's chat"}: ${row.summary} (${this.ago(new Date(row.createdAt))})`,
     );
   }
 
