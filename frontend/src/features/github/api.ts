@@ -7,6 +7,7 @@ import type {
   GitHubProjectDto,
   GitHubPushAnywayRequest,
   GitHubRepoDto,
+  GitHubResolveRequest,
   GitHubReturnTo,
 } from '@repo/shared';
 import { queryOptions } from '@tanstack/react-query';
@@ -22,8 +23,8 @@ export const githubKeys = {
     ['projects', projectId, 'github', 'repos', installationId] as const,
 };
 
-/** The card's state; polls while a push is queued or running. The server checks the installations with GitHub when
- * it's fetched (GITHUB-CONNECT-PLAN GC1.1, at most once a minute), so coming back from a GitHub tab refetches it. */
+/** The card's state; polls while a sync is queued or running. The server checks the installations and the
+ * branch with GitHub when it's fetched (GITHUB-CONNECT-PLAN GC1.1, GC10.1, at most once a minute), so coming back from a GitHub tab refetches it. */
 export const githubStateQuery = (projectId: string) =>
   queryOptions({
     queryKey: githubKeys.state(projectId),
@@ -105,7 +106,8 @@ export function linkGitHubRepo(
   return apiRequest(`${base(projectId)}/link`, { method: 'POST', body, timeoutMs: 30_000 });
 }
 
-export function pushToGitHub(projectId: string): Promise<GitHubProjectDto> {
+/** GC10.1: Sync now: what's new on GitHub comes in, then the project's changes go out. */
+export function syncWithGitHub(projectId: string): Promise<GitHubProjectDto> {
   return apiRequest(`${base(projectId)}/push`, { method: 'POST' });
 }
 
@@ -113,6 +115,14 @@ export function pushToGitHub(projectId: string): Promise<GitHubProjectDto> {
 export function pushAnyway(projectId: string, key: string): Promise<GitHubProjectDto> {
   const body: GitHubPushAnywayRequest = { key };
   return apiRequest(`${base(projectId)}/push-anyway`, { method: 'POST', body });
+}
+
+/** GC10.5 to GC10.7: the owner's answer to what a pull waits for, bound to the commit they were shown. */
+export function resolvePull(
+  projectId: string,
+  body: GitHubResolveRequest,
+): Promise<GitHubProjectDto> {
+  return apiRequest(`${base(projectId)}/resolve`, { method: 'POST', body });
 }
 
 export function disconnectGitHub(projectId: string): Promise<GitHubProjectDto> {
