@@ -38,7 +38,7 @@ interface HoldProps<H extends PullHoldDto> {
 }
 
 /**
- * GC10.5 to GC10.7: work on GitHub that waits for the owner, with its way out. Nothing comes in or goes out until they
+ * GC11.5 to GC11.7: work on GitHub that waits for the owner, with its way out. Nothing comes in or goes out until they
  * answer. Render it with the commit as its `key`: choices never carry over to another one.
  */
 export function PullHold({
@@ -204,7 +204,7 @@ function Access({ hold, message, busy, answer }: HoldProps<GitHubAccessHoldDto>)
   );
 }
 
-/** GC10.6: this project's version back on top, asked twice: the other work leaves the branch's latest state. */
+/** GC11.6: this project's version back on top, asked twice: the other work leaves the branch's latest state. */
 function Replace({
   busy,
   onReplace,

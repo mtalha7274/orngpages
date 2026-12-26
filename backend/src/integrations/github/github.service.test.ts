@@ -720,7 +720,7 @@ describe('GitHub link an existing repo (CE5.3, GC4)', () => {
     expect(links.save.mock.calls[0]![0]).toMatchObject({ lastPushedPaths: [] });
   });
 
-  it('relinks when someone committed on top since: that work is pulled in, not refused (GC10.9)', async () => {
+  it('relinks when someone committed on top since: that work is pulled in, not refused (GC11.9)', async () => {
     const id = '0190f0e4-7c39-7cc3-8f43-3b1c1b2a0d99';
     const { service, links, versions } = setup({
       repos: [repoJson({ size: 3 })],
@@ -872,7 +872,7 @@ const linked = {
   lastPull: null,
 };
 
-describe('Opening the card looks for new commits (GC10.1)', () => {
+describe('Opening the card looks for new commits (GC11.1)', () => {
   function withBranchAt(sha: string | Error, link: Record<string, unknown> = {}) {
     const world = setup();
     world.links.findOne.mockResolvedValue({ ...linked, ...link } as never);
@@ -915,7 +915,7 @@ describe('Opening the card looks for new commits (GC10.1)', () => {
   });
 });
 
-describe('Answering what a pull waits for (GC10.5 to GC10.7)', () => {
+describe('Answering what a pull waits for (GC11.5 to GC11.7)', () => {
   const conflict = {
     kind: 'conflict',
     headSha: SHA,

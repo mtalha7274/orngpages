@@ -4,7 +4,7 @@ import { accessChange, accessConfirmation } from './owner-save-checks';
 
 /**
  * CODE-EXPORT-PLAN CE1.18: what the owner has to confirm before the app's schema or sign-in settings change like this, or
- * null. Asked for a hand save in the Code view and for a commit from GitHub (GC10.7). Records of collections that
+ * null. Asked for a hand save in the Code view and for a commit from GitHub (GC11.7). Records of collections that
  * disappear are counted on the app role.
  */
 export async function reviewAccess(

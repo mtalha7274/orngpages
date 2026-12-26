@@ -22,7 +22,7 @@ const plan = (
     choices: new Map(),
   });
 
-describe('What a commit may bring in (GC10.2)', () => {
+describe('What a commit may bring in (GC11.2)', () => {
   it('no path reaches anything but the project’s own files', () => {
     for (const path of [
       '../src/x.ts',
@@ -74,7 +74,7 @@ describe('What a commit may bring in (GC10.2)', () => {
   });
 });
 
-describe('Untrusted bytes (GC10.2, GC10.4)', () => {
+describe('Untrusted bytes (GC11.2, GC11.4)', () => {
   it('images go by their first bytes; an SVG or a script with an image name is refused', () => {
     expect(sniffImage(Buffer.from([0xff, 0xd8, 0xff, 0xe0]))).toBe('image/jpeg');
     expect(sniffImage(Buffer.from('RIFF\0\0\0\0WEBPVP8 ', 'latin1'))).toBe('image/webp');

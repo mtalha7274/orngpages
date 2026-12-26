@@ -8,7 +8,7 @@ import {
 import { isBackendFilePath, isBackendPlatformPath } from '@repo/shared/backend';
 
 /**
- * GC10.2: what a path in the repo is to the project. An allowlist: only `code` and `image` ever come in, so nothing a
+ * GC11.2: what a path in the repo is to the project. An allowlist: only `code` and `image` ever come in, so nothing a
  * commit names can reach another folder, a workflow or a secret. `ignored` ones are named to the owner with a reason;
  * `other` is the repo's own business (LICENSE, CNAME, .github/) and stays there, unread and unmentioned.
  */

@@ -49,10 +49,10 @@ const shows = (src: string) =>
 const NOTES = ['one', 'two', 'three', 'four', 'five'];
 
 /**
- * GC10: commits pushed to the linked repo from someone's own computer come back into the project. The real code store
+ * GC11: commits pushed to the linked repo from someone's own computer come back into the project. The real code store
  * (rules, build, versions), assets and Postgres; GitHub is the in-memory one.
  */
-describe('Pulling from GitHub (GC10)', () => {
+describe('Pulling from GitHub (GC11)', () => {
   let testApp: TestApp;
   let db: DataSource;
   let store: CodeStoreService;
@@ -291,7 +291,7 @@ describe('Pulling from GitHub (GC10)', () => {
     expect(github.refs.get('main')).toBe(head);
   });
 
-  describe('the same line changed on both sides (GC10.5)', () => {
+  describe('the same line changed on both sides (GC11.5)', () => {
     const theirs = note('uno', 'two', 'three', 'four', 'five');
     const ours = note('eins', 'two', 'three', 'four', 'five');
     beforeEach(async () => {
@@ -341,7 +341,7 @@ describe('Pulling from GitHub (GC10)', () => {
     });
   });
 
-  describe("a commit the site can't take (GC10.6)", () => {
+  describe("a commit the site can't take (GC11.6)", () => {
     it('says which commit, file and line; a fixed commit goes on by itself', async () => {
       const broken = note(...NOTES).replace('</ul>', '');
       github.commitAs('ben', { [NOTE]: broken }, 'Oops');
@@ -390,7 +390,7 @@ describe('Pulling from GitHub (GC10)', () => {
     });
   });
 
-  it('a commit that opens data to everyone waits for the yes a hand save needs (GC10.7)', async () => {
+  it('a commit that opens data to everyone waits for the yes a hand save needs (GC11.7)', async () => {
     const schema = {
       version: 1,
       collections: {
@@ -414,7 +414,7 @@ describe('Pulling from GitHub (GC10)', () => {
     expect(await link()).toMatchObject({ status: 'active', hold: null });
   });
 
-  it("a new image becomes the project's own and the code points at it; an SVG stays out (GC10.4)", async () => {
+  it("a new image becomes the project's own and the code points at it; an SVG stays out (GC11.4)", async () => {
     const png = await sharp({
       create: { width: 40, height: 30, channels: 3, background: { r: 200, g: 30, b: 30 } },
     })

@@ -49,6 +49,7 @@ function renderMessage(value: AgentUIMessage) {
         onSendText={vi.fn<() => void>()}
         onRedoComposer={vi.fn<() => void>()}
         onCancelQueued={vi.fn<() => void>()}
+        onResend={vi.fn<() => void>()}
       />
     </ChatLocationContext>,
   );

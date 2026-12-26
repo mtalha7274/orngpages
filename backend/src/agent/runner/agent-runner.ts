@@ -72,6 +72,7 @@ import { captureException } from '../../observability/sentry';
 import { CodeStoreService } from '../../code/code-store.service';
 import { MessageStore } from '../messages/message-store';
 import { RunAbortService } from '../runs/run-abort.service';
+import { RunHolds } from '../runs/run-holds';
 import { RunService } from '../runs/run.service';
 import { SteerInbox, type SteerItem } from '../runs/steer-inbox';
 import { SessionTitleService } from '../sessions/session-title.service';
@@ -152,6 +153,7 @@ import {
   unsavedTitle,
 } from './stages/finish';
 import { RunAppSeed } from './stages/app-seed';
+import { answerCard } from './stages/approved-action';
 import { type MakeRealOutcome, RunMakeReal } from './stages/make-real';
 import { RunSampleMode, startsOnSampleData } from './stages/sample-mode';
 import { RunStoreSetup, storeWanted } from './stages/store-setup';
@@ -246,6 +248,7 @@ export class AgentRunner {
     private readonly cloneStage: CloneStage,
     private readonly chatPolicy: BuilderChatPolicy,
     private readonly access: ProjectAccess,
+    private readonly holds: RunHolds,
   ) {}
 
   async run(runId: string): Promise<void> {
@@ -257,6 +260,14 @@ export class AgentRunner {
       this.projects.findOneOrFail({ where: { id: run.projectId } }),
       this.sessionsRepo.findOneOrFail({ where: { id: run.sessionId } }),
     ]);
+    // From here the watchdog counts heartbeats. Not affected: it was stopped or cancelled just before.
+    const taken = await this.runs.update(
+      { id: run.id, status: 'RUNNING' },
+      { heartbeatAt: new Date() },
+    );
+    if (!taken.affected) {
+      return;
+    }
     this.logger.log(`agent.run.started runId=${run.id} projectId=${project.id}`);
     // TEAMS-PLAN TM1.3: a member's run works with that member's rights, read now; a member removed (or whose chat
     // right went) since sending stops here (TM0.10).
@@ -275,9 +286,11 @@ export class AgentRunner {
     let outcome: RunOutcome;
     try {
       // AI-SETTINGS-PLAN AM2: every model call in this turn runs on the tier the owner picked.
-      outcome = await withModelTier(run.modelTier, () =>
-        this.execute(run, project, session, controller, rights),
-      );
+      outcome = controller.signal.aborted
+        ? await this.stoppedBeforeStart(run)
+        : await withModelTier(run.modelTier, () =>
+            this.execute(run, project, session, controller, rights),
+          );
     } catch (error) {
       captureException(error);
       this.logger.error(
@@ -298,6 +311,14 @@ export class AgentRunner {
 
     const leftovers = await this.steer.close(run.id);
     await this.runService.finish(run, outcome.status, outcome.error);
+    if (outcome.status === 'FAILED') {
+      // A turn that crashed never settled its hold. One that did is left alone.
+      await this.holds
+        .release(run.id)
+        .catch((error: unknown) =>
+          this.logger.error(`agent.hold.release_failed runId=${run.id} ${String(error)}`),
+        );
+    }
     agentRunSeconds.observe(
       { status: outcome.status },
       (Date.now() - run.queuedAt.getTime()) / 1000,
@@ -317,8 +338,14 @@ export class AgentRunner {
     }
   }
 
+  /** Stopped while it waited for a worker: no model call, nothing held or charged. */
+  private async stoppedBeforeStart(run: AgentRunEntity): Promise<RunOutcome> {
+    await this.log.append(run.id, { type: 'finish' });
+    return { status: 'ABORTED', error: null };
+  }
+
   /** Messages steered in after the run's last step: nothing lost, they become the next run. */
-  private async startFromLeftovers(
+  async startFromLeftovers(
     project: ProjectEntity,
     run: AgentRunEntity,
     leftovers: SteerItem[],
@@ -615,9 +642,36 @@ export class AgentRunner {
         this.logger.log(`agent.status_answer runId=${run.id} messageId=${item.messageId}`);
       }
     };
+    /** EB9.1: whose project, who asked and what stops it, the same for every tool this run calls. `user` is whose
+     * project it is (and who pays); `actorUserId` is who asked. */
+    const caller = {
+      user: { id: project.userId, email: '' },
+      rights,
+      actorUserId: run.actorUserId ?? project.userId,
+      impersonated: run.impersonationId !== null,
+      signal: controller.signal,
+      project,
+      runId: run.id,
+      sessionId: session.id,
+      clientTimezone: run.clientTimezone,
+      explicitPublishIntent: false,
+    };
     const executeReply = async ({ writer }: { writer: AgentWriter }): Promise<void> => {
       if (!charge.ok) {
-        await this.charging.writeOutOfCredits(writer, run, charge);
+        const answered = await answerCard(run.pendingApproval, toolList, {
+          context: { ...caller, sectionRefs: [] },
+          writer,
+          state,
+          assistantMessageId: run.id,
+          explicitPublishIntent: false,
+          liveUrl: project.customDomain,
+          preApproved: new Set(),
+          onMutation: (change) => this.settling.afterMutation(project, change.changeSetId),
+        });
+        if (answered) writeText(writer, answered.text);
+        if (answered?.approved !== false) {
+          await this.charging.writeOutOfCredits(writer, run, charge);
+        }
         return;
       }
       this.charging.writeCredits(writer, run, charge);
@@ -632,10 +686,12 @@ export class AgentRunner {
           publishing,
         });
         writeText(writer, outcome.text);
-        if (outcome.ok && publishing) {
-          await this.makeReal.publish(run, project, writer);
+        if (outcome.ok && publishing && !controller.signal.aborted) {
+          await this.makeReal.publish(run, project, writer, rights);
         }
-        await this.charging.settleCharge(run, charge, 'done');
+        // Nothing set up is on us, unless the owner stopped it.
+        const settleAs = outcome.ok || controller.signal.aborted ? 'done' : 'failed';
+        await this.charging.settleCharge(run, charge, settleAs);
         this.charging.writeCredits(writer, run, charge);
         return;
       }
@@ -811,19 +867,9 @@ export class AgentRunner {
       let firstChangeSeen = false;
       const env: ToolRunEnv = {
         context: {
-          user: { id: project.userId, email: '' },
-          rights,
-          // EB9.1: `user` is whose project it is (and who pays); this is who asked.
-          actorUserId: run.actorUserId ?? project.userId,
-          impersonated: run.impersonationId !== null,
+          ...caller,
           agreedToCost: agreesToCost(trigger, previous),
-          signal: controller.signal,
-          project,
-          runId: run.id,
-          sessionId: session.id,
-          clientTimezone: run.clientTimezone,
           sectionRefs: trigger?.metadata?.sectionRefs ?? [],
-          explicitPublishIntent: false,
           earlierRequirements: earlierRequirements ?? undefined,
         },
         writer,
@@ -1821,7 +1867,11 @@ export class AgentRunner {
     const logged = uiStream.pipeThrough(
       new TransformStream<UIMessageChunk, UIMessageChunk>({
         transform: async (chunk, out) => {
-          await this.log.append(run.id, chunk);
+          // A tool call's input as it's typed: nobody reads it, and a whole site written in one call is far more
+          // pieces than the log keeps, so a reload during a build found the start of the reply cut off.
+          if (chunk.type !== 'tool-input-delta') {
+            await this.log.append(run.id, chunk);
+          }
           out.enqueue(chunk);
         },
       }),

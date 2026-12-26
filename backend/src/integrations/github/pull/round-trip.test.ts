@@ -14,7 +14,7 @@ import { importIntoProject, readPullTexts, toRepoExport } from './import-tree';
 import { planPull, type PullPlan, type RepoEntry, type SideChoice } from './plan-pull';
 
 /**
- * GC10.4: the repo holds the export, not the project's own files. An untouched repo must change nothing at all, byte
+ * GC11.4: the repo holds the export, not the project's own files. An untouched repo must change nothing at all, byte
  * for byte, and one edited file must bring back exactly that edit.
  */
 
@@ -131,7 +131,7 @@ beforeAll(async () => {
 
 const KINDS = ['tailwind', 'plainCss', 'images', 'app', 'supabase'];
 
-describe('Export, then import (GC10.4)', () => {
+describe('Export, then import (GC11.4)', () => {
   it.each(KINDS)('an untouched repo changes nothing: %s', async (kind) => {
     const { files, plan } = await pulled(sites[kind]!, {});
     expect(differences(sites[kind]!, files)).toEqual([]);
@@ -226,7 +226,7 @@ describe('Export, then import (GC10.4)', () => {
   });
 });
 
-describe('Both sides changed (GC10.3, GC10.5)', () => {
+describe('Both sides changed (GC11.3, GC11.5)', () => {
   it('merges different lines, and asks when they clash', async () => {
     const site = sites.images!;
     const photos = await exported(site, PHOTOS);

@@ -37,6 +37,7 @@ export function MessageList({
   const [stickToBottom, setStickToBottom] = useState(true);
   const [announcement, setAnnouncement] = useState('');
   const previousScrollHeight = useRef(0);
+  const previousFirstId = useRef<string | null>(null);
   const previousStatus = useRef(status);
 
   const active = status === 'submitted' || status === 'streaming';
@@ -60,11 +61,12 @@ export function MessageList({
     }
     if (stickToBottom) {
       el.scrollTop = el.scrollHeight;
-    } else {
-      // Loading older messages at the top shouldn't shift what's currently on screen.
+    } else if (messages[0]!.id !== previousFirstId.current) {
+      // Older messages came in at the top: what's on screen stays put. A reply growing at the bottom moves nothing.
       el.scrollTop += el.scrollHeight - previousScrollHeight.current;
     }
     previousScrollHeight.current = el.scrollHeight;
+    previousFirstId.current = messages[0]!.id;
   }, [messages, stickToBottom]);
 
   // Announce a reply once it's finished, not every streamed word.
