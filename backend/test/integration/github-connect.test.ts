@@ -288,4 +288,29 @@ describe('GitHub connect against Postgres (GC10.1)', () => {
       status: 'active',
     });
   });
+
+  it('a held push is stored and let through by a yes to exactly those findings (CE1.19)', async () => {
+    await connect();
+    const link = await linkTo(11, 'ana/site');
+    const repo = db.getRepository(ProjectGitHubLinkEntity);
+    expect(await repo.findOneByOrFail({ id: link.id })).toMatchObject({
+      hold: null,
+      confirmedSecrets: [],
+    });
+    const key = 'a'.repeat(64);
+    await repo.update(link.id, {
+      private: false,
+      status: 'error',
+      errorCode: 'public_secret',
+      hold: { kind: 'public_secret', key, files: ['src/a.ts'], findings: ['f1'] },
+    });
+    await expect(
+      service.pushAnyway(user.id, project, { key: 'b'.repeat(64) }),
+    ).rejects.toMatchObject({ response: { code: 'GITHUB_HOLD_CHANGED' } });
+    expect(pushes).toEqual([]);
+    const card = await service.pushAnyway(user.id, project, { key });
+    expect(card.link).toMatchObject({ status: 'active', errorCode: null, hold: null });
+    expect(await repo.findOneByOrFail({ id: link.id })).toMatchObject({ confirmedSecrets: ['f1'] });
+    expect(pushes).toEqual([project.id]);
+  });
 });

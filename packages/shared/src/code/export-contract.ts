@@ -110,6 +110,18 @@ export type SetOwnFormEndpointRequest = z.infer<typeof SetOwnFormEndpointRequest
 
 export type GitHubLinkStatus = 'active' | 'paused' | 'error' | 'disconnected';
 
+/**
+ * CE1.19: a push to a public repo, held because files look like they contain a secret key. Nothing was sent; the owner
+ * says "Push anyway" for exactly what `key` stands for, so another secret later asks again.
+ */
+export interface GitHubSecretHoldDto {
+  kind: 'public_secret';
+  key: string;
+  /** The files' names, never what was found in them. */
+  files: string[];
+}
+export type GitHubHoldDto = GitHubSecretHoldDto;
+
 export interface GitHubLinkDto {
   repoFullName: string;
   repoUrl: string;
@@ -126,6 +138,8 @@ export interface GitHubLinkDto {
   pending: boolean;
   /** The linked installation's settings page on GitHub; null when the installation is gone. */
   settingsUrl: string | null;
+  /** What the push waits for the owner to decide; null when nothing. */
+  hold: GitHubHoldDto | null;
 }
 
 export interface GitHubInstallationDto {
@@ -166,6 +180,8 @@ export const GITHUB_ERROR = {
   REPO_NOT_EMPTY: 'GITHUB_REPO_NOT_EMPTY',
   /** GC3.4: the repo exists but the app can't see it (`details.url`, the installation settings): add it there. */
   REPO_NOT_VISIBLE: 'GITHUB_REPO_NOT_VISIBLE',
+  /** CE1.19: what the owner said yes to isn't what's held any more; the card shows what is. */
+  HOLD_CHANGED: 'GITHUB_HOLD_CHANGED',
   /** GitHub busy or down: try again. */
   UNAVAILABLE: 'GITHUB_FAILED',
 } as const;
@@ -268,3 +284,7 @@ export const GitHubLinkRequestSchema = z.union([
   }),
 ]);
 export type GitHubLinkRequest = z.infer<typeof GitHubLinkRequestSchema>;
+
+/** CE1.19: `POST /projects/:projectId/github/push-anyway`: yes to the secret-looking files `key` stands for. */
+export const GitHubPushAnywayRequestSchema = z.object({ key: z.string().regex(/^[0-9a-f]{64}$/) });
+export type GitHubPushAnywayRequest = z.infer<typeof GitHubPushAnywayRequestSchema>;

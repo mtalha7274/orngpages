@@ -31,3 +31,11 @@ export function scrubSecrets(text: string): { text: string; found: boolean } {
   }
   return { text: result, found };
 }
+
+/**
+ * CODE-EXPORT-PLAN CE1.19: the secret-looking values themselves, each once. For telling one key from another on the
+ * server (as a hash); never for a log, an answer or a page.
+ */
+export function secretMatches(text: string): string[] {
+  return [...new Set(SECRET_PATTERNS.flatMap((pattern) => text.match(pattern) ?? []))];
+}

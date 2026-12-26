@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type Redis from 'ioredis';
 import { Between, In, type Repository } from 'typeorm';
+import { scrubSecrets } from '@repo/shared/app';
 import { planAllows } from '@repo/shared/plans';
 import { EntitlementService } from '../../plans/entitlement.service';
 import {
@@ -20,6 +21,7 @@ import { GitHubQueue, type GitHubWebhookJob } from './github-queue';
 import { GitHubUserCache } from './github-user-cache';
 import { GitHubLinkStates } from './link-states';
 import { type GitHubRequest, pushTree } from './push';
+import { namedFiles, publicSecretHold } from './secret-hold';
 import { upsertInstallation } from './upsert-installation';
 
 export { statusFor } from './link-states';
@@ -30,6 +32,11 @@ const LOCK_TTL_MS = 10 * 60_000;
 const MAX_SUMMARIES = 200;
 /** GITHUB-CONNECT-PLAN GC7.6: a transient failure shows on the card from this failure in a row on. */
 export const SHOW_TRANSIENT_AFTER = 3;
+
+/** CE1.19: a link whose push waits for the owner. It's checked again on every save, so removing the key is enough. */
+export function isHeld(link: ProjectGitHubLinkEntity): boolean {
+  return link.status === 'error' && link.errorCode === 'public_secret';
+}
 
 /** Thrown when another worker is pushing the same project; BullMQ retries it with backoff. */
 export class PushLockedError extends Error {
@@ -71,7 +78,7 @@ export class GitHubSyncService {
   async push(projectId: string, finalAttempt = false, attempt = 1): Promise<void> {
     if (!this.app.available) return;
     const link = await this.links.findOne({ where: { projectId } });
-    if (!link || link.status !== 'active') return;
+    if (!link || (link.status !== 'active' && !isHeld(link))) return;
     // A deleted project isn't pushed (soft-deleted rows aren't found); the purge removes the link.
     const project = await this.projects.findOne({ where: { id: projectId } });
     if (!project) return;
@@ -98,14 +105,17 @@ export class GitHubSyncService {
       const code = classifyPushError(error);
       if (code || finalAttempt) {
         this.logger.warn(`github.push_failed projectId=${projectId} ${describeError(error)}`);
-        const file = error instanceof GitHubPushError ? error.file : null;
-        await this.linkStates.setProblem(link, code ?? 'unavailable', file);
+        const { file, hold } =
+          error instanceof GitHubPushError ? error : { file: null, hold: null };
+        await this.linkStates.setProblem(link, code ?? 'unavailable', file, hold);
         return;
       }
       this.logger.warn(
         `github.push_retry projectId=${projectId} attempt=${attempt} ${describeError(error)}`,
       );
-      if (attempt >= SHOW_TRANSIENT_AFTER) await this.linkStates.showTransient(link);
+      // A held link keeps saying what it waits for (its error code is what brings it back here).
+      if (attempt >= SHOW_TRANSIENT_AFTER && !isHeld(link))
+        await this.linkStates.showTransient(link);
       throw error;
     } finally {
       await release();
@@ -164,7 +174,18 @@ export class GitHubSyncService {
     await this.checkAccess(link, request, repo.owner.login, repo.name);
 
     const files = await this.exportSource.load(link.projectId);
-    const message = commitMessage(await this.summaries(link, headVersionId), headVersionId);
+    // CE1.19: before anything leaves, a public repo never gets what looks like a secret key without the owner's yes.
+    const hold = repo.private
+      ? null
+      : publicSecretHold(link.projectId, files, link.confirmedSecrets);
+    if (hold) {
+      const detail = `files=${hold.files.length}`;
+      throw new GitHubPushError('public_secret', detail, namedFiles(hold.files), hold);
+    }
+    // The message is as public as the code; a key pasted into a version's summary stays out of any repo.
+    const message = scrubSecrets(
+      commitMessage(await this.summaries(link, headVersionId), headVersionId),
+    ).text;
     const result = await pushTree({
       request,
       owner: repo.owner.login,
@@ -179,6 +200,7 @@ export class GitHubSyncService {
       errorCode: null,
       lastError: null,
       notifiedErrorCode: null,
+      hold: null,
       lastPushedVersionId: headVersionId,
       lastPushedPaths: result.paths,
       ...(result.commitSha ? { lastCommitSha: result.commitSha } : {}),
@@ -339,6 +361,10 @@ export class GitHubSyncService {
         case 'publicized':
         case 'privatized':
           await this.links.update({ repoId }, { private: job.action === 'privatized' });
+          // CE1.19: private again, so the held push may go (it reads the repo again first).
+          if (job.action === 'privatized') {
+            await this.linkStates.resume({ repoId, errorCode: 'public_secret' });
+          }
           return;
         default:
           return;

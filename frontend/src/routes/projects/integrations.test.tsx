@@ -27,6 +27,7 @@ const LINK: GitHubLinkDto = {
   lastPushedAt: AT,
   pending: false,
   settingsUrl: null,
+  hold: null,
 };
 const GITHUB: GitHubProjectDto = {
   available: true,

@@ -1,7 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { type FindOptionsWhere, type Repository } from 'typeorm';
-import { type GitHubLinkErrorCode, ProjectGitHubLinkEntity } from '../../database/entities';
+import {
+  type GitHubLinkErrorCode,
+  type GitHubLinkHold,
+  ProjectGitHubLinkEntity,
+} from '../../database/entities';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { plainError } from './errors';
 import { GitHubQueue } from './github-queue';
@@ -35,11 +39,15 @@ export class GitHubLinkStates {
     private readonly links: Repository<ProjectGitHubLinkEntity>,
   ) {}
 
-  /** Plain words on the card, and one notification per new problem. `file`: the file GitHub refused (GC7.1). */
+  /**
+   * Plain words on the card, and one notification per new problem. `file`: the file GitHub refused (GC7.1). `hold`: what
+   * the owner has to decide (CE1.19).
+   */
   async setProblem(
     link: ProjectGitHubLinkEntity,
     code: GitHubLinkErrorCode,
     file: string | null = null,
+    hold: GitHubLinkHold | null = null,
   ): Promise<void> {
     const status = statusFor(code);
     const lastError = plainError(code, link.defaultBranch, file);
@@ -48,6 +56,7 @@ export class GitHubLinkStates {
       status,
       errorCode: code,
       lastError,
+      hold,
       ...(notify ? { notifiedErrorCode: code } : {}),
     });
     if (notify) {
@@ -95,6 +104,7 @@ export class GitHubLinkStates {
         errorCode: null,
         lastError: null,
         notifiedErrorCode: null,
+        hold: null,
         // A different installation or repo access: confirm push access again.
         accessCheckedAt: null,
       });

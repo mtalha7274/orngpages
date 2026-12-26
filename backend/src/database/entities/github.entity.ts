@@ -93,7 +93,19 @@ export type GitHubLinkErrorCode =
   | 'too_large'
   /** GITHUB-CONNECT-PLAN GC7.1: GitHub's push protection found what looks like a secret in a file. */
   | 'secret_blocked'
+  /** CE1.19: the repo is public and files look like they contain a secret key; the push waits for the owner's yes. */
+  | 'public_secret'
   | 'unavailable';
+
+/** CE1.19: what a held push waits for. `findings` are hashes of the matched values (`secret-hold.ts`), never values. */
+export interface GitHubSecretHold {
+  kind: 'public_secret';
+  /** Stands for exactly these findings; the owner's yes carries it. */
+  key: string;
+  files: string[];
+  findings: string[];
+}
+export type GitHubLinkHold = GitHubSecretHold;
 
 /** CE5.1: one project pushed one way into one repo. Keyed by the repo's id, so a rename only changes the name. */
 @Entity('project_github_links')
@@ -167,4 +179,12 @@ export class ProjectGitHubLinkEntity extends BaseEntity {
   /** CE5.12: when the linking user's push access was last confirmed (rechecked after an hour). */
   @Column({ type: 'timestamptz', nullable: true })
   accessCheckedAt!: Date | null;
+
+  /** What the push waits for the owner to decide (CE1.19); null when nothing. */
+  @Column({ type: 'jsonb', nullable: true })
+  hold!: GitHubLinkHold | null;
+
+  /** CE1.19: hashes of the secret-looking values the owner let into this public repo. */
+  @Column({ type: 'jsonb', default: () => "'[]'" })
+  confirmedSecrets!: string[];
 }

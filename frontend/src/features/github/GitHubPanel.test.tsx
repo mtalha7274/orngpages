@@ -51,6 +51,7 @@ const LINK: GitHubLinkDto = {
   lastPushedAt: null,
   pending: false,
   settingsUrl: null,
+  hold: null,
 };
 
 function repo(id: number, overrides: Partial<GitHubRepoDto> = {}): GitHubRepoDto {
@@ -146,6 +147,15 @@ describe('GitHubPanel states (GC2)', () => {
     expect(bodies).toEqual([{ projectId: project.id, mode: 'auto', returnTo: 'settings' }]);
     // GC2.4: stays busy while the browser leaves.
     expect(screen.getByRole('button', { name: 'Connect GitHub' })).toBeDisabled();
+  });
+
+  it.each([
+    ['connecting', { connected: false, githubLogin: null }],
+    ['installing', {}],
+  ])('recommends "Only select repositories" when %s (CE5.11)', async (_step, state) => {
+    renderCard({ ...BASE, ...state, installations: [] });
+    expect(await screen.findByText(/choose “Only select repositories”/)).toBeInTheDocument();
+    expect(screen.queryByText(/any choice works/)).not.toBeInTheDocument();
   });
 
   it('asks to install the app when connected with nothing installed (GC2.1)', async () => {
@@ -440,6 +450,60 @@ describe('GitHubPanel linked (GC5)', () => {
     });
     expect(await screen.findByText(/looks like it contains a secret key/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('names the files a public push waits for, and pushes anyway (CE1.19)', async () => {
+    const files = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
+    const key = 'a'.repeat(64);
+    const held: GitHubLinkDto = {
+      ...LINK,
+      private: false,
+      status: 'error',
+      errorCode: 'public_secret',
+      lastError: 'This repository is public, and src/a.ts and 2 more files look like secrets.',
+      hold: { kind: 'public_secret', key, files },
+    };
+    renderCard({ ...BASE, link: held });
+    const list = await screen.findByRole('list', { name: /look like they contain a secret key/ });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(files);
+    expect(screen.getByText('Waiting for you')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(apiUrl(`/projects/${project.id}/github/push-anyway`), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ ...BASE, link: { ...LINK, private: false, pending: true } });
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Push anyway' }));
+    await waitFor(() => expect(bodies).toEqual([{ key }]));
+    expect(await screen.findByRole('button', { name: 'Push now' })).toBeInTheDocument();
+  });
+
+  it('shows what is held now when the code changed since (CE1.19)', async () => {
+    const key = 'b'.repeat(64);
+    renderCard({
+      ...BASE,
+      link: {
+        ...LINK,
+        private: false,
+        status: 'error',
+        errorCode: 'public_secret',
+        lastError: 'x',
+        hold: { kind: 'public_secret', key, files: ['src/a.ts'] },
+      },
+    });
+    server.use(
+      http.post(apiUrl(`/projects/${project.id}/github/push-anyway`), () =>
+        githubError('GITHUB_HOLD_CHANGED', 'Your code changed since. Look at the files again.'),
+      ),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Push anyway' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your code changed since');
   });
 
   it('keeps a plan-paused link in view under the plan line (GC6.5)', async () => {

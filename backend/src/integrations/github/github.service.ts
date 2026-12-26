@@ -19,6 +19,7 @@ import {
   type GitHubErrorDetails,
   type GitHubLinkRequest,
   type GitHubProjectDto,
+  type GitHubPushAnywayRequest,
   type GitHubRepoDto,
   type GitHubReturnTo,
   PLAN_REQUIRED,
@@ -252,6 +253,9 @@ export class GitHubService {
             lastPushedAt: link.lastPushedAt?.toISOString() ?? null,
             pending,
             settingsUrl: linkedSettingsUrl(link, rows),
+            hold: link.hold
+              ? { kind: link.hold.kind, key: link.hold.key, files: link.hold.files }
+              : null,
           }
         : null,
     };
@@ -739,6 +743,9 @@ export class GitHubService {
         lastPushedPaths: replacedPaths,
         // Just confirmed from the user's own view.
         accessCheckedAt: new Date(),
+        // CE1.19: a yes was for the other repo.
+        hold: null,
+        confirmedSecrets: [],
       }),
     );
     this.logger.log(
@@ -1106,12 +1113,42 @@ export class GitHubService {
       status: 'active',
       errorCode: null,
       lastError: null,
+      hold: null,
       // Recheck push access (CE5.12) and push even if the head was pushed (a Retry after a repo change).
       accessCheckedAt: null,
       lastPushedVersionId: null,
     });
     await this.queue.push(project.id, { now: true });
     return this.state(userId, project);
+  }
+
+  /**
+   * CE1.19: `POST /projects/:projectId/github/push-anyway`. The owner lets the named files into a public repo. Bound to
+   * the findings they were shown: when the held push has moved on, they look again.
+   */
+  async pushAnyway(
+    userId: string,
+    project: ProjectEntity,
+    body: GitHubPushAnywayRequest,
+  ): Promise<GitHubProjectDto> {
+    this.requireAvailable();
+    await this.requirePlan(userId);
+    const link = await this.currentLink(project);
+    if (!link) throw new NotFoundException({ code: 'GITHUB_NOT_LINKED', message: 'Not linked.' });
+    if (link.hold?.kind !== 'public_secret' || link.hold.key !== body.key) {
+      throw githubError(
+        409,
+        GITHUB_ERROR.HOLD_CHANGED,
+        'Your code changed since. Look at the files again.',
+      );
+    }
+    await this.links.update(link.id, {
+      confirmedSecrets: [...new Set([...link.confirmedSecrets, ...link.hold.findings])],
+    });
+    this.logger.log(
+      `github.push_anyway projectId=${project.id} userId=${userId} files=${link.hold.files.length}`,
+    );
+    return this.pushNow(userId, project);
   }
 
   /** `DELETE /projects/:projectId/github`: the link goes; the repo stays as it is. */
