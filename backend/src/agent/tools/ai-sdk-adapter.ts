@@ -17,6 +17,7 @@ import type { PendingApproval } from '../../database/entities';
 import { approvalCard, approvalKindFor, isSectionMutation } from './approval-policy';
 import { toModelSchema } from './model-schema';
 import { lockedRefusalPath } from './locked-refusals';
+import { modelOptions } from './option-ids';
 import { type Lane, type RequestKind, SWITCH_TOOL } from '../runner/lanes';
 import { FIRST_BUILD_POLICY } from '../runner/first-build-policy';
 import { statusOnWrite, statusOnWriteResult, writeBuildStatus } from '../runner/build-status';
@@ -700,7 +701,7 @@ export async function executeAgentTool(
     state.presentedOptions = true;
     const options: OptionsPromptData = {
       question: result.question as string,
-      options: result.options as OptionsPromptData['options'],
+      options: modelOptions(result.options as OptionsPromptData['options']),
       allowFreeText: Boolean(result.allowFreeText),
       multiSelect: Boolean(result.multiSelect),
       answeredOptionId: null,

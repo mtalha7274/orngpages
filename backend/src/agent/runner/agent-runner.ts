@@ -47,7 +47,7 @@ import { TextAttachmentsService } from '../attachments/text-attachments.service'
 import { extractLinks } from '../../chat/links/link-reader';
 import type { AgentTool } from '../../chat/tools/agent-tool.interface';
 import { isOwnSiteCandidate, OWN_SITE_RE } from '../../chat/tools/import-site.tool';
-import { BACKEND_COST_YES } from '../../chat/tools/shared/backend-cost';
+import { agreesToCost } from '../../chat/tools/shared/backend-cost';
 import { toToolMessageContent, wrapUntrusted } from '../../chat/tools/tool-executor';
 import { ToolRegistry } from '../../chat/tools/tool-registry.service';
 import { appEnv } from '../../config/app-config.module';
@@ -768,7 +768,7 @@ export class AgentRunner {
           // EB9.1: `user` is whose project it is (and who pays); this is who asked.
           actorUserId: run.actorUserId ?? project.userId,
           impersonated: run.impersonationId !== null,
-          agreedToCost: selected === BACKEND_COST_YES && offered(selected),
+          agreedToCost: agreesToCost(trigger, previous),
           signal: controller.signal,
           project,
           runId: run.id,
