@@ -8,10 +8,10 @@ import {
 } from './errors';
 
 /**
- * CODE-EXPORT-PLAN CE5.4: one push of an exported project into a repo, one way, through the Git Data API. Only paths
+ * CODE-EXPORT-PLAN CE5.4: one push of an exported project into a repo, through the Git Data API. Only paths
  * we own change: every exported file, and `sha: null` for paths our last push wrote that are gone. Everything else in
  * the repo (the owner's workflows, `CNAME`, `netlify.toml`) is kept through `base_tree`, and nothing under `.github/`
- * is ever written. The ref moves without force; if it moved meanwhile, the push rereads and tries once more.
+ * is ever written. The ref moves without force; if the branch moved meanwhile, the caller pulls that work in first.
  */
 
 /** The one Octokit method the push uses (`octokit.request`), so tests can stand in a fake GitHub. */
@@ -31,6 +31,21 @@ export interface PushInput {
   /** Paths the previous push wrote (`last_pushed_paths`). */
   lastPushedPaths: readonly string[];
   message: string;
+  /** GC10.1: the branch's commit this push was worked out on (null: no branch yet); another one: `HeadMovedError`. */
+  expectedHead?: string | null;
+  /** GC10.4: paths the repo already holds that the files point at: never written, never deleted. */
+  keep?: readonly string[];
+  /** GC10.1: our commit exists and the branch is about to move to it. `first`: an empty repo's first commit, already on
+   * the branch, with one file only. */
+  onCommit?: (commitSha: string, paths: string[], first: boolean) => Promise<void>;
+}
+
+/** GC10.1: someone else's commit reached the branch first. It's pulled in before we push, never written over. */
+export class HeadMovedError extends Error {
+  constructor() {
+    super('the branch moved');
+    this.name = 'HeadMovedError';
+  }
 }
 
 export interface PushResult {
@@ -55,7 +70,7 @@ interface TreeEntryInput {
   content?: string;
 }
 
-interface Head {
+export interface Head {
   commitSha: string;
   treeSha: string;
 }
@@ -74,11 +89,7 @@ function toBytes(content: string | Uint8Array): Uint8Array {
   return typeof content === 'string' ? Buffer.from(content, 'utf8') : content;
 }
 
-export async function pushTree(
-  input: PushInput,
-  retried = false,
-  started = false,
-): Promise<PushResult> {
+export async function pushTree(input: PushInput, started = false): Promise<PushResult> {
   const { request, owner, repo, branch } = input;
   const files = [...input.files].filter(([path]) => isOwnedPath(path));
   const paths = files.map(([path]) => path).toSorted();
@@ -88,12 +99,14 @@ export async function pushTree(
 
   const head = await readHead(request, owner, repo, branch);
   if (head === 'empty') {
-    if (started) {
-      // GitHub hasn't caught up with the first commit yet; the job retries.
-      throw new GitHubPushError('unavailable', 'The new repository is not ready yet.');
-    }
-    await startEmptyRepo(input, files);
-    return pushTree(input, retried, true);
+    // GitHub hasn't caught up with the first commit yet; the caller looks again.
+    if (started) throw new HeadMovedError();
+    const first = await startEmptyRepo(input, files);
+    await input.onCommit?.(first, paths, true);
+    return pushTree({ ...input, expectedHead: first }, true);
+  }
+  if (input.expectedHead !== undefined && (head?.commitSha ?? null) !== input.expectedHead) {
+    throw new HeadMovedError();
   }
 
   const base = head ? await readTree(request, owner, repo, head.treeSha) : null;
@@ -125,7 +138,7 @@ export async function pushTree(
       entries.push({ path, mode: FILE_MODE, type: 'blob', sha: uploadedSha });
     }
   }
-  const current = new Set(paths);
+  const current = new Set([...paths, ...(input.keep ?? [])]);
   for (const path of input.lastPushedPaths) {
     // Only what our last push wrote, still in the repo, and outside `.github/`.
     if (!current.has(path) && isOwnedPath(path) && base?.has(path)) {
@@ -157,6 +170,7 @@ export async function pushTree(
     parents: head ? [head.commitSha] : [],
   });
   const commitSha = (commit.data as { sha: string }).sha;
+  await input.onCommit?.(commitSha, paths, false);
 
   try {
     if (head) {
@@ -180,10 +194,8 @@ export async function pushTree(
     if (isProtectedBranch(error)) {
       throw new GitHubPushError('branch_protected', responseMessage(error));
     }
-    // 422 "Update is not a fast forward": someone pushed meanwhile. Reread and try once more.
-    if (head && isStatus(error, 422) && !retried) {
-      return pushTree(input, true, started);
-    }
+    // 422 "Update is not a fast forward": someone pushed meanwhile.
+    if (isStatus(error, 422)) throw new HeadMovedError();
     throw error;
   }
   return { kind: 'pushed', commitSha, paths };
@@ -214,7 +226,7 @@ function secretBlocked(candidates: string[]) {
 }
 
 /** The branch's commit and tree; `null` when the repo has commits but not this branch; `empty` for an empty repo. */
-async function readHead(
+export async function readHead(
   request: GitHubRequest,
   owner: string,
   repo: string,
@@ -276,11 +288,11 @@ async function readTree(
 async function startEmptyRepo(
   input: PushInput,
   files: [string, string | Uint8Array][],
-): Promise<void> {
+): Promise<string> {
   const [path, content] =
     files.find(([candidate]) => candidate === 'README.md') ??
     files.toSorted(([a], [b]) => a.localeCompare(b))[0]!;
-  await input
+  const { data } = await input
     .request('PUT /repos/{owner}/{repo}/contents/{path}', {
       owner: input.owner,
       repo: input.repo,
@@ -290,4 +302,5 @@ async function startEmptyRepo(
       content: Buffer.from(toBytes(content)).toString('base64'),
     })
     .catch(secretBlocked([path]));
+  return (data as { commit: { sha: string } }).commit.sha;
 }

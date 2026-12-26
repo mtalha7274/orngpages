@@ -2,12 +2,13 @@ import { BullModule, InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import { type FindOptionsWhere, type Repository } from 'typeorm';
+import { type FindOptionsWhere, In, type Repository } from 'typeorm';
 import { CodeModule } from '../../code/code.module';
 import { CodeSavedHooks } from '../../code/code-saved-hooks';
 import { ProjectGitHubLinkEntity } from '../../database/entities';
 import { QUEUE_NAMES } from '../../queue/queue-names';
 import { GitHubAppService } from './github-app.service';
+import { HELD_CODES } from './held-codes';
 
 export const GITHUB_JOBS = {
   push: 'github-push',
@@ -30,6 +31,8 @@ export interface GitHubWebhookJob {
   /** `installation_repositories`: the repos added or removed (by `action`). */
   repositories: number[];
   repo: { id: number; fullName: string; private: boolean } | null;
+  /** GC10.1, `push`: the branch and its new commit; null for tags, deleted branches and other events. */
+  push: { branch: string; sha: string } | null;
 }
 
 /** CE5.6: a 30 s pause after a save, so an agent run of 20 edits makes one commit. */
@@ -113,8 +116,8 @@ export class GitHubQueueModule implements OnModuleInit {
       if (!this.app.available) return;
       const waiting: FindOptionsWhere<ProjectGitHubLinkEntity>[] = [
         { projectId, status: 'active' },
-        // CE1.19: a held push looks again after a save; the key may be gone.
-        { projectId, status: 'error', errorCode: 'public_secret' },
+        // CE1.19, GC10: one waiting for the owner looks again after a save; the cause may be gone.
+        { projectId, status: 'error', errorCode: In([...HELD_CODES]) },
       ];
       const linked = await this.links.exists({ where: waiting });
       if (!linked) return;

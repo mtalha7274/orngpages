@@ -130,6 +130,12 @@ export function plainError(
       return `GitHub blocked a push because ${file ?? 'a file'} looks like it contains a secret key. Move it to Secrets, then Retry.`;
     case 'public_secret':
       return `This repository is public, and ${file ?? 'a file'} looks like it contains a secret key. Nothing was pushed. Move the key to Secrets, or push anyway if it's meant to be public.`;
+    case 'conflict':
+      return `${file ?? 'A file'} changed both here and on GitHub. Choose which version to keep; until then nothing is synced.`;
+    case 'pull_blocked':
+      return `The latest work on GitHub can't come in yet${file ? ` because of ${file}` : ''}. Fix it there and push again, or put ${PRODUCT_NAME}'s version back on top.`;
+    case 'access_confirm':
+      return 'The latest work on GitHub changes who can see your data. Check it, then let it in.';
     default:
       return "GitHub isn't answering right now. We'll keep trying.";
   }

@@ -22,6 +22,8 @@ import {
   GitHubLinkRequestSchema,
   type GitHubPushAnywayRequest,
   GitHubPushAnywayRequestSchema,
+  type GitHubResolveRequest,
+  GitHubResolveRequestSchema,
 } from '@repo/shared';
 import type { Request, Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
@@ -86,6 +88,19 @@ export class ProjectGitHubController {
     @Body(new ZodValidationPipe(GitHubPushAnywayRequestSchema)) body: GitHubPushAnywayRequest,
   ) {
     return this.github.pushAnyway(user.id, project, body);
+  }
+
+  /** GC10.5 to GC10.7: the owner's answer to a conflict, a commit that can't come in, or one that opens data. */
+  @Post('resolve')
+  @NoImpersonation()
+  @HttpCode(202)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resolve(
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentProject() project: ProjectEntity,
+    @Body(new ZodValidationPipe(GitHubResolveRequestSchema)) body: GitHubResolveRequest,
+  ) {
+    return this.github.resolve(user.id, project, body);
   }
 
   @Delete()

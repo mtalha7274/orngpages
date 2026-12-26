@@ -1,10 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { CodeStoreService } from '../../code/code-store.service';
-import { EXPORT_IMAGE_LIMIT_BYTES, exportSecretNames, exportTree } from '../../code/export';
+import {
+  EXPORT_IMAGE_LIMIT_BYTES,
+  exportSecretNames,
+  exportTree,
+  type ExportTreeResult,
+} from '../../code/export';
 import { AppConfigService } from '../../config/app-config.service';
 import { StorageService } from '../../storage/storage.service';
-import type { ExportFiles } from './push';
 
 /**
  * CE5.4: what a push sends: `exportTree` (CE2), the same files as the download, so the two always match. Images of
@@ -20,13 +24,21 @@ export class GitHubExportSource {
     private readonly dataSource: DataSource,
   ) {}
 
-  async load(projectId: string): Promise<ExportFiles> {
+  /**
+   * `files`: the project's files as they are now, or as they were (GC10.2, a base to compare with). `repoImages`: the
+   * images the repo holds under its own names (GC10.4).
+   */
+  async load(
+    projectId: string,
+    files?: ReadonlyMap<string, string>,
+    repoImages?: ReadonlyMap<string, string>,
+  ): Promise<ExportTreeResult> {
     // CLONE-IMPORT-PLAN LF4.3: the owner's own form address when they set one.
     const [project] = await this.dataSource.query<{ formEndpointUrl: string | null }[]>(
       `SELECT "formEndpointUrl" FROM projects WHERE id = $1`,
       [projectId],
     );
-    const tree = await exportTree(await this.store.readFiles(projectId), {
+    return exportTree(files ?? (await this.store.readFiles(projectId)), {
       projectId,
       formEndpoint:
         project?.formEndpointUrl ??
@@ -35,8 +47,8 @@ export class GitHubExportSource {
       readAsset: (key) => this.readAsset(projectId, key),
       // CE6.2: secret names (never values) in `.env.example`, like the download.
       secretNames: await exportSecretNames(this.dataSource.manager, projectId),
+      ...(repoImages ? { repoImages } : {}),
     });
-    return tree.files;
   }
 
   /** CE2.6: only this project's own assets, with the export's size cap (same rule as the download). */

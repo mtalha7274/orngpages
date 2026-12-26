@@ -1,4 +1,11 @@
-import type { GitHubLinkStatus } from '@repo/shared';
+import type {
+  GitHubAccessHoldDto,
+  GitHubBlockedHoldDto,
+  GitHubConflictHoldDto,
+  GitHubLinkStatus,
+  GitHubPullDto,
+  GitHubSecretHoldDto,
+} from '@repo/shared';
 import { Column, type ColumnOptions, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { BaseEntity } from '../base.entity';
 import { ProjectEntity } from './project.entity';
@@ -95,19 +102,49 @@ export type GitHubLinkErrorCode =
   | 'secret_blocked'
   /** CE1.19: the repo is public and files look like they contain a secret key; the push waits for the owner's yes. */
   | 'public_secret'
+  /** GC10.5: the same files changed here and on GitHub; the owner picks. */
+  | 'conflict'
+  /** GC10.6: a commit on GitHub can't come in; pushes wait so it isn't buried. */
+  | 'pull_blocked'
+  /** GC10.7: a commit changes who can see the app's data; it waits for the owner's yes. */
+  | 'access_confirm'
   | 'unavailable';
 
 /** CE1.19: what a held push waits for. `findings` are hashes of the matched values (`secret-hold.ts`), never values. */
-export interface GitHubSecretHold {
-  kind: 'public_secret';
-  /** Stands for exactly these findings; the owner's yes carries it. */
-  key: string;
-  files: string[];
+export interface GitHubSecretHold extends GitHubSecretHoldDto {
   findings: string[];
 }
-export type GitHubLinkHold = GitHubSecretHold;
+/** GC10.5: with the content ids shown, so a choice is never applied to a file that changed since. */
+export interface GitHubConflictHold extends GitHubConflictHoldDto {
+  files: (GitHubConflictHoldDto['files'][number] & {
+    ours: string | null;
+    theirs: string | null;
+  })[];
+}
+export type GitHubLinkHold =
+  GitHubSecretHold | GitHubConflictHold | GitHubBlockedHoldDto | GitHubAccessHoldDto;
 
-/** CE5.1: one project pushed one way into one repo. Keyed by the repo's id, so a rename only changes the name. */
+/**
+ * GC10.5 to GC10.7: the owner's answers to what the commit `headSha` raised, kept together until it came in (one commit
+ * can need several). Another commit on the branch starts over.
+ */
+export interface GitHubLinkDecision {
+  headSha: string;
+  /** Conflicts: the side picked, for the file as they saw it. */
+  files?: Record<string, { choice: 'github' | 'ours'; ours: string | null }>;
+  accessKey?: string;
+  /** This project's version goes on top. */
+  replace?: true;
+}
+
+/** GC10.1: a commit of ours that may have reached the branch without us hearing back. */
+export interface GitHubPendingPush {
+  sha: string;
+  versionId: string;
+  paths: string[];
+}
+
+/** CE5.1, GC10: one project kept in step with one repo. Keyed by the repo's id, so a rename only changes the name. */
 @Entity('project_github_links')
 export class ProjectGitHubLinkEntity extends BaseEntity {
   @Index('UQ_project_github_links_project', { unique: true })
@@ -187,4 +224,22 @@ export class ProjectGitHubLinkEntity extends BaseEntity {
   /** CE1.19: hashes of the secret-looking values the owner let into this public repo. */
   @Column({ type: 'jsonb', default: () => "'[]'" })
   confirmedSecrets!: string[];
+
+  /** GC10.1: the last commit this project and the branch agreed on (pushed by us or pulled): the merge's base. */
+  @Column({ type: 'text', nullable: true })
+  syncedCommitSha!: string | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  pendingPush!: GitHubPendingPush | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  decision!: GitHubLinkDecision | null;
+
+  /** GC10.4: images that came in from the repo: path → content id and the asset they became. */
+  @Column({ type: 'jsonb', default: () => "'{}'" })
+  importedImages!: Record<string, { sha: string; url: string }>;
+
+  /** GC10.8: what the last pull brought in, for the card. */
+  @Column({ type: 'jsonb', nullable: true })
+  lastPull!: GitHubPullDto | null;
 }

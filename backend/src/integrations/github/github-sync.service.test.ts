@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { FakeGitHub, FakeRedis, FakeRequestError, mockFn } from './fake-github.test-helper';
 import { GitHubSyncService } from './github-sync.service';
+import { GitHubPushError } from './errors';
 import { GitHubLinkStates } from './link-states';
 import { GitHubUserCache } from './github-user-cache';
 import { GitHubWebhookService, toWebhookJob, verifySignature } from './webhook';
@@ -17,6 +18,7 @@ function setup(
     link?: Record<string, unknown>;
     isPublic?: boolean;
     summary?: string;
+    pull?: () => Promise<string>;
   } = {},
 ) {
   const github = new FakeGitHub();
@@ -56,6 +58,11 @@ function setup(
     status: 'active',
     lastPushedVersionId: null,
     lastPushedPaths: [],
+    syncedCommitSha: null,
+    pendingPush: null,
+    decision: null,
+    importedImages: {},
+    errorCode: null,
     accessCheckedAt: null,
     notifiedErrorCode: null,
     hold: null,
@@ -70,6 +77,7 @@ function setup(
   };
   const projects = {
     findOne: mockFn(async () => ({ id: 'p1', userId: 'u1', codeVersionId: 'v1' })),
+    findOneOrFail: mockFn(async () => ({ id: 'p1', userId: 'u1', codeVersionId: 'v1' })),
   };
   const versions = {
     findOne: mockFn(async () => ({
@@ -90,11 +98,24 @@ function setup(
     find: mockFn(async () => []),
     delete: mockFn(async () => ({ affected: 1 })),
   };
+  // What the pull does is tested on its own (`github-pull.test.ts`, integration): here it has seen the branch's head.
+  const pulls = {
+    pull: mockFn(async (ctx: { link: Record<string, unknown>; head: { commitSha: string } }) => {
+      if (options.pull) return options.pull();
+      ctx.link.syncedCommitSha = ctx.head.commitSha;
+      return 'synced';
+    }),
+  };
   const service = new GitHubSyncService(
     app as never,
     queue as never,
     {
-      load: async () => new Map(Object.entries(options.files ?? { 'README.md': 'new' })),
+      load: async () => ({
+        files: new Map(Object.entries(options.files ?? { 'src/pages/Home.tsx': 'new' })),
+        keptImages: [],
+        imageUrls: new Map(),
+        ownReadme: false,
+      }),
     } as never,
     { currentPlan: mockFn(async () => 'starter') } as never,
     new GitHubLinkStates(queue as never, notifications as never, links as never),
@@ -105,8 +126,9 @@ function setup(
     {} as never,
     userTokens as never,
     redis as never,
+    pulls as never,
   );
-  return { service, links, notifications, github, queue, userTokens };
+  return { service, links, notifications, github, queue, userTokens, pulls, link };
 }
 
 describe('GitHub push job (CE5.6, CE5.12)', () => {
@@ -179,7 +201,7 @@ describe('GitHub push job (CE5.6, CE5.12)', () => {
       expect.objectContaining({
         status: 'error',
         errorCode: 'secret_blocked',
-        lastError: expect.stringContaining('README.md'),
+        lastError: expect.stringContaining('src/pages/Home.tsx'),
       }),
     );
   });
@@ -227,7 +249,7 @@ describe('A public repo and secret-looking code (CE1.19)', () => {
   const permission = { permission: 'write', user: { id: 7, permissions: { push: true } } };
   // A made-up value in the shape of a key.
   const KEY = ['sk', 'live', '51Habc123DEF456ghi'].join('_');
-  const files = { 'README.md': 'new', 'src/config.ts': `export const k = '${KEY}';` };
+  const files = { 'src/pages/Home.tsx': 'new', 'src/config.ts': `export const k = '${KEY}';` };
 
   it('holds the push before anything is uploaded, naming the file and never the value', async () => {
     const { service, links, github, notifications } = setup({ permission, files, isPublic: true });
@@ -242,7 +264,7 @@ describe('A public repo and secret-looking code (CE1.19)', () => {
     expect(JSON.stringify(notifications.create.mock.calls)).not.toContain(KEY);
     expect(notifications.create).toHaveBeenCalledTimes(1);
     // Nothing was written to GitHub, not even a blob.
-    expect(github.calls).toEqual([]);
+    expect(github.calls.filter((call) => !call.route.startsWith('GET '))).toEqual([]);
   });
 
   it('a private repo is not held; the same repo made public is', async () => {
@@ -337,6 +359,7 @@ const job = (overrides: Record<string, unknown>) => ({
   userIds: [],
   repositories: [5],
   repo: null,
+  push: null,
   ...overrides,
 });
 
@@ -431,5 +454,127 @@ describe('GitHub webhook (CE5.7, CE8.7)', () => {
       action: 'deleted',
       installationId: 11,
     });
+  });
+});
+
+/** The link after every update. */
+const last = (links: ReturnType<typeof setup>['links']) =>
+  Object.assign({}, ...links.update.mock.calls.map((call) => (call as unknown[])[1])) as Record<
+    string,
+    unknown
+  >;
+
+describe('Commits made on GitHub (GC10.1, GC10.8)', () => {
+  const permission = { permission: 'write', user: { id: 7, permissions: { push: true } } };
+  it('pulls before it pushes, and never on top of a commit it has not read', async () => {
+    const { service, github, pulls, links } = setup({ permission });
+    const seen = github.refs.get('main');
+    await service.push('p1');
+    expect(pulls.pull).toHaveBeenCalledTimes(1);
+    expect(pulls.pull.mock.calls[0]![0].head.commitSha).toBe(seen);
+    const head = github.refs.get('main')!;
+    expect(github.commits.get(head)!.parents).toEqual([seen]);
+    expect(last(links)).toMatchObject({ syncedCommitSha: head, pendingPush: null });
+  });
+
+  it('a commit that lands while we push is pulled in first, then we push on top', async () => {
+    const { service, github, pulls } = setup({ permission });
+    github.beforePatch = () => github.commitAs('ben', { 'src/ben.ts': 'export {};' });
+    await service.push('p1');
+    expect(pulls.pull).toHaveBeenCalledTimes(2);
+    expect(github.textsAt()).toMatchObject({
+      'src/ben.ts': 'export {};',
+      'src/pages/Home.tsx': 'new',
+    });
+    expect(github.log()).toHaveLength(3);
+  });
+
+  it('nothing of the owner differs after the pull: no commit back (no ping-pong)', async () => {
+    const { service, github, links } = setup({
+      permission,
+      files: { 'src/pages/Home.tsx': 'theirs', 'README.md': 'ours, always different' },
+    });
+    github.commitAs('ben', { 'src/pages/Home.tsx': 'theirs' });
+    await service.push('p1');
+    expect(github.log()).toEqual(['Edit', 'seed']);
+    expect(last(links)).toMatchObject({ status: 'active', lastPushedVersionId: 'v1' });
+  });
+
+  it('nothing new on either side: GitHub is only asked where the branch is', async () => {
+    const { service, github, pulls, link } = setup({
+      permission,
+      link: { lastPushedVersionId: 'v1', accessCheckedAt: new Date() },
+    });
+    link.syncedCommitSha = github.refs.get('main') as never;
+    await service.push('p1');
+    expect(pulls.pull).not.toHaveBeenCalled();
+    expect(github.log()).toEqual(['seed']);
+    expect(github.count('GET /repos/{owner}/{repo}/git/trees/{tree_sha}')).toBe(0);
+  });
+
+  it('a push whose answer got lost is recognised by the id stored before it, not by its message', async () => {
+    const { service, github, pulls, link, links } = setup({
+      permission,
+      link: { accessCheckedAt: new Date() },
+    });
+    const ours = github.commitAs('bot', { 'src/pages/Home.tsx': 'new' }, 'our lost push');
+    link.pendingPush = { sha: ours, versionId: 'v1', paths: ['src/pages/Home.tsx'] } as never;
+    await service.push('p1');
+    expect(pulls.pull).not.toHaveBeenCalled();
+    expect(last(links)).toMatchObject({ syncedCommitSha: ours, lastPushedVersionId: 'v1' });
+  });
+
+  it('the project is busy: nothing is pushed, it asks again shortly', async () => {
+    const { service, github, queue } = setup({ permission, pull: async () => 'busy' });
+    await service.push('p1');
+    expect(queue.pushAgain).toHaveBeenCalledWith('p1');
+    expect(github.log()).toEqual(['seed']);
+  });
+
+  it('what a pull holds is stored for the owner, with one notification, and nothing is pushed', async () => {
+    const hold = {
+      kind: 'pull_blocked' as const,
+      headSha: 'a'.repeat(40),
+      commit: null,
+      file: 'src/a.tsx',
+      line: 3,
+      message: 'Missing }',
+    };
+    const { service, github, links, notifications } = setup({
+      permission,
+      pull: () => Promise.reject(new GitHubPushError('pull_blocked', 'x', 'src/a.tsx', hold)),
+    });
+    await service.push('p1');
+    expect(last(links)).toMatchObject({ status: 'error', errorCode: 'pull_blocked', hold });
+    expect(notifications.create).toHaveBeenCalledTimes(1);
+    expect(github.log()).toEqual(['seed']);
+  });
+
+  it("GitHub's push event queues a sync, but not for our own commit, a tag or a paused link", async () => {
+    const sha = 'b'.repeat(40);
+    const push = (ref: string) => ({
+      ...toWebhookJob('push', {
+        ref,
+        after: sha,
+        repository: { id: 5, full_name: 'org/site', private: true },
+        installation: { id: 11 },
+      }),
+    });
+    const base = { id: 'link-1', projectId: 'p1', status: 'active', errorCode: null };
+    const fresh = setup({ links: [{ ...base, syncedCommitSha: 'c'.repeat(40) }] });
+    await fresh.service.handleWebhook(push('refs/heads/main'));
+    expect(fresh.queue.push).toHaveBeenCalledWith('p1', { now: true });
+
+    expect(push('refs/tags/v1').push).toBeNull();
+    for (const row of [
+      { ...base, syncedCommitSha: sha },
+      { ...base, syncedCommitSha: null, pendingPush: { sha } },
+      { ...base, syncedCommitSha: null, status: 'paused', errorCode: 'plan' },
+    ]) {
+      const quiet = setup({ links: [row] });
+      // eslint-disable-next-line no-await-in-loop -- one case at a time
+      await quiet.service.handleWebhook(push('refs/heads/main'));
+      expect(quiet.queue.push).not.toHaveBeenCalled();
+    }
   });
 });

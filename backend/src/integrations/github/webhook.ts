@@ -23,6 +23,8 @@ const HANDLED_EVENTS = new Set([
   'repository',
   // GITHUB-CONNECT-PLAN GC1.3: the user revoked the app's authorisation.
   'github_app_authorization',
+  // GC10.1: commits come in at once. The app may not be subscribed to it: every push looks at the branch anyway.
+  'push',
 ]);
 const DELIVERY_TTL_SECONDS = 24 * 60 * 60;
 
@@ -30,6 +32,13 @@ type Payload = Record<string, unknown>;
 
 function num(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** `refs/heads/<branch>` moved to a commit; null for tags and deleted branches. */
+function pushed(body: Payload): GitHubWebhookJob['push'] {
+  const branch = typeof body.ref === 'string' && /^refs\/heads\/(.+)$/.exec(body.ref)?.[1];
+  const sha = typeof body.after === 'string' && /^[0-9a-f]{40}$/.test(body.after) && body.after;
+  return branch && sha && body.deleted !== true ? { branch, sha } : null;
 }
 
 /** The fields the handler needs, from GitHub's payload. */
@@ -67,6 +76,7 @@ export function toWebhookJob(event: string, body: Payload): GitHubWebhookJob {
             private: repository.private !== false,
           }
         : null,
+    push: event === 'push' ? pushed(body) : null,
   };
 }
 
