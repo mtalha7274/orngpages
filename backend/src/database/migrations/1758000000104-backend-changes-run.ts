@@ -4,8 +4,8 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * EXTERNAL-BACKEND-PLAN EB9.1: a Supabase change our own chat asked for keeps its run, so the owner's answer goes back
  * to that chat. Additive; a change outlives its run (deleting a chat empties the column).
  */
-export class BackendChangesRun1758000000102 implements MigrationInterface {
-  name = 'BackendChangesRun1758000000102';
+export class BackendChangesRun1758000000104 implements MigrationInterface {
+  name = 'BackendChangesRun1758000000104';
 
   async up(runner: QueryRunner): Promise<void> {
     await runner.query(`ALTER TABLE "backend_changes" ADD "agentRunId" uuid`);
