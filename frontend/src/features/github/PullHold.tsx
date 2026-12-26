@@ -117,7 +117,7 @@ function Conflict({ hold, message, busy, answer }: HoldProps<GitHubConflictHoldD
                   <label
                     key={side}
                     className={cn(
-                      'flex min-h-9 cursor-pointer items-center rounded-lg border px-3 py-1.5 text-xs transition-colors duration-200 has-focus-visible:ring-2 has-focus-visible:ring-ring motion-reduce:transition-none',
+                      'relative flex min-h-9 cursor-pointer items-center rounded-lg border px-3 py-1.5 text-xs transition-colors duration-200 has-focus-visible:ring-2 has-focus-visible:ring-ring motion-reduce:transition-none',
                       choices[path] === side
                         ? 'border-foreground/50 bg-foreground/[0.06] text-foreground'
                         : 'border-foreground/12 text-muted-foreground hover:text-foreground',
