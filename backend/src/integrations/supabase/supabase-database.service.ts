@@ -9,7 +9,7 @@ import type { FileEdit } from '../../code/code-store.service';
 import { type BackendChangeEntity, ProjectEntity } from '../../database/entities';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Repository } from 'typeorm';
-import type { LogWriter } from '../../project-log/project-log.service';
+import type { LogSigner } from '../../project-log/project-log.service';
 import {
   type Catalog,
   CATALOG_SQL,
@@ -107,7 +107,7 @@ export class SupabaseDatabaseService implements ChangeRunner, OnModuleInit {
   async change(
     project: ProjectEntity,
     input: NewDatabaseChange,
-    writer: LogWriter,
+    writer: LogSigner,
   ): Promise<DatabaseChangeResult> {
     const backend = await this.changes.ready(project.id);
     const { catalog, asks, risks, tables } = await this.connections.use(

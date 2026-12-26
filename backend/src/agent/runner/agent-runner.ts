@@ -608,19 +608,24 @@ export class AgentRunner {
         this.logger.log(`agent.status_answer runId=${run.id} messageId=${item.messageId}`);
       }
     };
+    /** EB9.1: whose project, who asked and what stops it, the same for every tool this run calls. `user` is whose
+     * project it is (and who pays); `actorUserId` is who asked. */
+    const caller = {
+      user: { id: project.userId, email: '' },
+      rights,
+      actorUserId: run.actorUserId ?? project.userId,
+      impersonated: run.impersonationId !== null,
+      signal: controller.signal,
+      project,
+      runId: run.id,
+      sessionId: session.id,
+      clientTimezone: run.clientTimezone,
+      explicitPublishIntent: false,
+    };
     const executeReply = async ({ writer }: { writer: AgentWriter }): Promise<void> => {
       if (!charge.ok) {
         const answered = await answerCard(run.pendingApproval, toolList, {
-          context: {
-            user: { id: project.userId, email: '' },
-            rights,
-            project,
-            runId: run.id,
-            sessionId: session.id,
-            clientTimezone: run.clientTimezone,
-            sectionRefs: [],
-            explicitPublishIntent: false,
-          },
+          context: { ...caller, sectionRefs: [] },
           writer,
           state,
           assistantMessageId: run.id,
@@ -813,14 +818,8 @@ export class AgentRunner {
       let firstChangeSeen = false;
       const env: ToolRunEnv = {
         context: {
-          user: { id: project.userId, email: '' },
-          rights,
-          project,
-          runId: run.id,
-          sessionId: session.id,
-          clientTimezone: run.clientTimezone,
+          ...caller,
           sectionRefs: trigger?.metadata?.sectionRefs ?? [],
-          explicitPublishIntent: false,
           earlierRequirements: earlierRequirements ?? undefined,
         },
         writer,

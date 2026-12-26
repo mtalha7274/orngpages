@@ -1,6 +1,7 @@
 import type { BackendChangeKind, BackendChangeStatus, BackendStatus } from '@repo/shared/backend';
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 import { BaseEntity } from '../base.entity';
+import { AgentRunEntity } from './agent-run.entity';
 import { McpGrantEntity } from './mcp.entity';
 import { ProjectEntity } from './project.entity';
 import { UserEntity } from './user.entity';
@@ -174,6 +175,14 @@ export class BackendChangeEntity extends BaseEntity {
 
   @Column({ type: 'text', nullable: true })
   clientName!: string | null;
+
+  /** EB9.1: the run of our own chat that asked (no connection then); the owner's answer goes back to its chat. */
+  @Column({ type: 'uuid', nullable: true })
+  agentRunId!: string | null;
+
+  @ManyToOne(() => AgentRunEntity, { onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'agentRunId' })
+  agentRun!: AgentRunEntity | null;
 
   /** Whose connection asked (a team member's own AI, or the owner's). */
   @Column({ type: 'uuid', nullable: true })

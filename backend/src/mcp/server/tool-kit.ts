@@ -44,6 +44,19 @@ export interface McpCallContext {
   right: ProjectRight | null;
   /** EXTERNAL-BACKEND-PLAN EB5.3: whether the app can open a page for the owner, and what they said when it asked. */
   pages: McpPages;
+  /** EB9.1: set when our own chat makes the call, in a run (`agent/shared-tools`). Null for an outside app. */
+  chat: ChatCall | null;
+}
+
+/**
+ * EXTERNAL-BACKEND-PLAN EB9.1: our own chat runs these same tools. It has no connection (`auth.grantId` is the run's
+ * id, which no grant has, so it can't be mistaken for one) and shows the owner cards where an app gets links.
+ */
+export interface ChatCall {
+  runId: string;
+  /** The owner tapped yes on what Supabase bills them for a new project. It counts for this run only. */
+  agreedToCost: boolean;
+  signal?: AbortSignal;
 }
 
 /**
@@ -54,7 +67,7 @@ export interface McpPages {
   canAsk: boolean;
   answer: 'accept' | 'decline' | 'cancel' | null;
 }
-const NO_PAGES: McpPages = { canAsk: false, answer: null };
+export const NO_PAGES: McpPages = { canAsk: false, answer: null };
 export const PAGE_KEY = 'page';
 
 /** Read from the SDK's request context (`ctx.mcpReq`). */
@@ -200,9 +213,9 @@ export function effectEvents(
 }
 
 /** Sends a call's events; a failure is logged, never the tool's failure (its change is already saved). */
-async function publishEffects(
+export async function publishEffects(
   sink: McpEventSink | undefined,
-  def: McpToolDef,
+  def: Pick<McpToolDef, 'name' | 'effects' | 'effectsSentByService'>,
   ctx: McpCallContext,
 ): Promise<void> {
   if (!sink || def.effectsSentByService) return;
@@ -215,6 +228,31 @@ async function publishEffects(
     } catch (error) {
       logger.warn(
         `mcp.tool.event_failed tool=${def.name} ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+}
+
+/** The general and the tool's own limits. Our own chat's calls count against the same person's (EB9.1). */
+export async function checkLimits(
+  def: Pick<McpToolDef, 'name' | 'limit'>,
+  auth: Pick<McpAuth, 'grantId' | 'userId'>,
+  limiter: McpRateLimiter,
+): Promise<void> {
+  for (const limit of [GENERAL_LIMIT, ...(def.limit ? [def.limit] : [])]) {
+    const scope = limit === GENERAL_LIMIT ? 'all' : def.name;
+    // oxlint-disable-next-line no-await-in-loop -- at most two limits, and the second only if the first passed
+    const waits = await Promise.all([
+      limiter.hit(`tool:${scope}:g:${auth.grantId}`, limit.perGrant, limit.windowSeconds),
+      limiter.hit(`tool:${scope}:u:${auth.userId}`, limit.perUser, limit.windowSeconds),
+    ]);
+    const wait = Math.max(...waits);
+    if (wait > 0) {
+      throw new McpToolError(
+        'RATE_LIMITED',
+        `Too many calls. Try again in ${wait} seconds.`,
+        undefined,
+        { retryAfterSeconds: wait },
       );
     }
   }
@@ -263,6 +301,7 @@ export async function runTool(
     rights: null,
     right: def.right,
     pages: deps.pages ?? NO_PAGES,
+    chat: null,
   };
   let result: CallToolResultLike;
   let code: string | null = null;
@@ -276,25 +315,7 @@ export async function runTool(
         `The owner connects this app again from the builder and ticks "${MCP_SCOPES[def.scope].label}".`,
       );
     }
-    for (const limit of [GENERAL_LIMIT, ...(def.limit ? [def.limit] : [])]) {
-      const scope = limit === GENERAL_LIMIT ? 'all' : def.name;
-      // oxlint-disable-next-line no-await-in-loop -- at most two limits, and the second only if the first passed
-      const waits = await Promise.all([
-        deps.limiter.hit(`tool:${scope}:g:${auth.grantId}`, limit.perGrant, limit.windowSeconds),
-        deps.limiter.hit(`tool:${scope}:u:${auth.userId}`, limit.perUser, limit.windowSeconds),
-      ]);
-      const wait = Math.max(...waits);
-      if (wait > 0) {
-        throw new McpToolError(
-          'RATE_LIMITED',
-          `Too many calls. Try again in ${wait} seconds.`,
-          undefined,
-          {
-            retryAfterSeconds: wait,
-          },
-        );
-      }
-    }
+    await checkLimits(def, auth, deps.limiter);
     // Counted only once the per-minute limits let the call through.
     await deps.allowance?.(auth.userId, sentProjectId(input));
     const parsed = def.input.safeParse(input ?? {});

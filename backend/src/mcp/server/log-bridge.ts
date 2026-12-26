@@ -3,10 +3,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { CodeStoreService } from '../../code/code-store.service';
 import { changeFacts } from '../../project-log/change-facts';
 import { activityStep, LOGGED_READS } from '../../project-log/log-format';
-import { type LogProject, ProjectLogService } from '../../project-log/project-log.service';
+import {
+  type LogProject,
+  type LogSigner,
+  ProjectLogService,
+} from '../../project-log/project-log.service';
 import type { McpAuth } from '../oauth/oauth.service';
 import { ChangePictures } from './change-pictures';
-import type { McpToolDef } from './tool-kit';
+import type { McpCallContext, McpToolDef } from './tool-kit';
 
 /** What `runTool` asks after each call on a project (MF4 5.4, 5.5). */
 export interface McpLogHook {
@@ -32,6 +36,15 @@ export function mcpWriter(
     clientName: auth.clientName,
     actorUserId: auth.userId === ownerId ? null : auth.userId,
   };
+}
+
+/** EB9.1: what the owner's screens call our own chat where they name the AI that asked ("AI chat asked"). */
+export const CHAT_SIGNER_NAME = 'AI chat';
+
+/** Who a call's changes are from: the connection's app, or our own chat with its run (EB9.1). */
+export function callSigner(ctx: Pick<McpCallContext, 'auth' | 'chat'>, ownerId: string): LogSigner {
+  const writer = mcpWriter(ctx.auth, ownerId);
+  return ctx.chat ? { ...writer, grantId: null, agentRunId: ctx.chat.runId } : writer;
 }
 
 /** The tools that write the log themselves: not logged again as activity. */

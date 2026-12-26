@@ -41,7 +41,8 @@ import { SupabaseStepsService } from '../../integrations/supabase/supabase-steps
 import { backendConnectUrl, backendPageUrl, secretsPageUrl } from '../mcp-urls';
 import { asToolError } from './agent-bridge';
 import { BACKEND_CARD_URI } from './cards';
-import { mcpWriter } from './log-bridge';
+import { IN_CHAT } from './backend-chat-words';
+import { callSigner } from './log-bridge';
 import { McpToolError } from './mcp-error';
 import { McpProjectAccess } from './project-access';
 import { ProjectIdSchema } from './read.tools';
@@ -57,6 +58,7 @@ const CHANGES_OUTSIDE = {
   openWorldHint: true,
 };
 const MAX_TABLES = 80;
+const NO_BACKEND_YET = 'This project has no Supabase project yet.';
 const RECENT = 5;
 
 /** EB5.3: after the app asked the owner to open the page. */
@@ -141,7 +143,7 @@ export class McpBackendTools {
       output: z.looseObject({ status: z.string(), message: z.string(), pageUrl: z.string() }),
       run: async (ctx, input) => {
         const project = await this.access.resolve(ctx, input.projectId);
-        await this.backends.waitWhileStarting(project.id);
+        await this.waitWhileStarting(ctx, project.id);
         const state = await this.backends.state(project, { userId: ctx.auth.userId });
         const pageUrl = backendPageUrl(this.config, project.id);
         const { backend } = state;
@@ -264,6 +266,9 @@ export class McpBackendTools {
             const blocked = existing ? null : await this.backends.blockedReason(project);
             if (blocked) throw new ChangeRefused(blocked);
             const connection = await this.backends.approval(project.userId);
+            if (!connection && ctx.chat) {
+              return { status: 'needs-approval', message: IN_CHAT.needsApproval, pageUrl };
+            }
             if (!connection) {
               return this.withPage(ctx, project, {
                 status: 'needs-approval',
@@ -275,8 +280,17 @@ export class McpBackendTools {
             }
             const made = await this.backends.make(project, connection, {
               near: input.near,
-              agreedToCost: input.ownerAgreedToCost,
+              // EB9.1: in our own chat only the owner's tap on the question counts, never the model's word for it.
+              agreedToCost: ctx.chat ? ctx.chat.agreedToCost : input.ownerAgreedToCost,
             });
+            if (made === 'cost' && ctx.chat) {
+              return {
+                status: 'needs-agreement',
+                message: IN_CHAT.needsAgreement,
+                organization: connection.organizationName,
+                pageUrl,
+              };
+            }
             if (made === 'cost') {
               return {
                 status: 'needs-agreement',
@@ -286,7 +300,7 @@ export class McpBackendTools {
               };
             }
           }
-          await this.backends.waitWhileStarting(project.id);
+          await this.waitWhileStarting(ctx, project.id);
           const backend = (await this.backends.find(project.id))!;
           return {
             status: backend.status,
@@ -325,8 +339,16 @@ export class McpBackendTools {
     const about = builtIn
       ? 'This project uses the built-in database. Server functions, Google sign-in and a database of their own live in the owner’s Supabase account'
       : 'This project has no database, sign-in, file storage or server functions yet: they live in the owner’s Supabase account';
+    const approved = state.connections.some((row) => row.status === 'ok');
+    if (ctx.chat) {
+      return {
+        status: 'not-connected',
+        ...(approved ? { approved } : {}),
+        message: `${about}${approved ? `, which they approved. ${IN_CHAT.approved}` : `. ${IN_CHAT.notApproved}`}`,
+      };
+    }
     const connectUrl = backendConnectUrl(this.config, project.id);
-    if (state.connections.some((row) => row.status === 'ok')) {
+    if (approved) {
       return {
         status: 'not-connected',
         approved: true,
@@ -429,6 +451,14 @@ export class McpBackendTools {
     });
   }
 
+  /** An app's call can't take minutes; our own chat waits inside the call, which costs nothing (EB9.1). */
+  private waitWhileStarting({ chat }: McpCallContext, projectId: string): Promise<void> {
+    return this.backends.waitWhileStarting(
+      projectId,
+      chat ? { ms: this.backends.chatWaitMs, signal: chat.signal } : {},
+    );
+  }
+
   // --- Changing it -----------------------------------------------------------------------------------------------------
 
   private changeDatabase() {
@@ -478,11 +508,11 @@ export class McpBackendTools {
               sql: input.sql,
               rollback: input.rollback ?? null,
             },
-            mcpWriter(ctx.auth, project.userId),
+            callSigner(ctx, project.userId),
           ),
         );
         return {
-          ...this.answer(change, project),
+          ...this.answer(ctx, change, project),
           ...(access.length > 0 ? { whoCanSeeWhat: access.map(accessInWords) } : {}),
           ...(problems.length > 0 ? { problems: problems.map((row) => row.message) } : {}),
         };
@@ -525,7 +555,7 @@ export class McpBackendTools {
       output: ChangeOutput,
       run: async (ctx, input) => {
         const project = await this.access.resolve(ctx, input.projectId);
-        const writer = mcpWriter(ctx.auth, project.userId);
+        const writer = callSigner(ctx, project.userId);
         const change = await this.use(ctx, project, async () => {
           if (input.remove) {
             return this.functions.remove(
@@ -551,7 +581,7 @@ export class McpBackendTools {
           );
         });
         return {
-          ...this.answer(change, project),
+          ...this.answer(ctx, change, project),
           ...(input.remove
             ? { removed: true }
             : { url: SupabaseFunctionsService.url(change.ref, change.name) }),
@@ -587,7 +617,7 @@ export class McpBackendTools {
           this.signIn.setUp(
             project,
             { methods: input.methods, newAccounts: input.newAccounts },
-            mcpWriter(ctx.auth, project.userId),
+            callSigner(ctx, project.userId),
           ),
         );
         const google = input.methods.includes('google')
@@ -595,7 +625,7 @@ export class McpBackendTools {
               google: `Google works once the owner did its step on ${backendPageUrl(this.config, project.id)}. get_backend says when.`,
             }
           : {};
-        return { ...this.answer(change, project), ...google };
+        return { ...this.answer(ctx, change, project), ...google };
       },
     });
   }
@@ -638,7 +668,7 @@ export class McpBackendTools {
 
   // ---------------------------------------------------------------------------------------------------------------
 
-  private answer(change: BackendChangeEntity, project: ProjectEntity) {
+  private answer(ctx: McpCallContext, change: BackendChangeEntity, project: ProjectEntity) {
     const base = { changeId: change.id };
     switch (change.status) {
       case 'applied':
@@ -650,6 +680,13 @@ export class McpBackendTools {
           ...(change.risks.length > 0 && !change.decidedAt ? { goodToKnow: change.risks } : {}),
         };
       case 'waiting': {
+        if (ctx.chat) {
+          return {
+            ...base,
+            status: 'waiting' as const,
+            message: `${IN_CHAT.waiting} Reasons: ${change.risks.join(' ')}`,
+          };
+        }
         const approveUrl = backendPageUrl(this.config, project.id);
         return {
           ...base,
@@ -702,10 +739,15 @@ export class McpBackendTools {
       if (status === null && !ctx.rights && (await this.backends.approval(project.userId))) {
         throw new McpToolError(
           'NOT_AVAILABLE',
-          'This project has no Supabase project yet.',
+          NO_BACKEND_YET,
           'The owner’s Supabase account is approved: create_backend makes one.',
           { reason: 'not-connected' },
         );
+      }
+      if (status === null && !ctx.rights && ctx.chat) {
+        throw new McpToolError('NOT_AVAILABLE', NO_BACKEND_YET, IN_CHAT.notApproved, {
+          reason: 'not-connected',
+        });
       }
       if (status !== undefined) {
         const url =

@@ -53,6 +53,8 @@ const CHOOSE_LOCK_SECONDS = 120;
 const KEY_NAME = 'default';
 /** An AI's call waits this long for a new Supabase project before it hears "not yet" (EB6.12). */
 const AI_WAIT_MS = 25_000;
+/** Supabase is up within a minute or two; a slow day is a few. */
+const CHAT_WAIT_MS = 4 * 60_000;
 const AI_LOOKS_EVERY_MS = 2_500;
 
 const PAUSED = new Set(['INACTIVE', 'PAUSING', 'PAUSE_FAILED']);
@@ -113,6 +115,8 @@ export class SupabaseBackendService {
   private readonly logger = new Logger('supabase');
   /** Shorter in tests. */
   aiWaitMs = AI_WAIT_MS;
+  /** EB9.1: our own chat waits in the call itself, so waiting costs no model calls. Shorter in tests. */
+  chatWaitMs = CHAT_WAIT_MS;
 
   constructor(
     private readonly app: SupabaseAppService,
@@ -496,15 +500,18 @@ export class SupabaseBackendService {
     return 'made';
   }
 
-  /** Follows a project that's starting, for as long as an AI's call may take. */
-  async waitWhileStarting(projectId: string): Promise<void> {
-    const until = Date.now() + this.aiWaitMs;
+  /** Follows a project that's starting, for as long as an AI's call may take. Our own chat waits longer (EB9.1). */
+  async waitWhileStarting(
+    projectId: string,
+    { ms = this.aiWaitMs, signal }: { ms?: number; signal?: AbortSignal } = {},
+  ): Promise<void> {
+    const until = Date.now() + ms;
     /* eslint-disable no-await-in-loop -- looks again every few seconds */
     for (;;) {
       const backend = await this.find(projectId);
       if (backend?.status !== 'starting') return;
       if ((await this.check(backend)).status !== 'starting') return;
-      if (Date.now() + AI_LOOKS_EVERY_MS > until) return;
+      if (signal?.aborted || Date.now() + AI_LOOKS_EVERY_MS > until) return;
       await new Promise((resolve) => {
         setTimeout(resolve, AI_LOOKS_EVERY_MS);
       });

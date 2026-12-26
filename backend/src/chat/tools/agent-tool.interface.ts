@@ -27,6 +27,15 @@ export interface ToolContext {
   /** TEAMS-PLAN TM1.3: the rights of the person who started the run, when that isn't the owner; unset means the
    * owner's (every right). The agent can't do for someone what they couldn't do themselves. */
   rights?: ReadonlySet<ProjectRight>;
+  /** EXTERNAL-BACKEND-PLAN EB9.1: who sent the message (`user` is always the project's owner, who pays). Unset: the
+   * owner. The tools shared with the MCP server look up this person's rights again on every call. */
+  actorUserId?: string;
+  /** "Open as user" by our team: never the owner's Supabase. */
+  impersonated?: boolean;
+  /** The message is the owner's tap on yes, to what Supabase bills for a new project (EB9.3). */
+  agreedToCost?: boolean;
+  /** The run was stopped: a change that still waits its turn doesn't start. */
+  signal?: AbortSignal;
 }
 
 export type ToolSuccess = Record<string, unknown> & { ok: true };
@@ -34,7 +43,9 @@ export interface ToolFailure {
   ok: false;
   /** `problems`: how many problems the build check found in a refused write (BUILDER-ENHANCEMENTS J9: "The first
    * draft had 3 problems"). */
-  error: { code: string; message: string; hint?: string; problems?: number };
+  /** `final`: sending it again differently doesn't help (a right, a limit, a service that's down), so it isn't an edit
+   * that failed. */
+  error: { code: string; message: string; hint?: string; problems?: number; final?: true };
 }
 export type ToolResult = ToolSuccess | ToolFailure;
 
@@ -48,6 +59,10 @@ export interface AgentTool<I = unknown, O extends ToolResult = ToolResult> {
   /** How much of the result the model sees (default 12,000 characters); for tools whose result *is* the content,
    * like `read_file`, `layout_examples` or `import_site`. */
   maxResultChars?: number;
+  /** The same call may run this often in a turn (default once): it answers differently later, or is safe to repeat. */
+  maxCalls?: number;
+  /** EB9.1: it waits for the owner's Supabase, minutes at times. That time isn't the turn's, and not a silent model. */
+  waitsOutside?: true;
   /** When true, the orchestrator stops the turn immediately after this tool runs rather than calling the
    * model again (`present_options`). */
   endsTurn?: boolean;
