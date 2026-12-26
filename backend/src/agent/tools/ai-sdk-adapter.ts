@@ -134,17 +134,18 @@ const LAYOUT_TOOLS = new Set(['write_files', 'add_page', 'remove_page']);
 /** `credits`: the owner's balance ran out mid-run (BQ0.4); the work so far is kept and continues after a top-up. */
 export type CutOffReason = 'loop' | 'step_calls' | 'step_time' | 'turn_time' | 'credits';
 
-/** The input with object keys sorted, and the owner-facing `reason`/`summary` left out (wording isn't a new call). */
-function stable(value: unknown): unknown {
+/** The input with object keys sorted, and the call's own owner-facing `reason`/`summary` left out (wording isn't a new
+ * call). Only at the top: deeper down they're the owner's data, like a post's `summary` field. */
+function stable(value: unknown, top = true): unknown {
   if (Array.isArray(value)) {
-    return value.map(stable);
+    return value.map((item) => stable(item, false));
   }
   if (value && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>)
-        .filter(([key]) => key !== 'reason' && key !== 'summary')
+        .filter(([key]) => !top || (key !== 'reason' && key !== 'summary'))
         .toSorted(([a], [b]) => a.localeCompare(b))
-        .map(([key, inner]) => [key, stable(inner)]),
+        .map(([key, inner]) => [key, stable(inner, false)]),
     );
   }
   return value;

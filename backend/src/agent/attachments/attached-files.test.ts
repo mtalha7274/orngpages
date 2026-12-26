@@ -198,6 +198,16 @@ describe('earlier messages in the history (FA6.1)', () => {
 });
 
 describe('compaction (FA6.2)', () => {
+  it('reads the whole of a long message of the owner, and the start of a long reply', () => {
+    const long = `${'We clean pools and hot tubs. '.repeat(100)}Call us on 555 0142.`;
+    const reply = { ...userMessage('r1', long), role: 'assistant' as const };
+    const [owner, assistant] = renderTranscript([userMessage('m1', long), reply]).split(
+      '\nAssistant: ',
+    );
+    expect(owner).toBe(`Owner: ${long}`);
+    expect(assistant).toHaveLength(1_501);
+  });
+
   it('names the files and never their text', () => {
     const transcript = renderTranscript([userMessage('m1', 'use this', [menu])]);
     expect(transcript).toContain('menu.md as f1');

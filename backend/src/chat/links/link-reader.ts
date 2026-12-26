@@ -110,6 +110,9 @@ export interface PageInfo {
   pageColors: string[];
 }
 
+/** The last Unicode character; a page can write any number. */
+const MAX_CODE_POINT = 0x10ffff;
+
 function decodeEntities(text: string): string {
   return text
     .replace(/&nbsp;/g, ' ')
@@ -118,7 +121,9 @@ function decodeEntities(text: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#0?39;|&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code: string) => String.fromCodePoint(Number(code)));
+    .replace(/&#(\d+);/g, (entity, code: string) =>
+      Number(code) <= MAX_CODE_POINT ? String.fromCodePoint(Number(code)) : entity,
+    );
 }
 
 function clean(value: string | undefined | null, max: number): string | null {

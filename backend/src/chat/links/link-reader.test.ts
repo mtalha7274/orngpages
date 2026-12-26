@@ -82,6 +82,14 @@ describe('colorsFromUrl', () => {
 });
 
 describe('extractPageInfo', () => {
+  it('reads a page with a character number that isn’t one', () => {
+    const info = extractPageInfo(
+      '<title>Pools &#8211; &#99999999; &#1114112;</title><p>Caf&#233; &#128512;</p>',
+    );
+    expect(info.title).toBe('Pools – &#99999999; &#1114112;');
+    expect(info.text).toContain('Café 😀');
+  });
+
   it('pulls title, description, text and palette, skipping scripts and black/white', () => {
     const info = extractPageInfo(`<html><head><title>Old &amp; Gold</title>
       <meta content="Warm bakery" name="description"><meta name="theme-color" content="#f2bed1">
