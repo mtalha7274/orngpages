@@ -14,7 +14,7 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import type { Queue } from 'bullmq';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import { uuidv7 } from 'uuidv7';
 import {
   AgentRunEntity,
@@ -249,7 +249,8 @@ export class RunService {
             ...base,
             status: 'RUNNING',
             startedAt: new Date(),
-            heartbeatAt: new Date(),
+            // Set by the worker that takes it: until then the run waits for one, it isn't stuck.
+            heartbeatAt: null,
           }),
         );
       } catch (error) {
@@ -310,7 +311,7 @@ export class RunService {
     try {
       const result = await this.runs.update(
         { id: next.id, status: 'QUEUED' },
-        { status: 'RUNNING', startedAt: new Date(), heartbeatAt: new Date() },
+        { status: 'RUNNING', startedAt: new Date(), heartbeatAt: null },
       );
       if (!result.affected) {
         return;
@@ -332,22 +333,40 @@ export class RunService {
     this.logger.log(`agent.run.dequeued runId=${next.id} projectId=${projectId}`);
   }
 
-  /** Marks a run finished, ends its stream and hands the project to the next queued run. */
+  /** Marks a run finished, ends its stream and hands the project to the next queued run. False when it was over
+   * already (the watchdog and a worker that came back both end it: the first one's word stands). */
   async finish(
     run: AgentRunEntity,
     status: RunStatus,
     error: RunErrorInfo | null = null,
-  ): Promise<void> {
-    await this.runs.update(run.id, {
-      status,
-      error,
-      finishedAt: new Date(),
-      ...(status === 'AWAITING_APPROVAL' ? {} : { pendingApproval: null }),
-    });
+    /** Only when no worker has taken it yet. */
+    unstartedOnly = false,
+  ): Promise<boolean> {
+    const finished = await this.runs.update(
+      { id: run.id, status: 'RUNNING', ...(unstartedOnly ? { heartbeatAt: IsNull() } : {}) },
+      {
+        status,
+        error,
+        finishedAt: new Date(),
+        ...(status === 'AWAITING_APPROVAL' ? {} : { pendingApproval: null }),
+      },
+    );
+    if (!finished.affected) {
+      return false;
+    }
     await this.log.end(run.id);
     await this.publish(run, status);
     this.logger.log(`agent.run.finished runId=${run.id} status=${status}`);
     await this.dispatchNext(run.projectId);
+    return true;
+  }
+
+  /** Whether the run's job is still there to be worked on: waiting for a free worker, or just taken by one. */
+  async hasJob(runId: string): Promise<boolean> {
+    const state = await (await this.queue.getJob(runId))?.getState();
+    return (
+      state !== undefined && state !== 'completed' && state !== 'failed' && state !== 'unknown'
+    );
   }
 
   /** `viewer`: the person asking; the owner may stop any run in their project, anyone else only their own
@@ -356,6 +375,10 @@ export class RunService {
     const run = await this.requireRun(project.id, runId, viewer);
     if (run.status === 'RUNNING') {
       await this.abortService.requestAbort(run.id);
+      // Still waiting for a free worker: it's over now, not when one gets to it.
+      if (!run.heartbeatAt) {
+        await this.finish(run, 'ABORTED', null, true);
+      }
       return;
     }
     if (run.status === 'QUEUED') {
@@ -528,8 +551,14 @@ export class RunService {
     await this.queue.add(
       AGENT_COMPACT_JOB,
       { sessionId, trigger },
-      // One pending compaction per chat is enough; a second request while it waits is the same work.
-      { attempts: 1, removeOnComplete: true, jobId: `compact-${sessionId}-${trigger}` },
+      // One pending compaction per chat is enough; a second request while it waits is the same work. A failed one goes
+      // too: kept (7 days by default), its id would refuse every compaction of the chat until then.
+      {
+        attempts: 1,
+        removeOnComplete: true,
+        removeOnFail: true,
+        jobId: `compact-${sessionId}-${trigger}`,
+      },
     );
   }
 

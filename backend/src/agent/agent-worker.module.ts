@@ -28,6 +28,7 @@ import { ManualCompaction } from './context/manual-compaction';
 import { AgentRunner } from './runner/agent-runner';
 import { RUN_STAGES } from './runner/stages';
 import { AgentRunProcessor } from './runs/run.processor';
+import { RunHolds } from './runs/run-holds';
 import { RunWatchdogService } from './runs/run-watchdog.service';
 import { SessionTitleService } from './sessions/session-title.service';
 
@@ -71,6 +72,7 @@ import { SessionTitleService } from './sessions/session-title.service';
     AppScreensService,
     StoreJourneyService,
     AgentRunner,
+    RunHolds,
     RunWatchdogService,
     AgentRunProcessor,
   ],
