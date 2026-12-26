@@ -2,7 +2,11 @@ import type { ProjectRight } from '@repo/shared';
 import type { ApprovalData } from '@repo/shared/agent';
 import { isSampleMode } from '@repo/shared/app';
 import { MAKE_REAL_PUBLISH_OPTION } from '@repo/shared/publish';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { uuidv7 } from 'uuidv7';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { TokenService } from '../../src/auth/token.service';
+import type { ToolContext } from '../../src/chat/tools/agent-tool.interface';
+import { ToolRegistry } from '../../src/chat/tools/tool-registry.service';
 import { CodeStoreService } from '../../src/code/code-store.service';
 import {
   DeploymentEntity,
@@ -13,7 +17,7 @@ import {
 import { Credits, ProjectAccess } from '../../src/edition/ports';
 import { UnmeteredCredits } from '../../src/edition/self-hosted';
 import { FREE_LIMIT_MESSAGE } from '../../src/plans/entitlement.service';
-import { type AgentClient, dataParts, waitFor } from '../agent-client';
+import { AgentClient, dataParts, waitFor } from '../agent-client';
 import { agentWorld } from '../agent-world';
 import { projectFactory, userFactory } from '../factories';
 import { FakeTeamAccess } from '../fakes/fake-team-access';
@@ -168,6 +172,64 @@ describe('publishing and approvals from the chat', () => {
       const reply = await replyOf(client, session.id);
       expect(reply).toContain("I won't do that");
       expect(reply).not.toContain('credits');
+    });
+
+    // EB9.1: a shared tool takes its caller from this context; without it, it would act as the owner.
+    describe('runs the tool as who asked', () => {
+      /** Approves the card and gives what the tool was told about its caller. */
+      async function approvedContext(client: AgentClient, approver = client): Promise<ToolContext> {
+        const tool = world.testApp.app.get(ToolRegistry).get('delete_file')!;
+        const contexts: ToolContext[] = [];
+        const execute = tool.execute.bind(tool);
+        const spy = vi.spyOn(tool, 'execute').mockImplementation((context, input) => {
+          contexts.push(context);
+          return execute(context, input);
+        });
+        try {
+          const { runId } = await asked(client);
+          const answer = await approver.approve(runId, 'remove-1', true);
+          await world.status(answer.runId!, 'COMPLETED');
+          expect(contexts).toHaveLength(1);
+          return contexts[0]!;
+        } finally {
+          spy.mockRestore();
+        }
+      }
+
+      it('a member, never the owner', async () => {
+        const { user: owner, project } = await world.setUp();
+        const { user, client } = await member(project, ['view', 'chat', 'edit']);
+        const context = await approvedContext(client);
+        expect(context).toMatchObject({
+          user: { id: owner.id },
+          actorUserId: user.id,
+          impersonated: false,
+          rights: new Set(['view', 'chat', 'edit']),
+        });
+        expect(context.signal).toBeInstanceOf(AbortSignal);
+      });
+
+      it('still the member when the owner is the one who answers', async () => {
+        const { project, client: owner } = await world.setUp();
+        const { user, client } = await member(project, ['view', 'chat', 'edit']);
+        const context = await approvedContext(client, owner);
+        expect(context).toMatchObject({
+          actorUserId: user.id,
+          rights: new Set(['view', 'chat', 'edit']),
+        });
+      });
+
+      it('our team, when it answers in "Open as user"', async () => {
+        const { user, project, client } = await world.setUp();
+        const token = world.testApp.app
+          .get(TokenService)
+          .signAccessToken({ sub: user.id, sid: uuidv7(), imp: uuidv7() });
+        const team = new AgentClient(world.testApp.app.getHttpServer(), token, project.id);
+        expect(await approvedContext(client, team)).toMatchObject({
+          actorUserId: user.id,
+          impersonated: true,
+        });
+      });
     });
   });
 });

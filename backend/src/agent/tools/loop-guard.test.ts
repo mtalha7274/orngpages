@@ -13,6 +13,9 @@ function envWith(): ToolRunEnv {
   return {
     context: {
       user: { id: 'u', email: '' },
+      actorUserId: 'u',
+      impersonated: false,
+      signal: new AbortController().signal,
       project: { id: 'p', contentVersion: 1 } as never,
       runId: 'r',
       clientTimezone: 'UTC',

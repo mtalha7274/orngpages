@@ -330,8 +330,10 @@ export function activeToolNames(names: string[], state: RunToolState): string[] 
 }
 
 export interface ToolRunEnv {
-  /** Per-call context minus the call id (the adapter fills it in). */
-  context: Omit<ToolContext, 'toolCallId'>;
+  /** Per-call context minus the call id (the adapter fills it in). EB9.1: who asked, and what stops them, are never
+   * left out in a run: without them a shared tool would act as the owner. */
+  context: Omit<ToolContext, 'toolCallId'> &
+    Required<Pick<ToolContext, 'actorUserId' | 'impersonated' | 'signal'>>;
   writer: AgentWriter;
   state: RunToolState;
   /** The assistant message this run is building (its id is the run id). */
