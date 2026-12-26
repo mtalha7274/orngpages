@@ -13,8 +13,8 @@ interface OpenStream {
 
 /**
  * Tracks open run-stream SSE connections per person watching (A7.2), like `EventsStreamRegistry` does for `/events`:
- * counted per owner, two people on one project closed each other's streams. Per process. Also ends every open stream on shutdown, so a deploy doesn't hang on connections that would
- * otherwise stay open until their run finishes.
+ * counted per owner, two people on one project closed each other's streams. Per process. Also ends every open stream on
+ * shutdown, so a deploy doesn't hang on connections that would otherwise stay open until their run finishes.
  */
 @Injectable()
 export class AgentStreamRegistry implements BeforeApplicationShutdown {
