@@ -479,6 +479,31 @@ npm run dev
 
 Open the address it prints. Changes to the files show up at once.
 
+## Work on it locally
+
+When this code is in a GitHub repository connected to ${PRODUCT_NAME}, you can change it on your computer, with any
+editor or AI tool, and it comes back:
+
+\`\`\`sh
+git clone <the repository's address>
+cd <its folder>
+npm install
+npm run dev            # change the files, look at the result
+git add -A
+git commit -m "What you changed"
+git push
+\`\`\`
+
+A push to the default branch comes into your draft on ${PRODUCT_NAME}, as one change you can undo. The live site changes
+when you publish. Good to know:
+
+- Run \`git pull\` before you start: changes made on ${PRODUCT_NAME} are pushed here.
+- Your pages, components, styles, \`theme.json\` and \`site.json\` come back, and new photos in \`public/images/\` (PNG,
+  JPEG, WebP or HEIC). Files ${PRODUCT_NAME} writes itself (this README, \`package.json\`, the Vite setup, everything
+  marked "generated") don't, so packages you add here aren't in the live site.
+- The code follows the same rules as on ${PRODUCT_NAME}: no scripts or iframes, and it has to build. If something can't
+  come in, or the same lines changed in both places, the project's GitHub page on ${PRODUCT_NAME} says so and asks you.
+
 ## Build it
 
 \`\`\`sh
@@ -532,7 +557,7 @@ ${outside}${data}${secrets}${backend}${images}
 | \`orngpages/site-kit/\` | \`@orngpages/site-kit\`, the components the site uses (\`LeadForm\`, \`Icon\`, \`Link\`…). MIT licence. |
 ${folder}${input.ownReadme ? '| `docs/README.md` | The notes that were in this project on ' + PRODUCT_NAME + '. |\n' : ''}
 The files that say "generated" at the top are rewritten by each export; change them freely here, but a new download
-from ${PRODUCT_NAME} brings back its own copies.
+or push from ${PRODUCT_NAME} brings back its own copies.
 ${
   input.tailwind
     ? `

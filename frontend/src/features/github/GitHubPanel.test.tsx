@@ -1,8 +1,10 @@
-import type {
-  GitHubInstallationDto,
-  GitHubLinkDto,
-  GitHubProjectDto,
-  GitHubRepoDto,
+import {
+  type GitHubHoldDto,
+  type GitHubInstallationDto,
+  type GitHubLinkDto,
+  type GitHubProjectDto,
+  type GitHubRepoDto,
+  PRODUCT_NAME,
 } from '@repo/shared';
 import { useQuery } from '@tanstack/react-query';
 import { screen, waitFor, within } from '@testing-library/react';
@@ -51,6 +53,8 @@ const LINK: GitHubLinkDto = {
   lastPushedAt: null,
   pending: false,
   settingsUrl: null,
+  hold: null,
+  lastPull: null,
 };
 
 function repo(id: number, overrides: Partial<GitHubRepoDto> = {}): GitHubRepoDto {
@@ -102,6 +106,9 @@ function stubLocation() {
   return assign;
 }
 
+/** One file's choices in a conflict. */
+const file = (path: string) => within(screen.getByRole('group', { name: path }));
+
 let reposMocked = false;
 
 function mockRepos(repos: GitHubRepoDto[], installationId = INSTALLATION.id) {
@@ -146,6 +153,15 @@ describe('GitHubPanel states (GC2)', () => {
     expect(bodies).toEqual([{ projectId: project.id, mode: 'auto', returnTo: 'settings' }]);
     // GC2.4: stays busy while the browser leaves.
     expect(screen.getByRole('button', { name: 'Connect GitHub' })).toBeDisabled();
+  });
+
+  it.each([
+    ['connecting', { connected: false, githubLogin: null }],
+    ['installing', {}],
+  ])('recommends "Only select repositories" when %s (CE5.11)', async (_step, state) => {
+    renderCard({ ...BASE, ...state, installations: [] });
+    expect(await screen.findByText(/choose “Only select repositories”/)).toBeInTheDocument();
+    expect(screen.queryByText(/any choice works/)).not.toBeInTheDocument();
   });
 
   it('asks to install the app when connected with nothing installed (GC2.1)', async () => {
@@ -371,7 +387,7 @@ describe('GitHubPanel linked (GC5)', () => {
         return HttpResponse.json({ ...BASE, link: { ...LINK, pending: true } });
       }),
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Push now' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sync now' }));
     await waitFor(() => expect(pushed).toBe(true));
   });
 
@@ -395,7 +411,7 @@ describe('GitHubPanel linked (GC5)', () => {
     await waitFor(() =>
       expect(bodies).toEqual([{ projectId: project.id, mode: 'install', returnTo: 'code' }]),
     );
-    expect(screen.queryByRole('button', { name: 'Push now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
   });
 
   it('sends a removed repo to the app settings, with Retry beside it', async () => {
@@ -442,6 +458,60 @@ describe('GitHubPanel linked (GC5)', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
+  it('names the files a public push waits for, and pushes anyway (CE1.19)', async () => {
+    const files = ['src/a.ts', 'src/b.ts', 'src/c.ts'];
+    const key = 'a'.repeat(64);
+    const held: GitHubLinkDto = {
+      ...LINK,
+      private: false,
+      status: 'error',
+      errorCode: 'public_secret',
+      lastError: 'This repository is public, and src/a.ts and 2 more files look like secrets.',
+      hold: { kind: 'public_secret', key, files },
+    };
+    renderCard({ ...BASE, link: held });
+    const list = await screen.findByRole('list', { name: /look like they contain a secret key/ });
+    expect(
+      within(list)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(files);
+    expect(screen.getByText('Waiting for you')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(apiUrl(`/projects/${project.id}/github/push-anyway`), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ ...BASE, link: { ...LINK, private: false, pending: true } });
+      }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Push anyway' }));
+    await waitFor(() => expect(bodies).toEqual([{ key }]));
+    expect(await screen.findByRole('button', { name: 'Sync now' })).toBeInTheDocument();
+  });
+
+  it('shows what is held now when the code changed since (CE1.19)', async () => {
+    const key = 'b'.repeat(64);
+    renderCard({
+      ...BASE,
+      link: {
+        ...LINK,
+        private: false,
+        status: 'error',
+        errorCode: 'public_secret',
+        lastError: 'x',
+        hold: { kind: 'public_secret', key, files: ['src/a.ts'] },
+      },
+    });
+    server.use(
+      http.post(apiUrl(`/projects/${project.id}/github/push-anyway`), () =>
+        githubError('GITHUB_HOLD_CHANGED', 'Your code changed since. Look at the files again.'),
+      ),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Push anyway' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Your code changed since');
+  });
+
   it('keeps a plan-paused link in view under the plan line (GC6.5)', async () => {
     renderCard({
       ...BASE,
@@ -451,7 +521,7 @@ describe('GitHubPanel linked (GC5)', () => {
     expect(await screen.findByText('Comes with Starter')).toBeInTheDocument();
     expect(screen.getByText('sam/crystal-clear-pools')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Push now' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Sync now' })).not.toBeInTheDocument();
   });
 
   it('shows a failed push inline, not only as a toast', async () => {
@@ -461,9 +531,157 @@ describe('GitHubPanel linked (GC5)', () => {
         githubError('GITHUB_NOT_CONNECTED', 'Connect your GitHub account again.'),
       ),
     );
-    await userEvent.click(await screen.findByRole('button', { name: 'Push now' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Sync now' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('Connect your GitHub account again.');
     expect(within(alert).getByRole('button', { name: 'Connect GitHub' })).toBeInTheDocument();
+  });
+});
+
+describe('GitHubPanel pulls (GC10)', () => {
+  const SHA = 'c'.repeat(40);
+  const commit = {
+    sha: SHA,
+    url: `https://github.com/sam/crystal-clear-pools/commit/${SHA}`,
+    message: 'Fix the phone number',
+    author: 'ben',
+  };
+  const held = (hold: GitHubHoldDto, lastError: string): GitHubProjectDto => ({
+    ...BASE,
+    link: { ...LINK, status: 'error', errorCode: hold.kind, lastError, hold },
+  });
+  /** Records the answers sent; the card then shows the link syncing. */
+  function mockResolve() {
+    const bodies: unknown[] = [];
+    server.use(
+      http.post(apiUrl(`/projects/${project.id}/github/resolve`), async ({ request }) => {
+        bodies.push(await request.json());
+        return HttpResponse.json({ ...BASE, link: { ...LINK, pending: true } });
+      }),
+    );
+    return bodies;
+  }
+
+  it('says when it pushed and pulled, and what came in', async () => {
+    renderCard({
+      ...BASE,
+      link: {
+        ...LINK,
+        lastPushedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        lastPull: {
+          at: new Date(Date.now() - 5 * 60_000).toISOString(),
+          commits: [commit],
+          total: 3,
+          files: ['src/Layout.tsx'],
+          ignored: [{ path: 'package.json', reason: "changes to it aren't kept" }],
+          secretFiles: ['src/Layout.tsx'],
+          versionId: 'v1',
+        },
+      },
+    });
+    expect(await screen.findByText(/^Pushed /)).toBeInTheDocument();
+    expect(screen.getByText(/^Pulled /)).toBeInTheDocument();
+    // A key that came in is said without opening anything.
+    expect(screen.getByText(/looks like it contains a secret key/)).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: /3 commits came in, 1 file changed/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('link', { name: commit.message })).toHaveAttribute('href', commit.url);
+    expect(screen.getByText('and 2 more')).toBeInTheDocument();
+    expect(
+      within(screen.getByRole('list', { name: 'Ignored files' })).getByRole('listitem'),
+    ).toHaveTextContent("package.json: changes to it aren't kept");
+    expect(
+      screen.getByText(/Commits pushed to main come back into your draft/),
+    ).toBeInTheDocument();
+  });
+
+  const conflict: GitHubHoldDto = {
+    kind: 'conflict',
+    headSha: SHA,
+    files: [
+      { path: 'src/a.tsx', change: 'both' },
+      { path: 'src/b.tsx', change: 'deleted_here' },
+    ],
+  };
+
+  it('asks for a side per file, and sends them once every file has one', async () => {
+    renderCard(held(conflict, 'src/a.tsx and 1 more file changed both here and on GitHub.'));
+    const bodies = mockResolve();
+    const send = await screen.findByRole('button', { name: 'Sync with these' });
+    expect(screen.getByText('Waiting for you')).toBeInTheDocument();
+    expect(send).toBeDisabled();
+    await userEvent.click(file('src/a.tsx').getByRole('radio', { name: "Use GitHub's version" }));
+    expect(send).toBeDisabled();
+    await userEvent.click(
+      file('src/b.tsx').getByRole('radio', { name: `Keep ${PRODUCT_NAME}'s version` }),
+    );
+    await userEvent.click(send);
+    await waitFor(() =>
+      expect(bodies).toEqual([
+        { kind: 'conflict', headSha: SHA, files: { 'src/a.tsx': 'github', 'src/b.tsx': 'ours' } },
+      ]),
+    );
+    expect(await screen.findByText('Syncing')).toBeInTheDocument();
+  });
+
+  it('takes one side for all files', async () => {
+    renderCard(held(conflict, 'x'));
+    const bodies = mockResolve();
+    await userEvent.click(
+      await screen.findByRole('button', { name: "Use GitHub's version for all" }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sync with these' }));
+    await waitFor(() =>
+      expect(bodies).toMatchObject([{ files: { 'src/a.tsx': 'github', 'src/b.tsx': 'github' } }]),
+    );
+  });
+
+  it('names the commit, file and line that stop a pull, and replaces only after asking', async () => {
+    const hold: GitHubHoldDto = {
+      kind: 'pull_blocked',
+      headSha: SHA,
+      commit,
+      file: 'src/a.tsx',
+      line: 12,
+      message: 'A closing tag is missing.',
+    };
+    renderCard(held(hold, "The latest work on GitHub can't come in yet."));
+    const bodies = mockResolve();
+    expect(await screen.findByText('src/a.tsx, line 12')).toBeInTheDocument();
+    expect(screen.getByText('A closing tag is missing.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: commit.message })).toHaveAttribute('href', commit.url);
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeInTheDocument();
+    await userEvent.click(
+      screen.getByRole('button', { name: `Replace with ${PRODUCT_NAME}'s version` }),
+    );
+    expect(bodies).toEqual([]);
+    await userEvent.click(screen.getByRole('button', { name: 'Replace' }));
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'replace', headSha: SHA }]));
+  });
+
+  it('lets a commit that opens data in only with a yes', async () => {
+    const key = 'e'.repeat(64);
+    const details = ['Anyone can now see: Orders.'];
+    renderCard(held({ kind: 'access_confirm', headSha: SHA, key, details }, 'x'));
+    const bodies = mockResolve();
+    expect(await screen.findByText(details[0]!)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Let it in' }));
+    await waitFor(() => expect(bodies).toEqual([{ kind: 'access', key }]));
+  });
+
+  it('an answer that came too late is said, and the card asks again', async () => {
+    renderCard(held(conflict, 'x'));
+    server.use(
+      http.post(apiUrl(`/projects/${project.id}/github/resolve`), () =>
+        githubError('GITHUB_HOLD_CHANGED', 'Something changed since. Look at it again.'),
+      ),
+    );
+    await userEvent.click(
+      await screen.findByRole('button', { name: `Keep ${PRODUCT_NAME}'s version for all` }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'Sync with these' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Something changed since');
   });
 });

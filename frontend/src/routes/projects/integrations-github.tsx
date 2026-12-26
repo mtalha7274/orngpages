@@ -26,7 +26,7 @@ export function Component() {
     <SettingsGroup
       id="github"
       title="GitHub"
-      description="Keep your site's code in a GitHub repository you own, updated with every change."
+      description="Keep your site's code in a GitHub repository you own, in step both ways: work on it here, or on your own computer."
     >
       <div className="px-4 pt-4">
         {!owner ? (

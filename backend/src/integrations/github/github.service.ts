@@ -17,9 +17,12 @@ import {
   type GitHubConnectDto,
   type GitHubConnectRequest,
   type GitHubErrorDetails,
+  type GitHubHoldDto,
   type GitHubLinkRequest,
   type GitHubProjectDto,
+  type GitHubPushAnywayRequest,
   type GitHubRepoDto,
+  type GitHubResolveRequest,
   type GitHubReturnTo,
   PLAN_REQUIRED,
   PRODUCT_NAME,
@@ -31,6 +34,8 @@ import { PaymentRequiredException } from '../../common/exceptions/payment-requir
 import {
   CodeVersionEntity,
   GitHubInstallationEntity,
+  type GitHubLinkDecision,
+  type GitHubLinkHold,
   ProjectEntity,
   ProjectGitHubLinkEntity,
 } from '../../database/entities';
@@ -47,6 +52,7 @@ import { GitHubAppService, installationSettingsUrl } from './github-app.service'
 import { GitHubQueue } from './github-queue';
 import { GitHubStateStore, GitHubTokensService } from './github-tokens.service';
 import { GitHubUserCache, type RepositorySelection } from './github-user-cache';
+import { isHeld } from './held-codes';
 import { GitHubLinkStates } from './link-states';
 import type { GitHubRequest } from './push';
 import { upsertInstallation } from './upsert-installation';
@@ -63,6 +69,8 @@ const MAX_FILES_NAMED = 5;
 const VERIFY_EMPTY_UP_TO = 30;
 /** GC1.1: the card's check with GitHub never holds the card up for long. */
 const CARD_CHECK_TIMEOUT_MS = 5_000;
+/** GC10.9: how far back a repo's own history is searched for this site's last push. */
+const RELINK_COMMITS = 100;
 const REPO_DESCRIPTION = `Made with ${PRODUCT_NAME}`;
 const NO_SELECTIONS: Record<string, RepositorySelection> = {};
 
@@ -74,7 +82,9 @@ interface GitHubInstallationJson {
 }
 
 interface HeadCommit {
-  message: string;
+  sha: string;
+  /** The latest commits' messages, newest first. */
+  messages: string[];
   treeSha: string;
 }
 
@@ -91,6 +101,20 @@ interface GitHubRepoJson {
   owner: { login: string };
   permissions?: { push?: boolean; admin?: boolean };
 }
+
+/** What a new link starts from in a repo that has commits. */
+interface ExistingRepoStart {
+  /** GC10.9: this site's version its last push there was made from. */
+  pushedVersionId: string | null;
+  /** GC0.3: the commit the owner chose to replace, and its files. */
+  replacedCommit: string | null;
+  replacedPaths: string[];
+}
+const NOTHING_THERE: ExistingRepoStart = {
+  pushedVersionId: null,
+  replacedCommit: null,
+  replacedPaths: [],
+};
 
 /** An installation as GitHub listed it just now (GC1.4). */
 interface FreshInstallation {
@@ -212,7 +236,10 @@ export class GitHubService {
       available ? this.userCache.selections(userId) : NO_SELECTIONS,
       available ? this.userCache.pending(userId) : [],
     ]);
-    const pending = link && available ? await this.queue.pending(project.id) : false;
+    const pending =
+      link && available
+        ? (await this.queue.pending(project.id)) || (allowed && (await this.foundCommits(link)))
+        : false;
     const connected = Boolean(token);
     return {
       available,
@@ -252,9 +279,51 @@ export class GitHubService {
             lastPushedAt: link.lastPushedAt?.toISOString() ?? null,
             pending,
             settingsUrl: linkedSettingsUrl(link, rows),
+            hold: link.hold && holdDto(link.hold),
+            lastPull: link.lastPull,
           }
         : null,
     };
+  }
+
+  /**
+   * GC10.1: opening the card looks for commits we haven't seen, at most once a minute per project, so the pull works
+   * without GitHub's push event. Only the branch's head is read; the sync itself runs on the queue. A failure is no
+   * news: the next sync says what's wrong. True when a sync was queued.
+   */
+  private async foundCommits(link: ProjectGitHubLinkEntity): Promise<boolean> {
+    if (link.status !== 'active' && !isHeld(link)) return false;
+    if (!(await this.userCache.claimBranchCheck(link.projectId))) return false;
+    const [owner, repo] = link.repoFullName.split('/');
+    const look = async () => {
+      const request = await this.app.repoRequest(link.installationId, link.repoId);
+      const { data } = await request('GET /repos/{owner}/{repo}/git/ref/{ref}', {
+        owner,
+        repo,
+        ref: `heads/${link.defaultBranch}`,
+        request: { retries: 0 },
+      });
+      return (data as { object: { sha: string } }).object.sha;
+    };
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      const late = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), CARD_CHECK_TIMEOUT_MS);
+      });
+      const sha = await Promise.race([look(), late]);
+      // A commit the owner is already asked about isn't news either.
+      const asked = link.hold && link.hold.kind !== 'public_secret' ? link.hold.headSha : null;
+      if (!sha || [link.syncedCommitSha, link.pendingPush?.sha, asked].includes(sha)) return false;
+      await this.queue.push(link.projectId, { now: true });
+      return true;
+    } catch (error) {
+      this.logger.debug(
+        `github.branch_check_failed projectId=${link.projectId} ${describeError(error)}`,
+      );
+      return false;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /**
@@ -700,12 +769,11 @@ export class GitHubService {
     const { request } = this.app.userRequest(access.token);
 
     let repo: GitHubRepoJson;
-    // GC0.3: files the first push removes (a replaced repo's own files); history stays.
-    let replacedPaths: string[] = [];
+    let from: ExistingRepoStart = NOTHING_THERE;
     if ('create' in body) {
       repo = await this.createRepo(userId, request, installation, access, body.create);
     } else {
-      ({ repo, replacedPaths } = await this.existingRepo(
+      ({ repo, from } = await this.existingRepo(
         userId,
         project,
         request,
@@ -733,16 +801,25 @@ export class GitHubService {
         errorCode: null,
         lastError: null,
         notifiedErrorCode: null,
-        lastPushedVersionId: null,
+        lastPushedVersionId: from.pushedVersionId,
         lastCommitSha: null,
         lastPushedAt: null,
-        lastPushedPaths: replacedPaths,
+        lastPushedPaths: from.replacedPaths,
+        // GC10.1: a replaced repo's work counts as seen; any other commit there is pulled in first.
+        syncedCommitSha: from.replacedCommit,
+        pendingPush: null,
+        decision: null,
+        importedImages: {},
+        lastPull: null,
         // Just confirmed from the user's own view.
         accessCheckedAt: new Date(),
+        // CE1.19: a yes was for the other repo.
+        hold: null,
+        confirmedSecrets: [],
       }),
     );
     this.logger.log(
-      `github.linked projectId=${project.id} created=${'create' in body} repoId=${repo.id} replaced=${replacedPaths.length}`,
+      `github.linked projectId=${project.id} created=${'create' in body} repoId=${repo.id} replaced=${from.replacedPaths.length}`,
     );
     await this.queue.push(project.id, { now: true });
     return this.state(userId, project);
@@ -750,8 +827,8 @@ export class GitHubService {
 
   /**
    * CE5.3, GC0.3, GC4: an existing repo must be visible to the app, not archived and pushable. A repo with files is
-   * linked as is when its latest commit is this site's own push (relinking works like plain git), replaced when the
-   * owner asked for it, and refused otherwise so they can choose.
+   * linked as is when this site pushed to it before (GC10.9: commits made on top since are pulled in, like plain git),
+   * replaced when the owner asked for it, and refused otherwise so they can choose.
    */
   private async existingRepo(
     userId: string,
@@ -761,7 +838,7 @@ export class GitHubService {
     access: UserAccess,
     repoId: number,
     replace: boolean,
-  ): Promise<{ repo: GitHubRepoJson; replacedPaths: string[] }> {
+  ): Promise<{ repo: GitHubRepoJson; from: ExistingRepoStart }> {
     const found = (
       await this.installationRepos(userId, access, installation, (repo) => repo.id === repoId)
     ).find((candidate) => candidate.id === repoId);
@@ -787,18 +864,23 @@ export class GitHubService {
     }
     let head: HeadCommit | null;
     try {
-      head = await this.headCommit(request, found);
+      head = await this.headCommit(request, found, RELINK_COMMITS);
     } catch (error) {
       throw await this.userFailure(userId, error, 'Could not read that repository. Try again.');
     }
-    if (!head) return { repo: found, replacedPaths: [] };
-    if (await this.pushedByThisSite(project.id, head.message)) {
+    if (!head) return { repo: found, from: NOTHING_THERE };
+    const pushedVersionId = await this.lastPushOfThisSite(project.id, head.messages);
+    if (pushedVersionId && !replace) {
       this.logger.log(`github.relinked_own projectId=${project.id} repoId=${found.id}`);
-      return { repo: found, replacedPaths: [] };
+      return { repo: found, from: { ...NOTHING_THERE, pushedVersionId } };
     }
     if (replace) {
       try {
-        return { repo: found, replacedPaths: await this.treePaths(request, found, head.treeSha) };
+        const replacedPaths = await this.treePaths(request, found, head.treeSha);
+        return {
+          repo: found,
+          from: { pushedVersionId: null, replacedCommit: head.sha, replacedPaths },
+        };
       } catch (error) {
         throw await this.userFailure(userId, error, 'Could not read that repository. Try again.');
       }
@@ -815,31 +897,44 @@ export class GitHubService {
     );
   }
 
-  /** The default branch's latest commit; null when the repo has none (409 "Git Repository is empty"). */
+  /** The default branch's latest commit (and the messages before it); null when the repo has none (409 "Git Repository is empty"). */
   private async headCommit(
     request: GitHubRequest,
     repo: GitHubRepoJson,
+    depth = 1,
   ): Promise<HeadCommit | null> {
     try {
       const { data } = await request('GET /repos/{owner}/{repo}/commits', {
         owner: repo.owner.login,
         repo: repo.name,
-        per_page: 1,
+        per_page: depth,
       });
-      const latest = (data as { commit?: { message?: string; tree?: { sha?: string } } }[])[0];
-      if (!latest?.commit?.tree?.sha) return null;
-      return { message: latest.commit.message ?? '', treeSha: latest.commit.tree.sha };
+      const commits = data as {
+        sha: string;
+        commit?: { message?: string; tree?: { sha?: string } };
+      }[];
+      const treeSha = commits[0]?.commit?.tree?.sha;
+      if (!treeSha) return null;
+      return {
+        sha: commits[0]!.sha,
+        messages: commits.map((item) => item.commit?.message ?? ''),
+        treeSha,
+      };
     } catch (error) {
       if (errorStatus(error) === 409) return null;
       throw error;
     }
   }
 
-  /** True when a commit's version trailer names a saved version of this project (CE5.5). */
-  private async pushedByThisSite(projectId: string, message: string): Promise<boolean> {
-    const match = new RegExp(`^${VERSION_TRAILER}:\\s*([0-9a-f-]{36})\\s*$`, 'mi').exec(message);
-    if (!match) return false;
-    return this.versions.exists({ where: { id: match[1]!, projectId } });
+  /**
+   * The saved version the newest commit with our trailer names (CE5.5), when it's this project's; null for none or
+   * another project's. Anyone can type the trailer, so it only says where to start comparing, never what is ours.
+   */
+  private async lastPushOfThisSite(projectId: string, messages: string[]): Promise<string | null> {
+    const trailer = new RegExp(`^${VERSION_TRAILER}:\\s*([0-9a-f-]{36})\\s*$`, 'mi');
+    const id = messages.map((message) => trailer.exec(message)?.[1]).find(Boolean);
+    if (!id) return null;
+    return (await this.versions.exists({ where: { id, projectId } })) ? id : null;
   }
 
   /** Every file in a tree outside `.github/` (never written or removed by us), for a replace (GC0.3). */
@@ -1096,7 +1191,7 @@ export class GitHubService {
     }
   }
 
-  /** `POST /projects/:projectId/github/push`: Push now, also Retry after a problem. */
+  /** `POST /projects/:projectId/github/push`: Sync now (GC10.1: pull, then push), also Retry after a problem. */
   async pushNow(userId: string, project: ProjectEntity): Promise<GitHubProjectDto> {
     this.requireAvailable();
     await this.requirePlan(userId);
@@ -1106,12 +1201,73 @@ export class GitHubService {
       status: 'active',
       errorCode: null,
       lastError: null,
-      // Recheck push access (CE5.12) and push even if the head was pushed (a Retry after a repo change).
+      hold: null,
+      // Recheck push access (CE5.12) and compare the files even if this version was pushed (a repo change).
       accessCheckedAt: null,
-      lastPushedVersionId: null,
     });
     await this.queue.push(project.id, { now: true });
     return this.state(userId, project);
+  }
+
+  /**
+   * CE1.19: `POST /projects/:projectId/github/push-anyway`. The owner lets the named files into a public repo. Bound to
+   * the findings they were shown: when the held push has moved on, they look again.
+   */
+  async pushAnyway(
+    userId: string,
+    project: ProjectEntity,
+    body: GitHubPushAnywayRequest,
+  ): Promise<GitHubProjectDto> {
+    this.requireAvailable();
+    await this.requirePlan(userId);
+    const link = await this.currentLink(project);
+    if (!link) throw new NotFoundException({ code: 'GITHUB_NOT_LINKED', message: 'Not linked.' });
+    if (link.hold?.kind !== 'public_secret' || link.hold.key !== body.key) {
+      throw githubError(
+        409,
+        GITHUB_ERROR.HOLD_CHANGED,
+        'Your code changed since. Look at the files again.',
+      );
+    }
+    await this.links.update(link.id, {
+      confirmedSecrets: [...new Set([...link.confirmedSecrets, ...link.hold.findings])],
+    });
+    this.logger.log(
+      `github.push_anyway projectId=${project.id} userId=${userId} files=${link.hold.files.length}`,
+    );
+    return this.pushNow(userId, project);
+  }
+
+  /**
+   * GC10.5 to GC10.7: the owner's answer to what a pull waits for. Bound to the commit they were shown; answers to the
+   * same commit add up, since one can raise a conflict and then an access question.
+   */
+  async resolve(
+    userId: string,
+    project: ProjectEntity,
+    body: GitHubResolveRequest,
+  ): Promise<GitHubProjectDto> {
+    this.requireAvailable();
+    await this.requirePlan(userId);
+    const link = await this.currentLink(project);
+    if (!link) throw new NotFoundException({ code: 'GITHUB_NOT_LINKED', message: 'Not linked.' });
+    const answer = answerTo(link.hold, body);
+    if (!answer) {
+      throw githubError(
+        409,
+        GITHUB_ERROR.HOLD_CHANGED,
+        'Something changed since. Look at it again, then choose.',
+      );
+    }
+    const before = link.decision?.headSha === answer.headSha ? link.decision : null;
+    const decision: GitHubLinkDecision = {
+      ...before,
+      ...answer,
+      ...(answer.files ? { files: { ...before?.files, ...answer.files } } : {}),
+    };
+    await this.links.update(link.id, { decision });
+    this.logger.log(`github.resolved projectId=${project.id} userId=${userId} kind=${body.kind}`);
+    return this.pushNow(userId, project);
   }
 
   /** `DELETE /projects/:projectId/github`: the link goes; the repo stays as it is. */
@@ -1148,6 +1304,46 @@ export class GitHubService {
     }
     await this.tokens.remove(userId);
   }
+}
+
+/** What the card gets of a hold: no content ids, no hashes. */
+function holdDto(hold: GitHubLinkHold): GitHubHoldDto {
+  switch (hold.kind) {
+    case 'public_secret':
+      return { kind: hold.kind, key: hold.key, files: hold.files };
+    case 'conflict':
+      return {
+        kind: hold.kind,
+        headSha: hold.headSha,
+        files: hold.files.map(({ path, change }) => ({ path, change })),
+      };
+    default:
+      return hold;
+  }
+}
+
+/** The answer as the pull reads it; null when it isn't one to what's held now, or leaves a file open. */
+function answerTo(
+  hold: GitHubLinkHold | null,
+  body: GitHubResolveRequest,
+): GitHubLinkDecision | null {
+  if (!hold || hold.kind === 'public_secret') return null;
+  const { headSha } = hold;
+  if (body.kind === 'access') {
+    return hold.kind === 'access_confirm' && hold.key === body.key
+      ? { headSha, accessKey: body.key }
+      : null;
+  }
+  if (body.headSha !== headSha) return null;
+  if (body.kind === 'replace') return { headSha, replace: true };
+  if (hold.kind !== 'conflict') return null;
+  const files: NonNullable<GitHubLinkDecision['files']> = {};
+  for (const { path, ours } of hold.files) {
+    const choice = Object.hasOwn(body.files, path) ? body.files[path] : undefined;
+    if (!choice) return null;
+    files[path] = { choice, ours };
+  }
+  return { headSha, files };
 }
 
 /** The linked installation's settings page, from the user's stored rows (suspended ones too); null when gone. */

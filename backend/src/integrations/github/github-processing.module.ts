@@ -3,8 +3,12 @@ import { Logger, Module, type OnModuleInit } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import type { Job, Queue } from 'bullmq';
 import { EntitlementModule } from '../../plans/entitlement.module';
+import { AppDbModule } from '../../apps/app-db.module';
+import { AssetsModule } from '../../assets/assets.module';
 import { CodeModule } from '../../code/code.module';
 import {
+  AgentRunEntity,
+  AssetEntity,
   CodeVersionEntity,
   GitHubInstallationEntity,
   GitHubUserTokenEntity,
@@ -24,6 +28,8 @@ import {
 import { GitHubSyncService } from './github-sync.service';
 import { GitHubUserCache } from './github-user-cache';
 import { GitHubLinkStates } from './link-states';
+import { RepoImages } from './pull/bring-images';
+import { GitHubPullService } from './pull/pull.service';
 
 /** A few pushes at once; each project is kept to one at a time by its lock. */
 @Processor(QUEUE_NAMES.github, { concurrency: 4 })
@@ -56,9 +62,13 @@ export class GitHubProcessor extends WorkerHost {
       GitHubUserTokenEntity,
       ProjectEntity,
       CodeVersionEntity,
+      AgentRunEntity,
+      AssetEntity,
     ]),
     GitHubQueueModule,
     CodeModule,
+    AppDbModule,
+    AssetsModule,
     EntitlementModule,
     NotificationsModule,
     RedisModule,
@@ -69,6 +79,8 @@ export class GitHubProcessor extends WorkerHost {
     GitHubProcessor,
     GitHubLinkStates,
     GitHubUserCache,
+    GitHubPullService,
+    RepoImages,
   ],
 })
 export class GitHubProcessingModule implements OnModuleInit {

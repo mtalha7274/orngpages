@@ -20,6 +20,10 @@ import {
   GitHubConnectRequestSchema,
   type GitHubLinkRequest,
   GitHubLinkRequestSchema,
+  type GitHubPushAnywayRequest,
+  GitHubPushAnywayRequestSchema,
+  type GitHubResolveRequest,
+  GitHubResolveRequestSchema,
 } from '@repo/shared';
 import type { Request, Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
@@ -66,11 +70,39 @@ export class ProjectGitHubController {
     return this.github.link(user.id, project, body);
   }
 
+  /** Sync now. It can bring commits into the draft, so only the owner themselves (GC10.1). */
   @Post('push')
+  @NoImpersonation()
   @HttpCode(202)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   push(@CurrentUser() user: CurrentUserPayload, @CurrentProject() project: ProjectEntity) {
     return this.github.pushNow(user.id, project);
+  }
+
+  /** CE1.19: yes to pushing secret-looking files to a public repo; only the owner themselves. */
+  @Post('push-anyway')
+  @NoImpersonation()
+  @HttpCode(202)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  pushAnyway(
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentProject() project: ProjectEntity,
+    @Body(new ZodValidationPipe(GitHubPushAnywayRequestSchema)) body: GitHubPushAnywayRequest,
+  ) {
+    return this.github.pushAnyway(user.id, project, body);
+  }
+
+  /** GC10.5 to GC10.7: the owner's answer to a conflict, a commit that can't come in, or one that opens data. */
+  @Post('resolve')
+  @NoImpersonation()
+  @HttpCode(202)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  resolve(
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentProject() project: ProjectEntity,
+    @Body(new ZodValidationPipe(GitHubResolveRequestSchema)) body: GitHubResolveRequest,
+  ) {
+    return this.github.resolve(user.id, project, body);
   }
 
   @Delete()
