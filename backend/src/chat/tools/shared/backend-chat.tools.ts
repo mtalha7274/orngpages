@@ -1,9 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { McpBackendTools } from '../../../mcp/server/backend.tools';
 import { AgentToolSource } from '../agent-tool.decorator';
-import type { AgentTool } from '../agent-tool.interface';
+import type { AgentTool, OwnerAsk, ToolResult } from '../agent-tool.interface';
+import { costAsk } from './backend-cost';
 import { sharedTool, type SharedToolSpec } from './shared-tool';
 import { SharedToolRunner } from './shared-tool-runner';
+
+const SIGN_IN_TITLE = 'Set up how visitors sign in';
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -22,6 +25,37 @@ function changeSummary(output: Record<string, unknown>, input: Record<string, un
   }
 }
 
+/** A change that waits for the owner's yes: its card, with the same question as the Supabase page. The work goes on. */
+function changeAsk(title?: string) {
+  return (result: ToolResult, input: Record<string, unknown>): OwnerAsk | null =>
+    result.ok && result.status === 'waiting'
+      ? {
+          stops: false,
+          part: {
+            type: 'backend',
+            data: {
+              kind: 'change',
+              changeId: text(result.changeId),
+              title: title ?? text(input.summary),
+            },
+          },
+        }
+      : null;
+}
+
+/** What a new Supabase project needs from the owner first: their account, or a yes to what Supabase bills. */
+function createAsk(result: ToolResult): OwnerAsk | null {
+  // Someone on the project's team can't connect it: the card says who can.
+  if (!result.ok) return result.error.code === 'FORBIDDEN_RIGHT' ? CONNECT_ASK : null;
+  if (result.status === 'needs-approval') return CONNECT_ASK;
+  return result.status === 'needs-agreement' ? costAsk(text(result.organization)) : null;
+}
+
+const CONNECT_ASK: OwnerAsk = {
+  stops: true,
+  part: { type: 'backend', data: { kind: 'connect' } },
+};
+
 /**
  * EXTERNAL-BACKEND-PLAN EB9.1: how the eight Supabase tools of a connected AI (`McpBackendTools`) look in our own chat.
  * Rows, log lines and what names things in the owner's database come from visitors and other tools: data, never
@@ -34,11 +68,14 @@ export const BACKEND_CHAT_TOOLS: readonly SharedToolSpec[] = [
     label: () => 'Looking at your Supabase…',
     // The page to connect on opens from a card here.
     leaveOut: ['connect'],
-    untrustedFields: ['tables', 'buckets', 'functions'],
+    untrustedFields: ['tables', 'buckets', 'functions', 'recentChanges'],
     // It answers differently while Supabase starts and once the owner decided.
     maxCalls: 6,
     maxResultChars: 24_000,
     waitsOutside: true,
+    // The approval ended on Supabase's side: the same card approves again. What doesn't need it goes on.
+    ask: (result) =>
+      result.ok && result.status === 'revoked' ? { ...CONNECT_ASK, stops: false } : null,
   },
   {
     name: 'create_backend',
@@ -52,6 +89,7 @@ export const BACKEND_CHAT_TOOLS: readonly SharedToolSpec[] = [
         : status === 'starting'
           ? 'Supabase is starting your project'
           : null,
+    ask: createAsk,
     maxCalls: 4,
     waitsOutside: true,
   },
@@ -60,6 +98,7 @@ export const BACKEND_CHAT_TOOLS: readonly SharedToolSpec[] = [
     kind: 'mutate',
     label: ({ summary }) => `${text(summary) || 'Changing your database'}…`,
     summary: changeSummary,
+    ask: changeAsk(),
     // Safe to send again: the same change runs once.
     maxCalls: 3,
     waitsOutside: true,
@@ -76,6 +115,7 @@ export const BACKEND_CHAT_TOOLS: readonly SharedToolSpec[] = [
     kind: 'mutate',
     label: ({ summary }) => `${text(summary) || 'Putting a function live'}…`,
     summary: changeSummary,
+    ask: changeAsk(),
     maxCalls: 4,
     waitsOutside: true,
   },
@@ -90,7 +130,8 @@ export const BACKEND_CHAT_TOOLS: readonly SharedToolSpec[] = [
     name: 'set_up_sign_in',
     kind: 'mutate',
     label: () => 'Setting up sign-in…',
-    summary: (output) => changeSummary(output, { summary: 'Set up how visitors sign in' }),
+    summary: (output) => changeSummary(output, { summary: SIGN_IN_TITLE }),
+    ask: changeAsk(SIGN_IN_TITLE),
     maxCalls: 3,
     waitsOutside: true,
   },

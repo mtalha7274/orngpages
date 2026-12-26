@@ -10,6 +10,8 @@ export const IN_CHAT = {
   approved: 'When the app needs one, create_backend makes it, without another question.',
   notApproved:
     'When the app needs one, call create_backend: it shows the owner a button here to connect their account, once, and makes the rest after that.',
+  revoked:
+    'Call get_backend: it shows the owner a button in this chat to approve it again. Carry on with what doesn’t need it.',
   waiting:
     'Nothing was changed yet: the owner decides, on a card in this chat. Don’t ask them yourself and don’t send it again; their answer comes here as a new message. Carry on with everything that doesn’t need it.',
 } as const;

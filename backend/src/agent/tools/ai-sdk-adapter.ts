@@ -687,6 +687,15 @@ export async function executeAgentTool(
   if (card) {
     writer.write({ type: 'data-card', id: `card-${toolCallId}`, data: card });
   }
+  const ask = agentTool.ask?.(result, input) ?? null;
+  if (ask) {
+    if (ask.stops) state.presentedOptions = true;
+    writer.write(
+      ask.part.type === 'backend'
+        ? { type: 'data-backend', id: `backend-${toolCallId}`, data: ask.part.data }
+        : { type: 'data-options', id: `options-${toolCallId}`, data: ask.part.data },
+    );
+  }
   if (result.ok && agentTool.name === 'present_options') {
     state.presentedOptions = true;
     const options: OptionsPromptData = {

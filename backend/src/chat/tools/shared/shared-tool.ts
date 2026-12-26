@@ -10,7 +10,14 @@ import {
   type McpToolDef,
   NO_PAGES,
 } from '../../../mcp/server/tool-kit';
-import type { AgentTool, ToolContext, ToolFailure, ToolKind } from '../agent-tool.interface';
+import type {
+  AgentTool,
+  OwnerAsk,
+  ToolContext,
+  ToolFailure,
+  ToolKind,
+  ToolResult,
+} from '../agent-tool.interface';
 import type { SharedToolRunner } from './shared-tool-runner';
 
 const logger = new Logger('SharedTools');
@@ -22,6 +29,8 @@ export interface SharedToolSpec {
   label(input: Record<string, unknown>): string;
   /** The owner's line once it's done. */
   summary?(output: Record<string, unknown>, input: Record<string, unknown>): string | null;
+  /** The card in the chat for what only the owner decides (EB9.3). */
+  ask?: (result: ToolResult, input: Record<string, unknown>) => OwnerAsk | null;
   /** Fields that only make sense for an outside app; they keep their default. The project's id is always left out. */
   leaveOut?: readonly string[];
   untrustedFields?: readonly string[];
@@ -94,6 +103,7 @@ export function sharedTool(
     input: chatInput(def, spec.leaveOut ?? []),
     kind: spec.kind,
     label: (input) => spec.label(input),
+    ...(spec.ask ? { ask: spec.ask } : {}),
     ...(spec.untrustedFields ? { untrustedFields: spec.untrustedFields } : {}),
     ...(spec.maxCalls ? { maxCalls: spec.maxCalls } : {}),
     ...(spec.maxResultChars ? { maxResultChars: spec.maxResultChars } : {}),

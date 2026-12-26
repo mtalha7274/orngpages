@@ -749,6 +749,15 @@ export class McpBackendTools {
           reason: 'not-connected',
         });
       }
+      if (status && ctx.chat) {
+        // A link has no place in our own chat: the card does it, or the page the message names.
+        throw new McpToolError(
+          'NOT_AVAILABLE',
+          NOT_READY[status],
+          status === 'revoked' ? IN_CHAT.revoked : undefined,
+          { reason: status },
+        );
+      }
       if (status !== undefined) {
         const url =
           status === null

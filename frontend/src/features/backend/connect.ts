@@ -137,10 +137,13 @@ export function supabaseCallbackLoader(queryClient: QueryClient) {
   };
 }
 
-export function useConnectSupabase(projectId: string, returnTo: BackendReturnTo) {
-  return useTripToSupabase(backendPage(projectId, returnTo), () =>
-    startBackendConnect(projectId, returnTo),
-  );
+/** `page`: where it starts and ends when that isn't the Supabase page (a card in the chat, EB9.3). */
+export function useConnectSupabase(
+  projectId: string,
+  returnTo: BackendReturnTo,
+  page = backendPage(projectId, returnTo),
+) {
+  return useTripToSupabase(page, () => startBackendConnect(projectId, returnTo));
 }
 
 export const useConnectSupabaseAccount = () =>

@@ -5,6 +5,8 @@ import { DataSource } from 'typeorm';
 import { vi } from 'vitest';
 import { CodeStoreService, type FileEdit } from '../../src/code/code-store.service';
 import {
+  AgentRunEntity,
+  AgentSessionEntity,
   ENTITIES,
   McpClientEntity,
   McpGrantEntity,
@@ -52,6 +54,14 @@ export class SupabaseWorld {
     imports: unknown[] = [],
     overrides: ReadonlyArray<[token: unknown, value: unknown]> = [],
   ): Promise<SupabaseWorld> {
+    const db = new DataSource({
+      type: 'postgres',
+      url: process.env.DATABASE_URL,
+      entities: ENTITIES,
+    });
+    await db.initialize();
+    // The chat is on only by its setting, which the app reads once.
+    await resetState(db);
     const app = new FakeSupabase();
     const testApp = await createTestApp({
       imports,
@@ -63,12 +73,6 @@ export class SupabaseWorld {
         ...env,
       },
     });
-    const db = new DataSource({
-      type: 'postgres',
-      url: process.env.DATABASE_URL,
-      entities: ENTITIES,
-    });
-    await db.initialize();
     return new SupabaseWorld(testApp, db);
   }
 
@@ -170,6 +174,33 @@ export class SupabaseWorld {
       }),
     );
     return { grantId: grant.id, clientName: 'Claude' };
+  }
+
+  /** A turn of our own chat, as the runner has it while its tools run (EB9). */
+  async chatRun(
+    project = this.project,
+    status: AgentRunEntity['status'] = 'RUNNING',
+  ): Promise<AgentRunEntity> {
+    const session = await this.db.manager.save(
+      this.db.manager.create(AgentSessionEntity, {
+        projectId: project.id,
+        userId: project.userId,
+        title: 'Chat',
+      }),
+    );
+    return this.db.manager.save(
+      this.db.manager.create(AgentRunEntity, {
+        id: randomUUID(),
+        sessionId: session.id,
+        projectId: project.id,
+        userId: project.userId,
+        triggerMessageId: randomUUID(),
+        clientTimezone: 'UTC',
+        promptVersion: 'test',
+        status,
+        finishedAt: status === 'RUNNING' ? null : new Date(),
+      }),
+    );
   }
 
   files(): Promise<Map<string, string>> {

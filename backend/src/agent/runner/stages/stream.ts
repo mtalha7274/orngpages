@@ -249,6 +249,8 @@ export class RunStreamer {
         // PQ1.11: a first or planned build keeps going; the form is shown when it ends.
         (options) => !holdsDetails(state) && hasToolCall('request_details')(options),
         hasToolCall('request_secret'),
+        // EB9.3: a tool asked the owner something only they decide (`OwnerAsk.stops`).
+        () => state.presentedOptions,
         awaitingApproval,
         cutOff,
         overBudget,

@@ -9,6 +9,7 @@ import { ProjectEntity } from '../database/entities';
 import { QUEUE_NAMES } from '../queue/queue-names';
 import { AgentController } from './agent.controller';
 import { AgentStoreModule } from './agent-store.module';
+import { BackendContinuationService } from './continuation/backend-continuation.service';
 import { DetailsService } from './details/details.service';
 import { AGENT_WATCHDOG_JOB } from './runs/run.service';
 import { AgentStreamRegistry } from './stream/agent-stream.registry';
@@ -26,7 +27,9 @@ import { AgentStreamRegistry } from './stream/agent-stream.registry';
   ],
   controllers: [AgentController],
   // MCP-SERVER-PLAN 6.3: the outside-app lease the chat checks (Redis only).
-  providers: [AgentStreamRegistry, DetailsService, McpLeaseService],
+  providers: [AgentStreamRegistry, DetailsService, McpLeaseService, BackendContinuationService],
+  // EB9.3: the Supabase page tells the chat that asked.
+  exports: [BackendContinuationService],
 })
 export class AgentModule implements OnModuleInit {
   constructor(

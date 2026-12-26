@@ -1,5 +1,6 @@
 import {
   type ApprovalData,
+  type BackendAskData,
   type ChatCard,
   type CreditsData,
   type AgentUIMessage,
@@ -17,6 +18,7 @@ import { type ReactNode, useState } from 'react';
 import type { WorkingPhase } from '@/components/agent/WorkingStatus';
 import { WorkingDots } from '@/components/agent/WorkingStatus';
 import { isDev } from '@/lib/env';
+import { ChatBackendAsk } from '@/features/backend/ChatBackendAsk';
 import { cn } from '@/lib/utils';
 import { liveStatusText, useBuildStatusLog, useElapsed } from '../build-status';
 import { useChatLocation } from '../chat-location';
@@ -39,9 +41,11 @@ import { StepGroup } from './parts/StepRow';
 export interface MessageActions {
   onUsePhoto: (photo: StockPhoto) => void;
   /** Sends a message as the owner (the out-of-credits card's Continue). */
-  onSendText: (text: string) => void;
+  onSendText: (text: string, optionId?: string) => void;
   onRedoComposer: (text: string) => void;
   onCancelQueued: (messageId: string, runId: string) => void;
+  /** The chat is switched off: its messages can be read, not answered. */
+  readOnly?: boolean;
 }
 
 interface MessageViewProps extends MessageActions {
@@ -61,6 +65,7 @@ type Block =
   | { kind: 'card'; key: string; card: ChatCard }
   | { kind: 'options'; key: string; options: OptionsPromptData }
   | { kind: 'secret'; key: string; secret: SecretRequestData }
+  | { kind: 'backend'; key: string; backend: BackendAskData }
   | { kind: 'approval'; key: string; approval: ApprovalData }
   | { kind: 'compaction'; key: string }
   | { kind: 'capability'; key: string; label: string }
@@ -133,6 +138,9 @@ function toBlocks(parts: AgentUIMessagePart[]): {
         break;
       case 'data-secret':
         blocks.push({ kind: 'secret', key, secret: part.data });
+        break;
+      case 'data-backend':
+        blocks.push({ kind: 'backend', key, backend: part.data });
         break;
       case 'data-approval':
         blocks.push({ kind: 'approval', key, approval: part.data });
@@ -626,6 +634,19 @@ export function MessageView({
               return null;
             }
             return <ApprovalRecord key={block.key} data={block.approval} />;
+          // EB9.3: stays where it was asked, since a waiting change is answered while the work goes on.
+          case 'backend':
+            return (
+              <ChatBackendAsk
+                key={block.key}
+                data={block.backend}
+                onSend={
+                  isLatest && !streaming && !actions.readOnly && nextUserText === null
+                    ? actions.onSendText
+                    : undefined
+                }
+              />
+            );
           case 'compaction':
             return (
               <div key={block.key} className="w-full">
