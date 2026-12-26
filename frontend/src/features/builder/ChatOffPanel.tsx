@@ -6,6 +6,7 @@ import { useSearchParams } from 'react-router';
 import { AgentChatPanel } from '@/features/agent/components/AgentChatPanel';
 import { ChatTools } from '@/features/agent/components/ChatTools';
 import { DropOverlay, useFileDrop } from '@/features/agent/components/FileDrop';
+import { useDraftPrefillStore } from '@/features/agent/draft-store';
 import type { useCurrentSession } from '@/features/agent/use-sessions';
 import { useNow } from '@/features/agent/build-status';
 import { useAuthStore } from '@/features/auth/auth-store';
@@ -76,6 +77,15 @@ function ChatTabs({ canConnect, ...props }: ChatSlotProps & { canConnect: boolea
   const [picked, setPicked] = useState<'chat' | 'log' | null>(null);
   const tab = picked ?? (asked ? 'log' : hasLog === null ? null : hasLog ? 'log' : 'chat');
   const setTab = setPicked;
+  // A message sent from elsewhere ("Set up and publish", Continue) is for the chat: "Your AI" would only type it.
+  const sending = useDraftPrefillStore((state) =>
+    state.send && state.projectId === props.projectId ? state.nonce : 0,
+  );
+  const [opened, setOpened] = useState(0);
+  if (sending !== 0 && sending !== opened) {
+    setOpened(sending);
+    setPicked('chat');
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div role="tablist" className="flex gap-1 border-b border-separator px-3 pt-2">

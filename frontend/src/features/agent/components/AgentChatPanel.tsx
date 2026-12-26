@@ -182,8 +182,10 @@ export function Conversation({
     chat.send(input).catch(sendFailed);
   };
 
+  // Sent once the chat is there: opened for this very message (the "AI chat" tab), it's still loading.
+  const canSend = chat.isReady && !chat.isLoadingHistory;
   useEffect(() => {
-    if (sendPrefill !== null) {
+    if (sendPrefill !== null && canSend) {
       setSendPrefill(null);
       send(
         sendPrefill.optionId
@@ -192,7 +194,7 @@ export function Conversation({
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per Continue
-  }, [sendPrefill]);
+  }, [sendPrefill, canSend]);
 
   const initialSent = useRef(false);
   const readyForInitial =
