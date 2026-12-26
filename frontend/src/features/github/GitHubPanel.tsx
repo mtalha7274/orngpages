@@ -43,13 +43,17 @@ import {
   githubReposQuery,
   linkGitHubRepo,
   pushAnyway,
-  pushToGitHub,
+  syncWithGitHub,
 } from './api';
 import { type ConnectMode, errorCode, errorMessage, GitHubError, isNameError } from './GitHubError';
 import { GitHubMark } from './GitHubMark';
+import { LastPull } from './LastPull';
+import { PullHold } from './PullHold';
 import { SecretHold } from './SecretHold';
 
-const ONE_WAY_NOTE = `Edits made on GitHub don't come back to ${PRODUCT_NAME}; your next change here replaces them.`;
+/** GC10: both ways, and never a surprise on the live site. */
+const twoWayNote = (branch: string) =>
+  `Commits pushed to ${branch} come back into your draft in ${PRODUCT_NAME}. Your site changes when you publish.`;
 /** CE5.11: the app never needs more than the one repository, and a repo it creates is added by GitHub itself. */
 const REPOSITORY_ACCESS_NOTE =
   'When GitHub asks which repositories to allow, choose “Only select repositories” and pick one. The app can’t open the others, and a new repository we make for you is added by itself.';
@@ -217,7 +221,7 @@ function ConnectStep({ project, returnTo }: { project: Project; returnTo: GitHub
   return (
     <Intro
       title="Sync your code to GitHub"
-      text={`Every change you save is pushed to a private repository you own. ${REPOSITORY_ACCESS_NOTE}`}
+      text={`Every change you save is pushed to a private repository you own, and commits you push there come back here. ${REPOSITORY_ACCESS_NOTE}`}
     >
       <Button
         size="sm"
@@ -885,7 +889,7 @@ function NewRepoRow({
 
 function statusLine(link: GitHubLinkDto): string {
   if (link.status === 'active') {
-    if (link.pending) return 'Pushing';
+    if (link.pending) return 'Syncing';
     return link.lastPushedAt
       ? `Pushed ${formatRelativeTime(link.lastPushedAt).toLowerCase()}`
       : 'Ready';
@@ -893,7 +897,7 @@ function statusLine(link: GitHubLinkDto): string {
   if (link.status === 'paused') return 'Paused';
   if (link.status === 'disconnected') return 'Not connected';
   if (link.hold) return 'Waiting for you';
-  return 'Push failed';
+  return 'Sync failed';
 }
 
 /** GC5: the one fix for a link's problem, by its code. */
@@ -935,7 +939,7 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
   const reconciling = useReconciling(project.id);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const push = useMutation({
-    mutationFn: () => pushToGitHub(project.id),
+    mutationFn: () => syncWithGitHub(project.id),
     meta: { suppressErrorToast: true },
     onSuccess: setState,
   });
@@ -959,8 +963,10 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
   const planPaused = !state.allowed || link.errorCode === 'plan';
   const problem = link.status !== 'active';
   const fix: Fix | null = planPaused ? null : problem ? fixFor(link) : null;
-  // What a pull waits for (GC10.5 to GC10.7) is answered in the next change; until then the line says it.
-  const hold = !planPaused && link.hold?.kind === 'public_secret' ? link.hold : null;
+  const held = planPaused ? null : link.hold;
+  const secretHold = held?.kind === 'public_secret' ? held : null;
+  // GC10.5 to GC10.7: answered inside the card, with its own buttons.
+  const pullHold = held && held.kind !== 'public_secret' ? held : null;
   const pushing = push.isPending || anyway.isPending || link.pending;
   const connectBusy = connect.isPending || reconciling;
   const settingsUrl = linkSettingsUrl(state, link);
@@ -971,6 +977,11 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
   const retryLink = (
     <button type="button" className={QUIET} onClick={() => push.mutate()} disabled={pushing}>
       {pushing ? 'Retrying' : 'Retry'}
+    </button>
+  );
+  const checkAgain = (
+    <button type="button" className={QUIET} onClick={() => push.mutate()} disabled={pushing}>
+      Check again
     </button>
   );
   const external = (label: string) => (
@@ -990,26 +1001,24 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
     primary = (
       <Button size="sm" variant="outline" onClick={() => push.mutate()} disabled={pushing}>
         {pushing && <Loader2 className="animate-spin" />}
-        Push now
+        Sync now
       </Button>
     );
-  } else if (hold) {
+  } else if (pullHold) {
+    secondary = checkAgain;
+  } else if (secretHold) {
     primary = (
       <Button
         size="sm"
         variant="outline"
-        onClick={() => anyway.mutate(hold.key)}
+        onClick={() => anyway.mutate(secretHold.key)}
         disabled={pushing}
       >
         {anyway.isPending && <Loader2 className="animate-spin" />}
         Push anyway
       </Button>
     );
-    secondary = (
-      <button type="button" className={QUIET} onClick={() => push.mutate()} disabled={pushing}>
-        Check again
-      </button>
-    );
+    secondary = checkAgain;
   } else if (fix === 'install') {
     primary = (
       <Button size="sm" onClick={() => connect.mutate('install')} disabled={connectBusy}>
@@ -1089,6 +1098,12 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
                 />
                 {statusLine(link)}
               </span>
+              {link.lastPull && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span>Pulled {formatRelativeTime(link.lastPull.at).toLowerCase()}</span>
+                </>
+              )}
               {link.lastCommitSha && link.lastCommitUrl && (
                 <>
                   <span aria-hidden>·</span>
@@ -1107,17 +1122,32 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
         </div>
         {(notice || !link.private) && (
           <div className="space-y-1.5 border-t border-foreground/10 px-4 py-3 text-[0.8125rem]">
-            {notice &&
-              (hold ? (
-                <SecretHold hold={hold} message={notice} />
+            {pullHold ? (
+              <PullHold
+                key={`${pullHold.kind} ${pullHold.headSha}`}
+                projectId={project.id}
+                link={link}
+                hold={pullHold}
+                onAnswered={setState}
+              />
+            ) : (
+              notice &&
+              (secretHold ? (
+                <SecretHold hold={secretHold} message={notice} />
               ) : (
                 <p className="text-foreground/85">{notice}</p>
-              ))}
+              ))
+            )}
             {!link.private && (
               <p className="text-xs text-muted-foreground">
                 This repository is public: every change shows there, even before you publish.
               </p>
             )}
+          </div>
+        )}
+        {link.lastPull && !pullHold && (
+          <div className="border-t border-foreground/10 px-4 py-3 text-[0.8125rem]">
+            <LastPull key={link.lastPull.at} pull={link.lastPull} />
           </div>
         )}
       </div>
@@ -1133,7 +1163,7 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
         />
       )}
 
-      <p className="text-xs leading-relaxed text-muted-foreground">{ONE_WAY_NOTE}</p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{twoWayNote(link.branch)}</p>
 
       {fix === 'reconnect' && <SignedInAs state={state} />}
 
@@ -1141,7 +1171,7 @@ function LinkedRepo({ project, state, returnTo }: CardProps) {
         <Footer
           start={
             <p className="text-[0.8125rem] text-muted-foreground">
-              Stop pushing? The repository stays as it is.
+              Stop syncing? The repository stays as it is.
             </p>
           }
           end={

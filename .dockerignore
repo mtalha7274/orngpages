@@ -11,6 +11,8 @@
 .env.*
 **/.env.*
 !**/.env.example
+**/.site-secrets.*
+!**/.site-secrets.example
 # A self-hosted install's master key (self-hosting/master.env).
 **/master.env
 # Local tooling and scratch output.

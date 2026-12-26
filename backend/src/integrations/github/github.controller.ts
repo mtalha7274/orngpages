@@ -70,7 +70,9 @@ export class ProjectGitHubController {
     return this.github.link(user.id, project, body);
   }
 
+  /** Sync now. It can bring commits into the draft, so only the owner themselves (GC10.1). */
   @Post('push')
+  @NoImpersonation()
   @HttpCode(202)
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   push(@CurrentUser() user: CurrentUserPayload, @CurrentProject() project: ProjectEntity) {

@@ -95,6 +95,29 @@ files, and send. Your AI reads them the next time it works on your site; to star
 shows after you send ("Check my OrngPages messages…") into your AI. Attached files are private to the message and
 deleted 30 days after your AI read it (90 if it never did), unless you or your AI add a photo to the site's images.
 
+## GitHub sync
+
+A project's code can live in a GitHub repository, both ways: each change here is pushed there, and commits pushed from
+someone's own computer come back into the project's draft. It needs a GitHub App of your own:
+
+1. Make one at [github.com/settings/apps/new](https://github.com/settings/apps/new) (use your dashboard's address):
+
+   | Setting | Value |
+   |---|---|
+   | Callback URL | `https://app.example.com/integrations/github/callback` |
+   | Expire user authorization tokens, Request user authorization (OAuth) during installation | on |
+   | Webhook URL | `https://app.example.com/api/v1/integrations/github/webhook`, with a secret of your own |
+   | Repository permissions | Contents: read and write. Administration: read and write (to create repositories). Metadata: read |
+   | Subscribe to events | **Push**, Repository |
+
+2. Save its values on the Keys page, under GitHub sync.
+3. Open a project's **Integrations**, then GitHub, and connect. When GitHub asks which repositories to allow, choose
+   "Only select repositories": the app needs no others.
+
+The Push event brings commits in at once. Without it (or when the dashboard isn't on the internet, so GitHub can't
+reach the webhook) they come in when you open the project's GitHub page, press **Sync now**, or save the next change.
+A commit goes through the same checks as a change made here, never publishes by itself, and can be undone.
+
 ## The built-in AI chat
 
 The builder also has its own AI chat, which builds and changes sites on model calls billed to an AI key of yours.

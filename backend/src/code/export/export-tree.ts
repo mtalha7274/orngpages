@@ -58,7 +58,7 @@ import {
  */
 
 /** Bumped whenever the generated files change shape: part of the download cache key (CE3.2). */
-export const EXPORT_FORMAT_VERSION = 1;
+export const EXPORT_FORMAT_VERSION = 2;
 
 /** The generated folder inside `src/` (read-only in the Code view; each export rewrites it). */
 export const GENERATED_SRC_DIR = 'src/orngpages';
