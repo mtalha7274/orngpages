@@ -159,6 +159,8 @@ function YourAiLog({
   const drop = useFileDrop((files) => composer.current?.addFiles(files));
   const impersonating = useAuthStore((state) => state.impersonation !== null);
   const names = [...new Set(log.data?.connections.map((connection) => connection.clientName))];
+  // The field shows only once an AI is connected to read it (you, 2026-12-28); words kept from before wait for it.
+  const canWrite = canConnect && names.length > 0;
   const now = useNow();
   const working = (log.data?.working ?? []).find((entry) => workingState(entry, now) === 'working');
   // YOUR-AI-PLAN YA4 (you, 2026-12-17): a sent message is queued for the AI; its "Send now" opens the line to paste
@@ -175,8 +177,8 @@ function YourAiLog({
       ? 'Your role on this project can’t message its AI'
       : undefined;
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" {...(canConnect ? drop.handlers : {})}>
-      {canConnect && drop.dragging && <DropOverlay />}
+    <div className="relative flex min-h-0 flex-1 flex-col" {...(canWrite ? drop.handlers : {})}>
+      {canWrite && drop.dragging && <DropOverlay />}
       <ProjectLogPanel
         // Another project (the AI made one, MF3.8) starts its own log: no earlier entries carried over.
         key={projectId}
@@ -192,22 +194,24 @@ function YourAiLog({
           </>
         }
         composer={
-          canConnect && (
-            <LogComposer
-              ref={composer}
-              projectId={projectId}
-              app={names.length === 1 ? names[0]! : null}
-              workingApp={working?.clientName ?? null}
-              refs={select.logRefs}
-              onAddRefs={select.addLogRefs}
-              onRemoveRef={select.removeLogRef}
-              onClearRefs={select.clearLogRefs}
-              focusNonce={select.focusNonce}
-              locked={locked}
-            />
+          canWrite && (
+            <div className="shrink-0 duration-300 ease-out motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+              <LogComposer
+                ref={composer}
+                projectId={projectId}
+                app={names.length === 1 ? names[0]! : null}
+                workingApp={working?.clientName ?? null}
+                refs={select.logRefs}
+                onAddRefs={select.addLogRefs}
+                onRemoveRef={select.removeLogRef}
+                onClearRefs={select.clearLogRefs}
+                focusNonce={select.focusNonce}
+                locked={locked}
+              />
+            </div>
           )
         }
-        onSendNow={canConnect && names.length > 0 ? sendNow : undefined}
+        onSendNow={canWrite ? sendNow : undefined}
       />
       {popup && (
         <SendNowPopup
