@@ -123,7 +123,8 @@ export class UsersService {
     }
     // OS1.3: the hosted product's own clean-up (subscription, bots' files), around the account's deletion.
     const afterDelete = await this.deletionHooks.prepare(userId);
-    await this.lifecycle.retireAccountSites(userId);
+    // Only an OrngPages account has sites.
+    if (user.product === 'pages') await this.lifecycle.retireAccountSites(userId);
     await this.users.delete(userId); // cascades to every owned row (B2.1.2's onDelete rules).
     await afterDelete();
     await sendMailSafely(this.mail, {

@@ -89,6 +89,17 @@ export class AccountExportService {
 
   async export(userId: string): Promise<AccountExport> {
     const user = await this.users.findOneOrFail({ where: { id: userId } });
+    const account = {
+      exportedAt: new Date().toISOString(),
+      account: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        createdAt: user.createdAt.toISOString(),
+      },
+    };
+    // Only an OrngPages account has projects, Supabase accounts and connected apps.
+    if (user.product !== 'pages') return { ...account, projects: [] };
     const projectRows = await this.projects.find({
       where: { userId },
       order: { createdAt: 'ASC' },
@@ -181,13 +192,7 @@ export class AccountExportService {
 
     const connectedApps = await this.connectedApps(user.id);
     return {
-      exportedAt: new Date().toISOString(),
-      account: {
-        id: user.id,
-        email: user.email,
-        name: user.name,
-        createdAt: user.createdAt.toISOString(),
-      },
+      ...account,
       projects,
       ...(supabaseAccounts.length > 0
         ? {
